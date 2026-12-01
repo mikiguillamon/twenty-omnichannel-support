@@ -6,7 +6,7 @@ import { hasTag, stringTags, tagKey } from './tag-values.ts';
 
 export type RecordData = Record<string,unknown>;
 export type Dataset = {rows:RecordData[];complete:boolean;total:number;fields?: ReadonlyMap<string,DashboardField>};
-export type Point = {name:string;value:number};
+export type Point = {name:string;value:number|null};
 export type Summary = {value:number|null;points:Point[];previous:number|null;complete:boolean;total:number;overlappingGroups:boolean};
 const PAGE_SIZE=60;
 const MAX_RECORDS=3000;
@@ -141,11 +141,11 @@ export function filtered(rows:RecordData[],w:DashboardWidget,range:Range):Record
     return f.operator==='eq'?matches:!matches;
   }));
 }
-function aggregate(rows:RecordData[],w:DashboardWidget):number|null {
+function aggregate(rows:RecordData[],w:DashboardWidget,field?:DashboardField):number|null {
   if(w.aggregation==='count')return rows.length;
   if(w.aggregation==='ratio'){
     if(!w.ratioField)return null;
-    if(!rows.length)return 0;
+    if(!rows.length)return null;
     return 100*rows.filter(row=>dashboardValues(row[w.ratioField]).includes(w.ratioValue)).length/rows.length;
   }
   if(w.aggregation==='distinct'){
@@ -153,13 +153,18 @@ function aggregate(rows:RecordData[],w:DashboardWidget):number|null {
     return new Set(rows.flatMap(row=>dashboardValues(row[w.valueField]))).size;
   }
   if(!w.valueField)return null;
-  const numbers=rows.map(row=>numericValue(row[w.valueField])).filter(Number.isFinite);
+  const numbers=rows.map(row=>{
+    const value=row[w.valueField];
+    return field?.kind==='rating'&&typeof value==='string'&&/^RATING_[1-5]$/.test(value)
+      ? Number(value.slice(-1)) : numericValue(value);
+  }).filter(Number.isFinite);
   if(!numbers.length)return null;
-  if(w.aggregation==='sum')return numbers.reduce((a,b)=>a+b,0);
-  if(w.aggregation==='avg')return numbers.reduce((a,b)=>a+b,0)/numbers.length;
-  if(w.aggregation==='min')return Math.min(...numbers);
-  if(w.aggregation==='max')return Math.max(...numbers);
-  return null;
+  let result:number|null=null;
+  if(w.aggregation==='sum')result=numbers.reduce((a,b)=>a+b,0);
+  if(w.aggregation==='avg')result=numbers.reduce((a,b)=>a+b/numbers.length,0);
+  if(w.aggregation==='min')result=numbers.reduce((a,b)=>Math.min(a,b),Infinity);
+  if(w.aggregation==='max')result=numbers.reduce((a,b)=>Math.max(a,b),-Infinity);
+  return result!==null&&Number.isFinite(result)?result:null;
 }
 function groupKeys(row:RecordData,w:DashboardWidget,monthly=false):string[]{
   if(w.kind==='hour'||w.kind==='line'||w.kind==='area'){
@@ -185,7 +190,7 @@ function seriesPeriod(range:Range,rows:RecordData[],w:DashboardWidget):Range {
 function monthDistance(range:Range):boolean{
   return Boolean(range.from&&range.to&&range.to.getTime()-range.from.getTime()>120*86400000);
 }
-function timelinePoints(groups:Map<string,RecordData[]>,w:DashboardWidget,range:Range,monthly:boolean):Point[]{
+function timelinePoints(groups:Map<string,RecordData[]>,w:DashboardWidget,range:Range,monthly:boolean,field?:DashboardField):Point[]{
   if(!range.from||!range.to)return [];
   const cursor=new Date(range.from);
   if(monthly)cursor.setDate(1);
@@ -195,14 +200,14 @@ function timelinePoints(groups:Map<string,RecordData[]>,w:DashboardWidget,range:
   const maxBuckets=monthly?120:125;
   for(let i=0;cursor<range.to&&i<maxBuckets;i++){
     const key=monthly?localDate(cursor).slice(0,7):localDate(cursor);
-    points.push({name:key,value:aggregate(groups.get(key)??[],w)??0});
+    points.push({name:key,value:aggregate(groups.get(key)??[],w,field)});
     if(monthly)cursor.setMonth(cursor.getMonth()+1);
     else cursor.setDate(cursor.getDate()+1);
   }
   if(cursor<range.to){
     // Highly unusual >10-year range. Preserve all known buckets rather than
     // representing a truncated timeline as the entire range.
-    return [...groups.entries()].map(([name,records])=>({name,value:aggregate(records,w)??0}))
+    return [...groups.entries()].map(([name,records])=>({name,value:aggregate(records,w,field)}))
       .sort((a,b)=>a.name.localeCompare(b.name));
   }
   return points;
@@ -211,7 +216,8 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
   const effective=w.periodOverride??period;
   const range=getRange(effective,now);
   const relevant=filtered(data.rows,w,range);
-  const previous=w.compare&&w.dateField&&range.from?aggregate(filtered(data.rows,w,prior(range)),w):null;
+  const metricField=data.fields?.get(w.valueField)??builtinDashboardCatalog.get(w.source)?.fields.get(w.valueField);
+  const previous=w.compare&&w.dateField&&range.from?aggregate(filtered(data.rows,w,prior(range)),w,metricField):null;
   const isTimeline=w.kind==='line'||w.kind==='area';
   const timelineRange=isTimeline?seriesPeriod(range,relevant,w):range;
   const monthly=isTimeline&&monthDistance(timelineRange);
@@ -232,18 +238,18 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
   if(w.kind==='hour'){
     points=Array.from({length:24},(_,i)=>{
       const name=String(i).padStart(2,'0')+':00';
-      return {name,value:aggregate(groups.get(name)??[],w)??0};
+      return {name,value:aggregate(groups.get(name)??[],w,metricField)};
     });
   }else if(isTimeline){
-    points=timelinePoints(groups,w,timelineRange,monthly);
+    points=timelinePoints(groups,w,timelineRange,monthly,metricField);
   }else{
     const field = data.fields?.get(w.groupBy) ?? builtinDashboardCatalog.get(w.source)?.fields.get(w.groupBy);
     points=[...groups.entries()].map(([key,records])=>({
-      name:!w.groupBy ? 'Todos los registros' : key ? customTagLabels.get(key) ?? displayDashboardValue(field,key) : 'Sin clasificar',value:aggregate(records,w)??0,
+      name:!w.groupBy ? 'Todos los registros' : key ? customTagLabels.get(key) ?? displayDashboardValue(field,key) : 'Sin clasificar',value:aggregate(records,w,metricField),
     }));
-    points.sort((a,b)=>b.value-a.value||a.name.localeCompare(b.name));
+    points.sort((a,b)=>a.value===null?(b.value===null?a.name.localeCompare(b.name):1):b.value===null?-1:b.value-a.value||a.name.localeCompare(b.name));
   }
-  return {value:aggregate(relevant,w),points,previous,complete:data.complete,total:data.total,overlappingGroups};
+  return {value:aggregate(relevant,w,metricField),points,previous,complete:data.complete,total:data.total,overlappingGroups};
 }
 export function formatMetric(value:number|null,aggregation:DashboardWidget['aggregation']):string{
   if(value===null||!Number.isFinite(value))return '—';

@@ -1,12 +1,12 @@
 /** Bounded, JSON-safe configuration for the dashboard studio. No arbitrary CSS or query expressions. */
 export type AnalysisAggregation = 'count'|'distinct'|'sum'|'avg'|'min'|'max';
 export type AnalysisMode = 'metrics'|'grouped'|'distribution'|'union';
-export type AnalysisMetric = { field: string; aggregation: AnalysisAggregation; label: string };
+export type AnalysisMetric = { field: string; aggregation: AnalysisAggregation; label: string; color?: string };
 export type AnalysisQuery = {
   mode: AnalysisMode;
   metrics: AnalysisMetric[];
   dimensions: string[];
-  visual: 'table'|'horizontal'|'vertical';
+  visual: 'table'|'horizontal'|'vertical'|'grouped'|'groupedVertical'|'kpis';
   includeEmpty: boolean;
   distributionValue: 'count'|'percent';
   maxRows: number;
@@ -34,11 +34,11 @@ export function normalizeAnalysisQuery(input:unknown):AnalysisQuery {
   const defaults=defaultAnalysisQuery();
   const metrics=Array.isArray(raw.metrics)?raw.metrics.slice(0,MAX_ANALYSIS_METRICS).map(item=>{
     const metric=obj(item);
-    return {field:fieldKey(metric.field)?metric.field:'',aggregation:choose(metric.aggregation,ANALYSIS_AGGREGATIONS,'count'),label:str(metric.label,90).trim()};
+    return {field:fieldKey(metric.field)?metric.field:'',aggregation:choose(metric.aggregation,ANALYSIS_AGGREGATIONS,'count'),label:str(metric.label,90).trim(),...(color(metric.color)?{color:color(metric.color)}:{})};
   }):defaults.metrics;
   return {mode:choose(raw.mode,['metrics','grouped','distribution','union'],'metrics'),metrics,
     dimensions:Array.isArray(raw.dimensions)?[...new Set(raw.dimensions.filter(fieldKey))].slice(0,MAX_ANALYSIS_DIMENSIONS):[],
-    visual:choose(raw.visual,['table','horizontal','vertical'],'horizontal'),includeEmpty:raw.includeEmpty===true,
+    visual:choose(raw.visual,['table','horizontal','vertical','grouped','groupedVertical','kpis'],'horizontal'),includeEmpty:raw.includeEmpty===true,
     distributionValue:choose(raw.distributionValue,['count','percent'],'count'),maxRows:bounded(raw.maxRows,1,100,20)};
 }
 export function defaultAppearance():WidgetAppearance {
