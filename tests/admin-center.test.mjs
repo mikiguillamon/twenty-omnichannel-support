@@ -73,10 +73,13 @@ test('all administrative surfaces remain reachable without overwriting workspace
   assert(!hub.includes('window.location.reload'));
 });
 
-test('dashboard edit mode exposes only configure and remove buttons on each widget',()=>{
+test('dashboard editing retains configure and remove actions, with dedicated move and resize handles',()=>{
   const ui=read('src/ui/dashboard-page.tsx');
-  assert(ui.includes('onPointerMove={e=>moveResize(e.clientX,e.clientY)}'));
-  assert(ui.includes('startResize(w.id,w.width,w.height,e.clientX,e.clientY)'));
+  assert(ui.includes('onPointerMove={e=>trackGesture(e.clientX,e.clientY,e.pointerId)}'));
+  assert(ui.includes("startGesture(e,w.id,'move')"));
+  assert(ui.includes("startGesture(e,w.id,'resize')"));
+  assert(ui.includes('onPointerCancel={()=>clearGesture()}'));
+  assert(ui.includes('finishGesture(e.pointerId)'));
   assert(ui.includes("title=\"Configurar\""));
   assert(ui.includes("title=\"Eliminar\""));
   assert(!ui.includes('title="Mover antes"'));
