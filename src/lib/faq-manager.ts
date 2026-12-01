@@ -55,10 +55,12 @@ export function normalizeFaqText(text: string): string {
 
 export function filterFaqs(
   faqs: SupportFaq[],
-  options: { query: string; status: string; language: string; scope: string; tag?: string; customTag?: string },
+  options: { query: string; status: string; language: string; scope: string; tag?: string; customTag?: string; category?: string },
 ): SupportFaq[] {
   const query = normalizeFaqText(options.query);
   return faqs.filter(faq => {
+    if(options.category==='none'&&faq.categoryId)return false;
+    if(options.category&&options.category!=='all'&&options.category!=='none'&&faq.categoryId!==options.category)return false;
     if (options.status === 'active' && faq.status === 'ARCHIVED') return false;
     if (options.status !== 'active' && options.status !== 'all' && faq.status !== options.status) return false;
     if (options.language !== 'all' && faq.language !== options.language) return false;
@@ -130,4 +132,15 @@ export function faqEditorPayload(editor: FaqEditor, previous?: SupportFaq): Reco
   if (editor.status === 'PUBLISHED' && !previous?.publishedAt)
     payload.publishedAt = new Date().toISOString();
   return payload;
+}
+
+export function groupFaqsByCategory(faqs:readonly SupportFaq[],labels:ReadonlyMap<string,string>){
+  const groups=new Map<string,SupportFaq[]>();
+  for(const faq of faqs){
+    const id=faq.categoryId??'';
+    const group=groups.get(id);
+    if(group)group.push(faq);else groups.set(id,[faq]);
+  }
+  return [...groups].map(([id,rows])=>({id,name:id?(labels.get(id)||'Categoría no disponible'):'Sin categoría',rows:rows.sort((a,b)=>(a.question||'').localeCompare(b.question||'','es'))}))
+    .sort((a,b)=>a.name.localeCompare(b.name,'es')||a.id.localeCompare(b.id));
 }

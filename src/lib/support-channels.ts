@@ -137,3 +137,19 @@ export async function destroyDisabledChannel(id: string, expectedCode: string | 
   // Cases, messages and external identities must never be deleted here.
   await client.delete(path, { query: { soft_delete: 'false' } });
 }
+
+export function filterChannels(rows:readonly SupportChannel[],filters:{query:string;status:string;type:string}):SupportChannel[]{
+  const normalize=(text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const query=normalize(filters.query);
+  return rows.filter(row=>(filters.status==='all'||row.status===filters.status)&&(filters.type==='all'||row.channelType===filters.type)&&(!query||normalize([row.name,row.code,row.provider,row.externalIdentifier].filter(Boolean).join(' ')).includes(query)));
+}
+export function channelStatusCounts(rows:readonly SupportChannel[]){
+  const active=rows.filter(row=>row.status==='ACTIVE').length,paused=rows.filter(row=>row.status==='PAUSED').length,disabled=rows.filter(row=>row.status==='DISABLED').length;
+  return {total:rows.length,active,paused,disabled,unknown:rows.length-active-paused-disabled};
+}
+export function isChannelActivationConfirmed(confirmedId:string|null,channelId:string):boolean{
+  return Boolean(channelId&&confirmedId===channelId);
+}
+export function channelPolicyChanged(initial:ChannelPolicy|null,draft:ChannelPolicy|null):boolean{
+  return Boolean(initial&&draft&&Object.keys(initial).some(key=>initial[key as keyof ChannelPolicy]!==draft[key as keyof ChannelPolicy]));
+}

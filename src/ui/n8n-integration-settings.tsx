@@ -3,7 +3,7 @@ import { MetadataApiClient } from 'twenty-client-sdk/metadata';
 import { IDS } from '../constants/ids.ts';
 import { canManageApplications } from '../lib/admin-navigation.ts';
 import {
-  buildN8nChanges, n8nConfigurationStatus, n8nDraft, readN8nSnapshot,
+  buildN8nChanges, n8nConfigurationStatus, n8nDraft, readN8nSnapshot, hasN8nDraftChanges,
   type N8nDraft, type N8nSnapshot,
 } from '../lib/n8n-settings.ts';
 
@@ -145,6 +145,7 @@ export function N8nIntegrationSettings() {
   }
 
   const status = stored ? n8nConfigurationStatus(stored.snapshot) : undefined;
+  const dirty=Boolean(stored&&draft&&hasN8nDraftChanges(stored.snapshot,draft));
   return <section className="omni-n8n" aria-label="Integración n8n" aria-busy={loading || saving}>
     <style>{css}</style>
     <div><h2>Integración n8n</h2><p className="omni-n8n__muted">Autoriza las propuestas de respuesta y configura la reanudación de Wait en este workspace.</p></div>
@@ -188,8 +189,9 @@ export function N8nIntegrationSettings() {
         </div>
       </details>
       <div className="omni-n8n__actions">
-        <button type="button" className="omni-admin__button omni-admin__button--primary" disabled={saving} onClick={() => void save()}>{saving ? 'Guardando…' : 'Guardar ajustes'}</button>
-        <button type="button" className="omni-admin__button" disabled={saving} onClick={() => { setDraft(n8nDraft(stored.snapshot)); setMessage(undefined); }}>Descartar cambios</button>
+        <button type="button" className="omni-admin__button omni-admin__button--primary" disabled={saving||!dirty} onClick={() => void save()}>{saving ? 'Guardando…' : 'Guardar ajustes'}</button>
+        <button type="button" className="omni-admin__button" disabled={saving||!dirty} onClick={() => { setDraft(n8nDraft(stored.snapshot)); setMessage(undefined); }}>Descartar cambios</button>
+        <span role="status" className="omni-n8n__muted">{dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span>
       </div>
       <p className="omni-n8n__muted">El estado anterior refleja los valores guardados, no una prueba de conectividad. Para probar de extremo a extremo, registra una propuesta de prueba y revisa su ejecución de Wait antes de utilizar un envío real.</p>
     </>}

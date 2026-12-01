@@ -7,7 +7,7 @@ import {
 } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import {
-  FAQ_FIELDS, blankFaqEditor, editorFromFaq, faqEditorPayload, filterFaqs,
+  FAQ_FIELDS, blankFaqEditor, editorFromFaq, faqEditorPayload, filterFaqs, groupFaqsByCategory,
 } from '../lib/faq-manager.ts';
 import type { FaqEditor, FaqStatus, SupportFaq, SupportFaqCategory } from '../lib/faq-manager.ts';
 import { fetchAllRestRecords } from '../lib/rest-collections.ts';
@@ -243,6 +243,8 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
   const [status, setStatus] = useState('active');
   const [language, setLanguage] = useState('all');
   const [scope, setScope] = useState('all');
+  const [category,setCategory]=useState('all');
+  const [compact,setCompact]=useState(false);
   const [tag, setTag] = useState('');
   const [customTag, setCustomTag] = useState('');
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -284,19 +286,14 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
   const scopes = useMemo(() => [...new Set(faqs.flatMap(row => row.scopeTags ?? []))].sort((a, b) => a.localeCompare(b)), [faqs]);
   const tags = useMemo(() => stringTags(faqs.flatMap(row => row.tags ?? [])).sort((a, b) => a.localeCompare(b, 'es')), [faqs]);
   const customTags = useMemo(() => stringTags(faqs.flatMap(row => row.customTags ?? [])).sort((a, b) => a.localeCompare(b, 'es')), [faqs]);
-  const filtered = useMemo(() => filterFaqs(faqs, { query, status, language, scope, tag, customTag }),
-    [faqs, query, status, language, scope, tag, customTag]);
-  const groups = useMemo(() => {
-    const mapping = new Map<string, SupportFaq[]>();
-    for (const faq of filtered) {
-      const name = categoryLabels.get(faq.categoryId ?? '') || 'Sin categoría';
-      mapping.set(name, [...(mapping.get(name) ?? []), faq]);
-    }
-    return [...mapping.entries()].sort(([a], [b]) => a.localeCompare(b, 'es'))
-      .map(([name, rows]) => ({
-        name, rows: rows.sort((a, b) => (a.question || '').localeCompare(b.question || '', 'es')),
-      }));
-  }, [filtered, categoryLabels]);
+  const filtered = useMemo(() => filterFaqs(faqs, { query, status, language, scope, tag, customTag,category }),
+    [faqs, query, status, language, scope, tag, customTag,category]);
+  const groups=useMemo(()=>groupFaqsByCategory(filtered,categoryLabels),[filtered,categoryLabels]);
+  const categoryOptions=[...new Set([...categoryLabels.keys(),...faqs.flatMap(row=>row.categoryId?[row.categoryId]:[])])].sort((a,b)=>(categoryLabels.get(a)||a).localeCompare(categoryLabels.get(b)||b,'es'));
+  const hasFilters=Boolean(query||status!=='active'||language!=='all'||scope!=='all'||category!=='all'||tag||customTag);
+  function resetFilters(){
+    setQuery('');setStatus('active');setLanguage('all');setScope('all');setCategory('all');setTag('');setCustomTag('');setVisibleCount(INITIAL_VISIBLE);
+  }
   const totalPublished = faqs.filter(faq => faq.status === 'PUBLISHED').length;
   const totalDrafts = faqs.filter(faq => faq.status === 'DRAFT').length;
 
@@ -354,12 +351,12 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
     }
   }
 
-  const shownGroups: { name: string; rows: SupportFaq[] }[] = [];
+  const shownGroups: { id:string; name: string; rows: SupportFaq[] }[] = [];
   let remaining = visibleCount;
   for (const group of groups) {
     if (remaining <= 0) break;
     const rows = group.rows.slice(0, remaining);
-    if (rows.length) shownGroups.push({ name: group.name, rows });
+    if (rows.length) shownGroups.push({ id:group.id,name: group.name, rows });
     remaining -= rows.length;
   }
 
@@ -377,7 +374,7 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
       </div>
     </header>
 
-    <section aria-label="Buscar y filtrar FAQs" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+    <section aria-label="Buscar y filtrar FAQs" style={{ ...cardStyle,display: 'flex', gap: 10, flexWrap: 'wrap' }}>
       <input aria-label="Buscar preguntas o respuestas" value={query} onChange={e => { setQuery(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}
         placeholder="Buscar preguntas, respuestas o variantes…" style={{ ...fieldStyle, flex: '3 1 270px', width: 'auto' }} />
       <select aria-label="Estado" value={status} style={{ ...fieldStyle, flex: '1 1 140px', width: 'auto' }}
@@ -387,6 +384,10 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
         <option value="PUBLISHED">Publicadas</option>
         <option value="DRAFT">Borradores</option>
         <option value="ARCHIVED">Archivadas</option>
+      </select>
+      <select aria-label="Categoría" value={category} style={{...fieldStyle,flex:'1 1 155px',width:'auto'}} onChange={event=>{setCategory(event.target.value);setVisibleCount(INITIAL_VISIBLE);}}>
+        <option value="all">Todas las categorías</option><option value="none">Sin categoría</option>
+        {categoryOptions.map(id=><option key={id} value={id}>{categoryLabels.get(id)||'Categoría no disponible · '+id.slice(0,8)}</option>)}
       </select>
       <select aria-label="Idioma" value={language} style={{ ...fieldStyle, flex: '1 1 120px', width: 'auto' }}
         onChange={e => { setLanguage(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
@@ -416,16 +417,16 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
 
     {!loading && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12, color: muted, flexWrap: 'wrap' }}>
       <span>{filtered.length} resultado{filtered.length !== 1 ? 's' : ''} en {groups.length} categoría{groups.length !== 1 ? 's' : ''}</span>
-      <span>La vista nativa «FAQs publicadas» sigue disponible desde el objeto FAQ.</span>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{hasFilters&&<button type="button" style={buttonStyle} onClick={resetFilters}>Restablecer filtros</button>}<button type="button" aria-pressed={compact} style={buttonStyle} onClick={()=>setCompact(v=>!v)}>{compact?'Vista detallada':'Vista compacta'}</button></div>
     </div>}
 
-    {!loading && !error && filtered.length === 0 && <div style={cardStyle}>No hay FAQs con esos filtros.</div>}
-    {!loading && shownGroups.map(group => <section key={group.name} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-      <h3 style={{ textTransform: 'uppercase', fontSize: 12, letterSpacing: 0.5, color: muted, margin: '11px 0 2px' }}>{group.name} ({groups.find(g => g.name === group.name)?.rows.length ?? group.rows.length})</h3>
+    {!loading && !error && filtered.length === 0 && <div style={{...cardStyle,display:'grid',gap:10}}><strong>{faqs.length?'No hay FAQs con esos filtros.':'Todavía no hay preguntas frecuentes.'}</strong><div>{hasFilters?<button type="button" style={buttonStyle} onClick={resetFilters}>Restablecer filtros</button>:<button type="button" style={primaryStyle} onClick={()=>void openEditor()}>Crear FAQ</button>}</div></div>}
+    {!loading && shownGroups.map(group => <section key={group.id} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+      <h3 style={{ textTransform: 'uppercase', fontSize: 12, letterSpacing: 0.5, color: muted, margin: '11px 0 2px' }}>{group.name} ({groups.find(g => g.id === group.id)?.rows.length ?? group.rows.length})</h3>
       {group.rows.map(faq => {
         const opened = expanded.includes(faq.id);
         const isPublished = faq.status === 'PUBLISHED';
-        return <article key={faq.id} style={cardStyle}>
+        return <article key={faq.id} style={{...cardStyle,...(compact?{padding:'10px 12px'}:{})}}>
           <div style={{ display: 'flex', gap: 14, justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 340px', minWidth: 0 }}>
               <div style={{ fontWeight: 650, fontSize: 13, lineHeight: 1.5, overflowWrap: 'anywhere' }}>
@@ -433,10 +434,10 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
               </div>
               <p style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
                 color: muted, margin: '6px 0 8px', ...(opened ? {} : {
-                  display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden',
+                  display: '-webkit-box', WebkitLineClamp: compact?1:3, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden',
                 }) }}>{faq.answer || 'Sin respuesta'}</p>
-              {(faq.answer?.length ?? 0) > 220 && <button type="button" style={{ ...buttonStyle, padding: '3px 7px', fontSize: 11 }}
-                onClick={() => setExpanded(current => current.includes(faq.id) ? current.filter(id => id !== faq.id) : [...current, faq.id])}>
+              {(compact?Boolean(faq.answer):(faq.answer?.length ?? 0) > 220) && <button type="button" style={{ ...buttonStyle, padding: '3px 7px', fontSize: 11 }}
+                aria-expanded={opened} onClick={() => setExpanded(current => current.includes(faq.id) ? current.filter(id => id !== faq.id) : [...current, faq.id])}>
                 {opened ? 'Ver menos' : 'Ver respuesta completa'}
               </button>}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 11, color: muted }}>

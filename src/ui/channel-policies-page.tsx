@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useColorScheme } from 'twenty-sdk/front-component';
+import { useEffect, useRef, useState } from 'react';
+import { useColorScheme, openCommandConfirmationModal } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
-import { effectivePolicy, getChannels, updateChannelPolicy, validatePolicy } from '../lib/support-channels.ts';
+import { effectivePolicy, getChannels, updateChannelPolicy, validatePolicy, channelPolicyChanged } from '../lib/support-channels.ts';
 import type { ChannelPolicy, ChannelType, SupportChannel } from '../lib/support-channels.ts';
 
 const channelLabel:Record<ChannelType,string> = {
@@ -16,6 +16,8 @@ export function ChannelPolicies() {
   const [revision,setRevision]=useState(0);
   const [selected,setSelected]=useState('');
   const [policy,setPolicy]=useState<ChannelPolicy|null>(null);
+  const [initial,setInitial]=useState<ChannelPolicy|null>(null);
+  const lock=useRef(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [feedback,setFeedback]=useState('');
@@ -36,26 +38,34 @@ export function ChannelPolicies() {
   },[revision]);
   const current=channels.find(c=>c.id===selected);
   const kind=current?.channelType??'EMAIL';
-  function choose(id:string) {
+  const dirty=channelPolicyChanged(initial,policy);
+  async function choose(id:string) {
+    if(lock.current||saving||loading||id===selected)return;
+    if(dirty){
+      lock.current=true;
+      try{const answer=await openCommandConfirmationModal({title:'¿Descartar cambios?',subtitle:'La política del canal actual tiene cambios sin guardar.',confirmButtonText:'Descartar',confirmButtonAccent:'danger'});if(answer!=='confirm')return;}finally{lock.current=false;}
+    }
     setSelected(id);setError('');setFeedback('');
     const channel=channels.find(c=>c.id===id);
-    setPolicy(channel?effectivePolicy(channel):null);
+    const next=channel?effectivePolicy(channel):null;
+    setPolicy(next);setInitial(next);
   }
   function setValue<K extends keyof ChannelPolicy>(key:K,value:ChannelPolicy[K]){
     setPolicy(old=>old?{...old,[key]:value}:old);
   }
   async function save(){
-    if(!current||!policy)return;
+    if(!current||!policy||!dirty||lock.current||loading||loadError)return;
     const issue=validatePolicy(policy,kind);
     if(issue){setError(issue);return;}
-    setSaving(true);setError('');setFeedback('');
+    lock.current=true;setSaving(true);setError('');setFeedback('');
     try {
       await updateChannelPolicy(current.id,kind,policy);
+      setInitial({...policy});
       setFeedback('Configuración guardada. Omnichannel aplicará automáticamente la continuidad y reapertura al registrar mensajes nuevos.');
       setRevision(n=>n+1);
     }catch {
       setError('No se pudo guardar. Comprueba los permisos y que el workspace tenga el esquema actualizado.');
-    }finally {setSaving(false);}
+    }finally {lock.current=false;setSaving(false);}
   }
   return <div style={{padding:'20px 22px 24px',background:canvas,color:fg,fontFamily:'inherit',minHeight:'100%',display:'flex',flexDirection:'column',gap:16}}>
     <header>
@@ -63,16 +73,16 @@ export function ChannelPolicies() {
       <p style={{fontSize:13,color:muted}}>La API de Omnichannel aplica estas reglas al recibir cada mensaje nuevo. No necesitas buscar previamente la conversación desde n8n. La clasificación semántica con IA, si se utiliza, sigue siendo externa.</p>
     </header>
     {loading&&<p>Cargando canales…</p>}
-    {loadError&&<p role="alert">{loadError}</p>}
+    {loadError&&<div role="alert">{loadError} <button type="button" style={button} onClick={()=>setRevision(n=>n+1)}>Reintentar</button></div>}
     {!loading&&!loadError&&channels.length===0&&<p>Crea un canal antes de configurar sus consultas.</p>}
     {!loading&&!loadError&&channels.length>0&&<>
       <label>Canal
-        <select style={field} value={selected} onChange={e=>choose(e.target.value)}>
+        <select style={field} value={selected} disabled={saving} onChange={e=>void choose(e.target.value)}>
           <option value="">Selecciona un canal…</option>
           {channels.map(ch=><option key={ch.id} value={ch.id}>{ch.name||ch.code||'Canal'} ({channelLabel[ch.channelType??'EMAIL']})</option>)}
         </select>
       </label>
-      {current&&policy&&<section style={{background:surface,border:'1px solid '+border,borderRadius:10,padding:16,display:'flex',flexDirection:'column',gap:15}}>
+      {current&&policy&&<fieldset disabled={saving} style={{background:surface,border:'1px solid '+border,borderRadius:10,padding:16,display:'flex',flexDirection:'column',gap:15}}>
         <div>
           <strong>{current.name||current.code||'Canal'}</strong>
           <p style={{fontSize:12,color:muted}}>{channelLabel[kind]} · {current.code||'Sin código'} · Estado {current.status||'DISABLED'}</p>
@@ -138,8 +148,8 @@ export function ChannelPolicies() {
         </p>
         {error&&<p role="alert" style={{fontSize:13,color:'#DC2626'}}>{error}</p>}
         {feedback&&<p role="status" style={{fontSize:13,color:dark?'#86EFAC':'#166534'}}>{feedback}</p>}
-        <div><button type="button" style={button} disabled={saving} onClick={()=>void save()}>{saving?'Guardando…':'Guardar configuración'}</button></div>
-      </section>}
+        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><button type="button" style={{...button,background:'#4354CB',borderColor:'#4354CB',color:'#fff'}} disabled={saving||!dirty} onClick={()=>void save()}>{saving?'Guardando…':'Guardar configuración'}</button><button type="button" style={button} disabled={saving||!dirty} onClick={()=>{setPolicy(initial);setError('');setFeedback('');}}>Descartar cambios</button><span role="status" style={{fontSize:12,color:muted}}>{dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span></div>
+      </fieldset>}
     </>}
     {channels.length>=100&&<p style={{fontSize:12,color:muted}}>Se muestran hasta 100 canales. Usa la tabla nativa para acceder al resto.</p>}
   </div>;
