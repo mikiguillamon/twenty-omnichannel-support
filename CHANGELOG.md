@@ -1,3 +1,9 @@
+## 1.5.1 — Integración n8n y visualizaciones
+
+- Configuración de n8n desde la administración de cada workspace: huella de credencial, URL de Wait y gestión segura de secretos.
+- Barras y columnas multiserie, KPI múltiples y colores por métrica.
+- Escalas con valores negativos, tablas de datos exactos y tratamiento diferenciado de nulos y ceros.
+
 ## 1.5.0 — Dashboard Studio
 
 - Nuevo widget de análisis avanzado con comparación de métricas, agrupación por varios campos y distribución de respuestas individuales o combinadas.
