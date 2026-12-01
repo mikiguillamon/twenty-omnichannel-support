@@ -1,3 +1,10 @@
+## 1.8.0 — Visor de cliente y previsualización
+
+- Los accesos publicados abren un visor de consulta independiente, sin controles de administración.
+- Dashboard Studio comprueba los permisos efectivos de Twenty y permite previsualizar borradores sin guardarlos.
+- Los enlaces inválidos o no disponibles no muestran otro dashboard. El visor no consulta ajustes administrativos; los dashboards heredados deben migrarse desde Studio.
+- Se conservan las configuraciones, los identificadores y los enlaces existentes.
+
 ## 1.7.0 — Dashboards interactivos
 
 - Filtros de exploración y períodos temporales por dashboard, sin modificar la configuración compartida.
