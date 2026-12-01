@@ -7,7 +7,7 @@ import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
 import { createNativePlan, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { copyToClipboard, openCommandConfirmationModal, useColorScheme, useLocation } from 'twenty-sdk/front-component';
+import { copyToClipboard, openCommandConfirmationModal, useColorScheme, useLocation, useUserId } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import {
   WIDGET_LABELS, PERIOD_LABELS, MAX_DASHBOARDS, MAX_WIDGETS, MAX_WIDGET_FILTERS,
@@ -20,7 +20,9 @@ import {
   builtinDashboardCatalog, displayDashboardValue, fieldLabel, fieldOptions, loadDashboardCatalog,
   type DashboardCatalog, type DashboardField, type DashboardSource,
 } from '../lib/dashboard-metadata.ts';
-import { readDashboardFromSearch, getDashboardLink } from '../lib/dashboard-links.ts';
+import { readDashboardRequest, resolveDashboardSelection, getDashboardLink } from '../lib/dashboard-links.ts';
+import { findStandalonePageLayoutId } from '../lib/admin-navigation.ts';
+import { canManageDashboardDefinitions } from '../lib/dashboard-access.ts';
 import { DashboardVisualization } from '../front-components/dashboard-visualization.tsx';
 
 const KINDS=Object.keys(WIDGET_LABELS) as WidgetKind[];
@@ -94,15 +96,52 @@ const responsiveDashboardStyles = `
 }
 `;
 
-export function Dashboards({ embedded = false, enableLinks = true, enableMigration = false }: {
+type DashboardPageProps = {
   embedded?: boolean;
+  mode?: 'viewer'|'studio';
   enableLinks?: boolean;
   enableMigration?: boolean;
-} = {}) {
+  previewDashboard?: Dashboard;
+};
+
+/** Published links and draft previews share the same reader, not the editor. */
+export function DashboardViewer({previewDashboard,embedded=false}: Pick<DashboardPageProps,'previewDashboard'|'embedded'> = {}){
+  const location=useLocation();
+  const request=readDashboardRequest(location?.search??'');
+  const key=previewDashboard?'preview:'+previewDashboard.id:request.kind==='dashboard'?request.id:request.kind;
+  return <Dashboards key={key} mode="viewer" embedded={embedded} previewDashboard={previewDashboard}/>;
+}
+
+export function Dashboards(props:DashboardPageProps = {}){
+  return props.mode==='studio'?<DashboardStudioAccess {...props}/>:<DashboardWorkspace {...props} mode="viewer"/>;
+}
+
+function DashboardStudioAccess(props:DashboardPageProps){
+  const userId=useUserId();
+  const [attempt,setAttempt]=useState(0);
+  const [check,setCheck]=useState<{userId:string;status:'allowed'|'denied'|'failed'}>();
+  const status=!userId?'denied':check?.userId===userId?check.status:'loading';
+  useEffect(()=>{
+    if(!userId)return;
+    let live=true;
+    void canManageDashboardDefinitions().then(allowed=>{
+      if(live)setCheck({userId,status:allowed?'allowed':'denied'});
+    }).catch(()=>{if(live)setCheck({userId,status:'failed'});});
+    return()=>{live=false;};
+  },[userId,attempt]);
+  if(status==='allowed')return <DashboardWorkspace key={userId} {...props} mode="studio" previewDashboard={undefined}/>;
+  return <section aria-label="Permisos de Dashboard Studio" style={{padding:16}}>
+    {status==='loading'?<p role="status">Comprobando permisos de dashboards…</p>:status==='denied'
+      ?<p role="alert">Dashboard Studio requiere el permiso Aplicaciones y acceso de lectura y escritura a Dashboards de soporte.</p>
+      :<><p role="alert">No se pudieron comprobar los permisos de Dashboard Studio.</p><button type="button" onClick={()=>{setCheck(undefined);setAttempt(n=>n+1);}}>Reintentar</button></>}
+  </section>;
+}
+
+function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = false, enableMigration = false, previewDashboard }: DashboardPageProps) {
+  const isStudio=mode==='studio';
   const dark=useColorScheme()==='dark';
   const location=useLocation();
-  const requestedDashboard=readDashboardFromSearch(location?.search??'');
-  const handledLink=useRef<string|null>(null);
+  const request=readDashboardRequest(isStudio||previewDashboard?'':location?.search??'');
   const pointerSource=useRef<string|null>(null);
   const resizeSource=useRef<{id:string;startX:number;startY:number;width:number;height:number}|null>(null);
   const [stored,setStored]=useState<StoredDashboard[]>([]);
@@ -111,7 +150,9 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const [editing,setEditing]=useState(false);
   const [editingWidget,setEditingWidget]=useState<string|null>(null);
   const [editorTab,setEditorTab]=useState<'data'|'appearance'|'layout'>('data');
-  const [loading,setLoading]=useState(true);
+  const [loading,setLoading]=useState(!previewDashboard);
+  const [loadError,setLoadError]=useState('');
+  const [previewing,setPreviewing]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [feedback,setFeedback]=useState('');
@@ -124,7 +165,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const [draggingId,setDraggingId]=useState<string|null>(null);
   const [resizingId,setResizingId]=useState<string|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
-  const [linkHelp,setLinkHelp]=useState(false);
+  const [linkHelp,setLinkHelp]=useState<{id:string;url:string}|null>(null);
   const [addKind,setAddKind]=useState<WidgetKind>('kpi');
   const [addSource,setAddSource]=useState<Source>('supportCases');
   const [exploration,setExploration]=useState<ExplorationState>({dashboardId:'',filters:[]});
@@ -144,8 +185,10 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const primary={...btn,background:accent,borderColor:accent,color:'#FFFFFF'};
   const field={...btn,width:'100%',boxSizing:'border-box' as const,fontSize:13,padding:'9px 10px',cursor:'auto'};
   const card={background:surface,border:'1px solid '+border,borderRadius:10,padding:16,boxSizing:'border-box' as const};
-  const selected=stored.find(d=>d.dashboard.id===active)??null;
-  const dashboard=draft??selected?.dashboard??null;
+  const selection=resolveDashboardSelection(stored.map(row=>row.dashboard.id),request,active);
+  const selected=stored.find(d=>d.dashboard.id===selection)??null;
+  const dashboard=previewDashboard??(isStudio?draft??selected?.dashboard??null:loading||loadError?null:selected?.dashboard??null);
+  const linkedUnavailable=!isStudio&&!previewDashboard&&request.kind!=='list'&&!dashboard&&!loading&&!loadError;
   const widget=draft?.widgets.find(w=>w.id===editingWidget)??null;
   const catalog = catalogState?.catalog ?? builtinDashboardCatalog;
   const availableSources = [...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, 'es'));
@@ -154,7 +197,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const sessionFilters=!editing&&exploration.dashboardId===dashboard?.id?exploration.filters:[];
   const temporaryPeriod=activeViewPeriod(dashboard,viewPeriod,editing);
   const queryPeriod:Period=temporaryPeriod?.period??dashboard?.period??{key:'30d'};
-  const effectiveWidgets=(dashboard?.widgets??[]).map(item=>withExploration(item,sessionFilters));
+  const effectiveWidgets=(previewing?[]:dashboard?.widgets??[]).map(item=>withExploration(item,sessionFilters));
   const canExplore=Boolean(catalogState&&!catalogState.fallback&&!editing);
   const panelTheme={button:btn,field,surface:card,muted};
   if(catalogState&&!catalogState.fallback)for(const item of effectiveWidgets){
@@ -166,7 +209,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const nativeSignature=JSON.stringify([...nativePlans].map(([id,plan])=>[id,plan.signature]));
   const fieldsBySource = new Map<Source, Set<string>>();
   for (const item of effectiveWidgets) {
-    if (item.kind === 'text' || item.kind === 'shortcut') continue;
+    if (!catalogState || catalogState.fallback || item.kind === 'text' || item.kind === 'shortcut') continue;
     const plan=nativePlans.get(item.id),result=nativeResults[item.id];
     if(plan&&!(result?.signature===plan.signature&&result.fallback))continue;
     const source = catalog.get(item.source);
@@ -184,16 +227,17 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const sourceSignature = JSON.stringify(queries.map(({source,signature}) => [source,signature]).sort());
 
   useEffect(()=>{
+    if(previewDashboard)return;
     let live=true;
-    setLoading(true);setError('');
-    void loadDashboards().then(rows=>{
+    setLoading(true);setLoadError('');setError('');
+    void loadDashboards(new RestApiClient(),{includeLegacy: isStudio}).then(rows=>{
       if(!live)return;
       setStored(rows);
       setActive(current=>rows.some(row=>row.dashboard.id===current)?current:rows[0]?.dashboard.id??'');
-    }).catch(()=>{if(live)setError('No se pudieron cargar los dashboards. Comprueba el acceso a Ajustes de soporte.');})
+    }).catch(()=>{if(live){setStored([]);setLoadError('No se pudieron cargar los dashboards. Comprueba el acceso a Dashboards de soporte y vuelve a intentarlo.');}})
       .finally(()=>{if(live)setLoading(false);});
     return()=>{live=false;};
-  },[reload]);
+  },[reload,isStudio,previewDashboard]);
 
   useEffect(() => {
     let live = true;
@@ -233,16 +277,8 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     return()=>{signal.cancelled=true;};
   },[nativeSignature,catalogState]);
 
-  // Resolve direct navigation from a custom link in Twenty's left sidebar.
   useEffect(()=>{
-    if(!requestedDashboard||handledLink.current===requestedDashboard)return;
-    if(!stored.some(row=>row.dashboard.id===requestedDashboard))return;
-    handledLink.current=requestedDashboard;
-    setActive(requestedDashboard);setDraft(null);setEditing(false);setEditingWidget(null);
-  },[requestedDashboard,stored]);
-
-  useEffect(()=>{
-    if (!catalogState) return;
+    if (!catalogState || catalogState.fallback) return;
     const signal={cancelled:false};
     const api=new RestApiClient();
     for(const {source,fields,signature} of queries){
@@ -276,16 +312,18 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   }
 
   function startEdit(){
-    if(!dashboard)return;
+    if(!isStudio||!dashboard||busy)return;
     clearExploration();setViewPeriod(undefined);
     setDraft(JSON.parse(JSON.stringify(dashboard)) as Dashboard);
     setEditing(true);setEditingWidget(null);setFeedback('');setError('');
   }
   function cancelEdit(){
+    if(!isStudio||busy)return;
     resizeSource.current=null;pointerSource.current=null;setResizingId(null);clearDrag();
     setDraft(null);setEditing(false);setEditingWidget(null);setError('');
   }
   function mutate(updater:(d:Dashboard)=>Dashboard){
+    if(!isStudio||!editing||busy)return;
     setDraft(previous=>previous?updater(previous):previous);
   }
   function changeWidget(id:string,update:(w:DashboardWidget)=>DashboardWidget){
@@ -304,7 +342,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     pointerSource.current=null;setDraggingId(null);setDropTarget(null);
   }
   function startResize(id:string,width:number,height:number,x:number,y:number){
-    if(!Number.isFinite(x)||!Number.isFinite(y))return;
+    if(!isStudio||!editing||busy||!Number.isFinite(x)||!Number.isFinite(y))return;
     pointerSource.current=null;
     setDraggingId(null);setDropTarget(null);
     resizeSource.current={id,startX:x,startY:y,width,height};
@@ -324,14 +362,18 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     setResizingId(null);
   }
   async function copyDashboardLink(){
-    if(!dashboard||!enableLinks)return;
-    const url=getDashboardLink(location,dashboard.id);
-    if(!url){setError('No se pudo generar un enlace para esta página.');return;}
+    if(!isStudio||!dashboard||!enableLinks||editing||!selected||selected.storage!=='dedicated')return;
+    const id=dashboard.id;
+    let url:string|null=null;
     try{
+      const pageLayoutId=await findStandalonePageLayoutId(IDS.LAYOUT_SUPPORT_HOME);
+      if(!pageLayoutId||!location)throw Error('DASHBOARD_PAGE_UNAVAILABLE');
+      url=getDashboardLink({origin:location.origin,pathname:'/page/'+encodeURIComponent(pageLayoutId),search:''},id);
+      if(!url)throw Error('DASHBOARD_LINK_UNAVAILABLE');
+      setLinkHelp({id,url});
       await copyToClipboard(url);
-      setFeedback('Enlace del dashboard copiado. Puedes añadirlo al menú de Twenty.');
-      setLinkHelp(true);
-    }catch{setError('No se pudo copiar. Selecciona el enlace del campo inferior.');setLinkHelp(true);}
+      setFeedback('Enlace del dashboard copiado.');
+    }catch{setError(url?'No se pudo copiar. Selecciona el enlace del campo inferior.':'No se pudo generar el enlace de consulta. Comprueba que la página de dashboards esté instalada.');}
   }
   function swapWidget(id:string,delta:number){
     mutate(d=>{
@@ -342,7 +384,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     });
   }
   async function migrateLegacy(){
-    if(busy||editing)return;
+    if(!isStudio||!enableMigration||busy||editing)return;
     setBusy(true);setError('');setFeedback('');
     try{
       const count=await migrateLegacyDashboards(new RestApiClient());
@@ -352,7 +394,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     finally{setBusy(false);}
   }
   async function save(){
-    if(!draft||busy)return;
+    if(!isStudio||!editing||!draft||busy)return;
     setBusy(true);setError('');
     try{
       const entry=stored.find(d=>d.dashboard.id===draft.id);
@@ -372,13 +414,14 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     finally{setBusy(false);}
   }
   async function createNew(copy=false){
+    if(!isStudio||editing||busy||loading||loadError)return;
     if(stored.length>=MAX_DASHBOARDS)return setError('Máximo de 30 dashboards por workspace.');
     const next=copy&&dashboard?{...dashboard,id:newId(),title:dashboard.title+' (copia)',isDefault:false,
       widgets:dashboard.widgets.map(w=>({...w,id:newId()}))}:createDashboard();
     setActive(next.id);setDraft(next);setEditing(true);setEditingWidget(null);setError('');setFeedback('');
   }
   async function archive(){
-    if(!selected?.settingId||busy)return;
+    if(!isStudio||editing||!selected?.settingId||busy)return;
     const result=await openCommandConfirmationModal({
       title:'¿Archivar este dashboard?',subtitle:'Dejará de mostrarse, pero sus datos no se eliminarán.',
       confirmButtonText:'Archivar',confirmButtonAccent:'danger',
@@ -396,6 +439,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     finally{setBusy(false);}
   }
   function importConfig(){
+    if(!isStudio||editing||busy||loading||loadError)return;
     try{
       if(stored.length>=MAX_DASHBOARDS)throw Error('limit');
       const next=importDashboard(importJson);
@@ -404,7 +448,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     }catch{setError('Configuración inválida: se requiere una exportación de dashboard versión 2.');}
   }
   function downloadConfig(){
-    if(!dashboard)return;
+    if(!isStudio||!dashboard)return;
     const data=exportDashboard(dashboard);
     // Clipboard is supported in the app shell, unlike file-system downloads.
     void copyToClipboard(data).then(()=>setFeedback('Configuración JSON copiada al portapapeles.'))
@@ -414,7 +458,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     setDrilldown(undefined);setSourceResults({});setNativeResults({});setCatalogState(null);setReload(n=>n+1);
   }
   function addWidget(){
-    if(!draft)return;
+    if(!isStudio||!editing||!draft||busy)return;
     if(draft.widgets.length>=MAX_WIDGETS)return setError('Máximo de 36 widgets por dashboard.');
     const source = catalog.get(addSourceKey);
     const base = makeWidget(addKind,addSourceKey || 'supportCases');
@@ -428,7 +472,9 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     const query = queries.find(item => item.source === w.source);
     const result = sourceResults[w.source];
     const current = query && result?.signature === query.signature ? result : undefined;
-    const message = catalogState ? widgetDataMessage(w, source) : undefined;
+    const message = catalogState?.fallback
+      ? 'No se pudieron comprobar los permisos de los datos. Pulsa Actualizar datos.'
+      : catalogState ? widgetDataMessage(w, source) : undefined;
     const plan=nativePlans.get(w.id),saved=nativeResults[w.id];
     const native=plan&&saved?.signature===plan.signature?saved:undefined;
     const useRecords=!plan||native?.fallback;
@@ -598,62 +644,78 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     </section>;
   }
 
+  if(isStudio&&previewing&&dashboard)return <div style={{...basic,minWidth:0}}>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap',padding:12,borderBottom:'1px solid '+border}}>
+      <div><strong style={{fontSize:13}}>Vista cliente</strong><p style={{fontSize:12,color:muted,margin:'4px 0 0'}}>Vista previa con los permisos de tu sesión actual. No guarda ni publica cambios.</p></div>
+      <button type="button" style={btn} onClick={()=>setPreviewing(false)}>Volver a Studio</button>
+    </div>
+    <DashboardViewer previewDashboard={dashboard} embedded={embedded}/>
+  </div>;
+
   return <div className="omni-dashboard" style={{ ...basic, background: bg, padding: embedded ? 0 : 'clamp(12px, 2vw, 26px)', minHeight: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
     <style>{responsiveDashboardStyles}</style>
     <header style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}>
       <div style={{display:'flex',flexDirection:'column',gap:5}}>
         <h1 style={{fontSize:23,margin:0,fontWeight:650}}>{dashboard?.title??'Dashboards'}</h1>
-        <div style={{fontSize:12,color:muted}}>{dashboard?.description||'Indicadores personalizables de tu workspace'}</div>
+        {(dashboard?.description||isStudio)&&<div style={{fontSize:12,color:muted}}>{dashboard?.description||'Configura los dashboards de tu workspace'}</div>}
       </div>
       <div style={{display:'flex',gap:7,flexWrap:'wrap'}}>
         <button style={btn} onClick={resetData} disabled={editing}>Actualizar datos</button>
-        {!editing&&<button style={btn} onClick={startEdit} disabled={!dashboard}>Editar diseño</button>}
+        {isStudio&&!editing&&<button style={btn} onClick={startEdit} disabled={!dashboard||loading||busy||!!loadError}>Editar diseño</button>}
+        {isStudio&&dashboard&&<button type="button" style={btn} disabled={busy||loading} onClick={()=>{endResize();clearDrag();setPreviewing(true);}}>Vista cliente</button>}
         {temporaryPeriod&&<button style={btn} onClick={()=>{setViewPeriod(undefined);setDrilldown(undefined);}}>Restablecer período</button>}
         {editing&&<><button style={btn} onClick={cancelEdit} disabled={busy}>Descartar</button><button style={primary} onClick={()=>void save()} disabled={busy}>{busy?'Guardando…':'Guardar cambios'}</button></>}
       </div>
     </header>
+    {loadError&&<div role="alert" style={{...card,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',fontSize:13}}>{loadError}<button type="button" style={btn} onClick={resetData}>Reintentar</button></div>}
     {error&&<div role="alert" style={{padding:11,borderRadius:8,border:'1px solid #DC6969',color:'#D94848',fontSize:12}}>{error}</div>}
-    {editing&&catalogState?.fallback&&<p role="status" style={{fontSize:12,color:muted}}>Twenty no pudo cargar el catálogo del workspace. Puedes configurar las fuentes habituales de Omnichannel.</p>}
+    {editing&&catalogState?.fallback&&<p role="status" style={{fontSize:12,color:muted}}>No se pudieron comprobar los permisos del catálogo. Puedes revisar la configuración, pero los datos no se consultarán hasta actualizar correctamente.</p>}
     {feedback&&<div role="status" style={{fontSize:12,color:muted}}>{feedback}</div>}
-    <div style={{display:'flex',alignItems:'center',gap:9,flexWrap:'wrap'}}>
+    {(isStudio||(!previewDashboard&&request.kind==='list'&&stored.length>1&&!loadError))&&<div style={{display:'flex',alignItems:'center',gap:9,flexWrap:'wrap'}}>
       <label style={{fontSize:12}}>Dashboard
-        <select style={{...field,width:'auto',minWidth:170,marginLeft:8}} value={active} disabled={editing||loading}
-          onChange={e=>{setActive(e.target.value);setDraft(null);setFeedback('');setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setDrilldown(undefined);}}>
+        <select style={{...field,width:'auto',minWidth:170,marginLeft:8}} value={editing&&draft?draft.id:selection??''} disabled={editing||loading||busy}
+          onChange={e=>{setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setDrilldown(undefined);}}>
+          {!stored.length&&!draft&&<option value="">Sin dashboards</option>}
           {stored.map(row=><option key={row.dashboard.id} value={row.dashboard.id}>{row.dashboard.icon} {row.dashboard.title}</option>)}
           {editing&&draft&&!stored.some(row=>row.dashboard.id===draft.id)&&<option value={draft.id}>{draft.title}</option>}
         </select>
       </label>
-      <button style={btn} onClick={()=>void createNew()} disabled={editing||loading}>+ Nuevo</button>
-      <button style={btn} onClick={()=>void createNew(true)} disabled={editing||!dashboard}>Duplicar</button>
-      <button style={btn} onClick={()=>void archive()} disabled={editing||!selected||!selected.settingId||busy}>Archivar</button>
-      <button style={btn} onClick={downloadConfig} disabled={!dashboard}>Copiar JSON</button>
-      {enableMigration&&<button style={btn} onClick={()=>void migrateLegacy()} disabled={busy||editing||loading}>Migrar dashboards antiguos</button>}
-      {enableLinks&&<button style={btn} onClick={()=>void copyDashboardLink()} disabled={!dashboard||editing}>Copiar enlace</button>}
-      {enableLinks&&<button style={btn} onClick={()=>setLinkHelp(v=>!v)} disabled={!dashboard}>En el menú de Twenty</button>}
-      <button style={btn} onClick={()=>setImportOpen(v=>!v)} disabled={editing}>Importar</button>
-    </div>
-    {enableLinks&&linkHelp&&dashboard&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label="Acceso directo al dashboard">
+      {isStudio&&<>
+        <button style={btn} onClick={()=>void createNew()} disabled={editing||loading||busy||!!loadError}>+ Nuevo</button>
+        <button style={btn} onClick={()=>void createNew(true)} disabled={editing||!dashboard||busy||loading||!!loadError}>Duplicar</button>
+        <button style={btn} onClick={()=>void archive()} disabled={editing||!selected||!selected.settingId||busy||loading||!!loadError}>Archivar</button>
+        <button style={btn} onClick={downloadConfig} disabled={!dashboard}>Copiar JSON</button>
+        {enableMigration&&<button style={btn} onClick={()=>void migrateLegacy()} disabled={busy||editing||loading}>Migrar dashboards antiguos</button>}
+        {enableLinks&&<button style={btn} onClick={()=>void copyDashboardLink()} disabled={!dashboard||editing||selected?.storage!=='dedicated'}>Copiar enlace de consulta</button>}
+        <button style={btn} onClick={()=>setImportOpen(v=>!v)} disabled={editing||loading||busy||!!loadError}>Importar</button>
+      </>}
+    </div>}
+    {isStudio&&enableLinks&&linkHelp&&dashboard?.id===linkHelp.id&&!editing&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label="Acceso directo al dashboard">
       <strong style={{fontSize:13}}>Acceso directo en el menú principal</strong>
       <p style={{fontSize:12,color:muted,margin:0,lineHeight:1.6}}>
         Copia este enlace y, en la barra lateral de Twenty, utiliza Editar menú → Añadir → Enlace.
         Asigna el nombre que quieras y sitúalo en la raíz o en la carpeta que prefieras.
         Cada dashboard tiene su propio enlace y seguirá abriéndose con sus datos guardados.
       </p>
-      <input aria-label="Enlace directo del dashboard" readOnly value={getDashboardLink(location,dashboard.id)??''}
+      <input aria-label="Enlace directo del dashboard" readOnly value={linkHelp.url}
         style={{...field,fontSize:11}}/>
       <div><button style={primary} onClick={()=>void copyDashboardLink()}>Copiar enlace de este dashboard</button></div>
     </section>}
-    {importOpen&&<section style={card}><strong style={{fontSize:13}}>Importar dashboard</strong>
+    {isStudio&&importOpen&&!editing&&<section style={card}><strong style={{fontSize:13}}>Importar dashboard</strong>
       <textarea value={importJson} onChange={e=>setImportJson(e.target.value)} style={{...field,minHeight:110,marginTop:9}} placeholder="Pega el JSON exportado"/>
       <button style={{...primary,marginTop:8}} onClick={importConfig}>Revisar y editar</button>
     </section>}
-    {loading&&<p style={{fontSize:12,color:muted}}>Cargando dashboards…</p>}
-    {!loading&&!dashboard&&<section style={card}>
-      <h2 style={{fontSize:17,marginTop:0}}>Empieza con tu primer dashboard</h2>
-      <p style={{fontSize:13,color:muted}}>Crea un panel vacío o utiliza una plantilla con métricas de conversaciones, automatización, canales y calidad.</p>
-      <button type="button" style={primary} onClick={()=>{const initial=defaultDashboard();setDraft(initial);setActive(initial.id);setEditing(true);}}>
+    {loading&&<p role="status" style={{fontSize:12,color:muted}}>Cargando dashboards…</p>}
+    {linkedUnavailable&&<section style={card} role="status">
+      <h2 style={{fontSize:17,marginTop:0}}>Dashboard no disponible</h2>
+      <p style={{fontSize:13,color:muted}}>El enlace no es válido, el dashboard se ha archivado o no tienes acceso a él.</p>
+    </section>}
+    {!loading&&!loadError&&!dashboard&&!linkedUnavailable&&<section style={card}>
+      <h2 style={{fontSize:17,marginTop:0}}>{isStudio?'Empieza con tu primer dashboard':'No hay dashboards disponibles'}</h2>
+      <p style={{fontSize:13,color:muted}}>{isStudio?'Crea un panel vacío o utiliza una plantilla con métricas de conversaciones, automatización, canales y calidad.':'Cuando haya un dashboard disponible para tu usuario, aparecerá aquí.'}</p>
+      {isStudio&&<button type="button" style={primary} disabled={busy} onClick={()=>{if(!isStudio||busy)return;const initial=defaultDashboard();setDraft(initial);setActive(initial.id);setEditing(true);}}>
         Crear visión general
-      </button>
+      </button>}
     </section>}
     {dashboard&&<section style={{...card,padding:14,display:'flex',flexWrap:'wrap',gap:14,alignItems:'end'}}>
       <label style={{fontSize:12}}>Período
@@ -746,6 +808,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
       </div>
       {editing&&widget&&<aside className="omni-dashboard__widget-editor">{widgetEditor(widget)}</aside>}
     </div>}
-    {dashboard&&<p style={{fontSize:11,color:muted}}>Períodos calculados en la zona horaria del navegador. Los datos pertenecen al workspace actual. Las consultas compatibles se calculan en Twenty; las restantes tienen un límite de 3.000 registros y no se muestran si están incompletas.</p>}
+    {dashboard&&!dashboard.widgets.length&&<p role="status" style={{fontSize:13,color:muted}}>{isStudio?'Añade widgets para configurar este dashboard.':'Este dashboard todavía no tiene contenido.'}</p>}
+    {isStudio&&dashboard&&<p style={{fontSize:11,color:muted}}>Períodos calculados en la zona horaria del navegador. Las consultas compatibles se calculan en Twenty; las restantes tienen un límite de 3.000 registros y no se muestran si están incompletas.</p>}
   </div>;
 }

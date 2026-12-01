@@ -2,9 +2,24 @@
 export const DASHBOARD_QUERY_KEY = 'omniDashboard';
 const validId = (value:string) => /^[a-zA-Z0-9-]{4,70}$/.test(value);
 
+export type DashboardRequest = {kind:'list'} | {kind:'dashboard';id:string} | {kind:'invalid'};
+
+export function readDashboardRequest(search:string):DashboardRequest {
+  const ids=new URLSearchParams(search).getAll(DASHBOARD_QUERY_KEY);
+  if(!ids.length)return {kind:'list'};
+  return ids.length===1&&validId(ids[0])?{kind:'dashboard',id:ids[0]}:{kind:'invalid'};
+}
+
 export function readDashboardFromSearch(search:string):string|null {
-  const id=new URLSearchParams(search.startsWith('?')?search.slice(1):search).get(DASHBOARD_QUERY_KEY);
-  return id&&validId(id)?id:null;
+  const request=readDashboardRequest(search);
+  return request.kind==='dashboard'?request.id:null;
+}
+
+/** An explicit link never falls back to another dashboard. */
+export function resolveDashboardSelection(ids:readonly string[],request:DashboardRequest,active:string):string|null {
+  if(request.kind==='invalid')return null;
+  if(request.kind==='dashboard')return ids.includes(request.id)?request.id:null;
+  return ids.includes(active)?active:ids[0]??null;
 }
 
 export function getDashboardLink(location:{origin:string;pathname:string;search:string}|null,id:string):string|null {

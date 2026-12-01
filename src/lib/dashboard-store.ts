@@ -28,7 +28,7 @@ function parseDashboard(key:string,value:unknown):Dashboard|null {
   return null;
 }
 
-export async function loadDashboards(client:RestApiClient=new RestApiClient()):Promise<StoredDashboard[]> {
+export async function loadDashboards(client:RestApiClient=new RestApiClient(), {includeLegacy=true}: {includeLegacy?:boolean} = {}):Promise<StoredDashboard[]> {
   // Dedicated records are the authoritative source, including archived records
   // that must mask (not resurrect) corresponding legacy settings.
   const rows=await readDedicated(client);
@@ -41,10 +41,10 @@ export async function loadDashboards(client:RestApiClient=new RestApiClient()):P
     const dashboard=parseDashboard(row.dashboardKey,row.configJson);
     if(dashboard)dashboards.push({settingId:row.id,dashboard,storage:'dedicated'});
   }
-  // A member without Settings permissions can still read new dashboards. A
-  // denied legacy request cannot silently widen that member's privileges.
+  // Only Studio requests legacy definitions. Published dashboards must not
+  // read administrative settings, even when the viewer has that permission.
   let legacy:LegacySetting[]=[];
-  try { legacy=await readLegacy(client); }catch{/* Access denied is expected for non-admin roles. */}
+  if(includeLegacy)try { legacy=await readLegacy(client); }catch{/* A denied legacy request never widens privileges. */}
   for(const row of legacy){
     if(!row.key?.startsWith(DASHBOARD_PREFIX)||seen.has(row.key)||row.enabled===false)continue;
     const dashboard=parseDashboard(row.key,row.valueText);

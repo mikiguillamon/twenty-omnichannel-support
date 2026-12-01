@@ -226,7 +226,7 @@ export function AdminWorkspace() {
     </nav>
     {navigationError && <p className="omni-admin__error" role="alert">{navigationError}</p>}
     <div className="omni-admin__content">
-      {section === 'dashboards' && <Dashboards embedded enableLinks={false} enableMigration />}
+      {section === 'dashboards' && <Dashboards embedded mode="studio" enableLinks enableMigration />}
       {section === 'faqs' && <FaqManagerEntry />}
       {section === 'channels' && <ChannelSetup />}
       {section === 'policies' && <ChannelPolicies />}
