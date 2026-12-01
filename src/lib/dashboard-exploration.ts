@@ -1,10 +1,15 @@
-import { isDashboardField, isSource, type DashboardFilter, type DashboardWidget, type Dashboard } from './dashboard-model.ts';
+import { isDashboardField, isSource, type DashboardFilter, type DashboardWidget, type Dashboard, type Period } from './dashboard-model.ts';
 import { type AnalysisQuery, defaultAnalysisQuery } from './dashboard-advanced-config.ts';
 import type { DashboardCatalog } from './dashboard-metadata.ts';
 
 export const MAX_EXPLORATION_FILTERS=8;
 export type ExplorationFilter=DashboardFilter & {source:string};
 export type ExplorationState={dashboardId:string;filters:ExplorationFilter[]};
+export type ViewPeriod={dashboardId:string;period:Period};
+/** A temporary period is valid only for the currently displayed dashboard, outside edit mode. */
+export function activeViewPeriod(dashboard:Dashboard|null,override:ViewPeriod|undefined,editing:boolean):ViewPeriod|undefined{
+  return !editing&&dashboard&&override&&override.dashboardId===dashboard.id?override:undefined;
+}
 export type ChartActions={
   filter:(filters:DashboardFilter[])=>void;
   records:(filters:DashboardFilter[])=>void;

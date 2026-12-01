@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analysisRowFilters, categoryFilter, dashboardCsv, mergeExplorationFilters, withExploration } from '../src/lib/dashboard-exploration.ts';
+import { activeViewPeriod, analysisRowFilters, categoryFilter, dashboardCsv, mergeExplorationFilters, withExploration } from '../src/lib/dashboard-exploration.ts';
 import { makeWidget, createDashboard } from '../src/lib/dashboard-model.ts';
 import { summarize } from '../src/lib/dashboard-analytics.ts';
 import { defaultAnalysisQuery } from '../src/lib/dashboard-advanced-config.ts';
@@ -53,4 +53,14 @@ test('drilldown uses scoped delegated queries and rejects broadened server resul
   const page=await loadDrilldown(source,request,api,null,0,{cancelled:false});
   assert.equal(page.total,1);assert.equal(page.rows[0].branch,'NORTH');
   await assert.rejects(loadDrilldown(source,request,{async get(){return {data:{submissions:[{id:'bad',branch:'SOUTH'}]},totalCount:1};}},null,0,{cancelled:false}),/MISMATCH/);
+});
+
+test('temporary periods are ignored before a dashboard loads, in edit mode and on other dashboards',()=>{
+  const override={dashboardId:dashboard.id,period:{key:'7d'}};
+  assert.equal(activeViewPeriod(null,undefined,false),undefined);
+  assert.equal(activeViewPeriod(null,override,false),undefined);
+  assert.equal(activeViewPeriod(dashboard,undefined,false),undefined);
+  assert.equal(activeViewPeriod(dashboard,override,true),undefined);
+  assert.equal(activeViewPeriod({...dashboard,id:'another-dashboard'},override,false),undefined);
+  assert.equal(activeViewPeriod(dashboard,override,false),override);
 });

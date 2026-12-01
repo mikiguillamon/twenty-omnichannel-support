@@ -1,5 +1,5 @@
 import { ExplorationBar, RecordExplorer } from './dashboard-exploration-panel.tsx';
-import { mergeExplorationFilters, withExploration, type ExplorationState } from '../lib/dashboard-exploration.ts';
+import { activeViewPeriod, mergeExplorationFilters, withExploration, type ExplorationState, type ViewPeriod } from '../lib/dashboard-exploration.ts';
 import type { DrilldownRequest } from '../lib/dashboard-drilldown.ts';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
 import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
@@ -128,7 +128,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const [addKind,setAddKind]=useState<WidgetKind>('kpi');
   const [addSource,setAddSource]=useState<Source>('supportCases');
   const [exploration,setExploration]=useState<ExplorationState>({dashboardId:'',filters:[]});
-  const [viewPeriod,setViewPeriod]=useState<{dashboardId:string;period:Period}>();
+  const [viewPeriod,setViewPeriod]=useState<ViewPeriod>();
   const [drilldown,setDrilldown]=useState<DrilldownRequest>();
   const [filterDraft, setFilterDraft] = useState<FilterDraft>(emptyFilter);
   const filterModeName = useId();
@@ -152,7 +152,8 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const addSourceKey = catalog.has(addSource) ? addSource : availableSources[0]?.key ?? '';
   const nativePlans = new Map<string,NativePlan>();
   const sessionFilters=!editing&&exploration.dashboardId===dashboard?.id?exploration.filters:[];
-  const queryPeriod:Period=(!editing&&viewPeriod?.dashboardId===dashboard?.id?viewPeriod.period:dashboard?.period)??{key:'30d'};
+  const temporaryPeriod=activeViewPeriod(dashboard,viewPeriod,editing);
+  const queryPeriod:Period=temporaryPeriod?.period??dashboard?.period??{key:'30d'};
   const effectiveWidgets=(dashboard?.widgets??[]).map(item=>withExploration(item,sessionFilters));
   const canExplore=Boolean(catalogState&&!catalogState.fallback&&!editing);
   const panelTheme={button:btn,field,surface:card,muted};
@@ -607,7 +608,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
       <div style={{display:'flex',gap:7,flexWrap:'wrap'}}>
         <button style={btn} onClick={resetData} disabled={editing}>Actualizar datos</button>
         {!editing&&<button style={btn} onClick={startEdit} disabled={!dashboard}>Editar diseño</button>}
-        {!editing&&viewPeriod?.dashboardId===dashboard?.id&&<button style={btn} onClick={()=>{setViewPeriod(undefined);setDrilldown(undefined);}}>Restablecer período</button>}
+        {temporaryPeriod&&<button style={btn} onClick={()=>{setViewPeriod(undefined);setDrilldown(undefined);}}>Restablecer período</button>}
         {editing&&<><button style={btn} onClick={cancelEdit} disabled={busy}>Descartar</button><button style={primary} onClick={()=>void save()} disabled={busy}>{busy?'Guardando…':'Guardar cambios'}</button></>}
       </div>
     </header>
