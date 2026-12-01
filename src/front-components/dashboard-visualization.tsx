@@ -1,3 +1,5 @@
+import { AdvancedVisualization, formattedValue } from './dashboard-advanced-visualization.tsx';
+import { normalizeAppearance, safeDashboardUrl } from '../lib/dashboard-advanced-config.ts';
 import { summarize, formatMetric, metricDelta, type Dataset, type Point } from '../lib/dashboard-analytics.ts';
 import { type DashboardWidget, type Period } from '../lib/dashboard-model.ts';
 
@@ -20,7 +22,7 @@ function Empty({label, dark}:{label:string;dark:boolean}) {
     textAlign:'center',padding:18,fontSize:12,color:dark?'#AEBAD1':'#67758A',
     background:dark?'#293440':'#F7F9FC',borderRadius:8}}>{label}</div>;
 }
-function BarChart({points,kind,dark}:{points:Point[];kind:'bar'|'hour';dark:boolean}) {
+function BarChart({points,kind,dark,accent}:{points:Point[];kind:'bar'|'hour';dark:boolean;accent?:string}) {
   const max=Math.max(1,...points.map(point=>point.value));
   const shown=kind==='bar'?points.slice(0,12):points;
   if(!shown.some(point=>point.value!==0))return <Empty label="No hay actividad para este período" dark={dark}/>;
@@ -32,7 +34,7 @@ function BarChart({points,kind,dark}:{points:Point[];kind:'bar'|'hour';dark:bool
       {shown.map((point,i)=><div key={point.name} title={point.name+': '+number(point.value)}
         style={{position:'relative',minHeight:point.value===0?3:9,
           height:Math.max(3,point.value/max*130)+'px',
-          background:point.value===0?(dark?'#3B4658':'#E5EAF3'):PALETTE[0],
+          background:point.value===0?(dark?'#3B4658':'#E5EAF3'):(accent||PALETTE[0]),
           borderRadius:'4px 4px 0 0',transition:'height 180ms ease'}}/>)}
     </div>
     <div style={{display:'flex',justifyContent:'space-between',color:muted,fontSize:10,marginTop:9}}>
@@ -46,14 +48,14 @@ function BarChart({points,kind,dark}:{points:Point[];kind:'bar'|'hour';dark:bool
       <div role="meter" aria-label={point.name} aria-valuemin={0} aria-valuenow={point.value} aria-valuemax={max}
         style={{height:10,background:dark?'#344152':'#EDF1F7',borderRadius:4,overflow:'hidden'}}>
         <div style={{width:(point.value/max*100)+'%',minWidth:point.value>0?3:0,height:'100%',
-          background:PALETTE[i%PALETTE.length],borderRadius:4,transition:'width 180ms ease'}}/>
+          background:accent||PALETTE[i%PALETTE.length],borderRadius:4,transition:'width 180ms ease'}}/>
       </div>
       <strong style={{textAlign:'right',fontSize:12,fontWeight:600,fontVariantNumeric:'tabular-nums'}}>{number(point.value)}</strong>
     </div>)}
     {points.length>shown.length&&<div style={{fontSize:11,color:muted}}>Mostrando los {shown.length} grupos principales de {points.length}</div>}
   </div>;
 }
-function Donut({points,dark,recordCount,overlapping}:{points:Point[];dark:boolean;recordCount:number|null;overlapping:boolean}) {
+function Donut({points,dark,recordCount,overlapping,accent,showLegend}:{points:Point[];dark:boolean;recordCount:number|null;overlapping:boolean;accent?:string;showLegend:boolean}) {
   const total=points.reduce((acc,p)=>acc+p.value,0);
   if(total<=0)return <Empty label="No hay distribución para este período" dark={dark}/>;
   const main=points.slice(0,5);
@@ -62,7 +64,7 @@ function Donut({points,dark,recordCount,overlapping}:{points:Point[];dark:boolea
   let progressed=0;
   const gradient=parts.map((point,i)=>{
     const from=progressed;progressed+=point.value/total*100;
-    return PALETTE[i%PALETTE.length]+' '+from.toFixed(2)+'% '+progressed.toFixed(2)+'%';
+    return (i===0&&accent?accent:PALETTE[i%PALETTE.length])+' '+from.toFixed(2)+'% '+progressed.toFixed(2)+'%';
   }).join(',');
   return <div style={{display:'flex',alignItems:'center',gap:20,flexWrap:'wrap'}}>
     <div role="img" aria-label={recordCount===null?'Distribución en '+parts.length+' grupos':number(recordCount)+' registros en '+parts.length+' grupos'}
@@ -74,20 +76,20 @@ function Donut({points,dark,recordCount,overlapping}:{points:Point[];dark:boolea
         <span style={{fontSize:10,color:dark?'#AEBAD1':'#66758A'}}>{recordCount===null?'Suma de grupos':'Registros'}</span>
       </div>
     </div>
-    <div style={{display:'flex',flexDirection:'column',gap:11,flex:'1 1 170px',minWidth:130}}>
+    {showLegend&&<div style={{display:'flex',flexDirection:'column',gap:11,flex:'1 1 170px',minWidth:130}}>
       {parts.map((point,i)=><div key={i} style={{display:'flex',alignItems:'center',gap:8,fontSize:12}}>
-        <span aria-hidden="true" style={{width:8,height:8,flexShrink:0,borderRadius:3,background:PALETTE[i%PALETTE.length]}}/>
+        <span aria-hidden="true" style={{width:8,height:8,flexShrink:0,borderRadius:3,background:i===0&&accent?accent:PALETTE[i%PALETTE.length]}}/>
         <span title={point.name} style={{flex:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{point.name}</span>
         <strong style={{fontWeight:600,fontVariantNumeric:'tabular-nums'}}>{Math.round(point.value/total*100)}%</strong>
         <span style={{fontSize:11,color:dark?'#AEBAD1':'#66758A',minWidth:20,textAlign:'right'}}>{number(point.value)}</span>
       </div>)}
-    </div>
+    </div>}
     {overlapping&&<div style={{width:'100%',fontSize:11,color:dark?'#AEBAD1':'#66758A'}}>
       Un registro puede aparecer en varios grupos. Los porcentajes se calculan sobre la suma de los grupos.
     </div>}
   </div>;
 }
-function Timeline({points,kind,dark,title}:{points:Point[];kind:'line'|'area';dark:boolean;title:string}) {
+function Timeline({points,kind,dark,title,accent}:{points:Point[];kind:'line'|'area';dark:boolean;title:string;accent?:string}) {
   if(!points.length || !points.some(point=>point.value!==0))return <Empty label="Sin actividad registrada en el período seleccionado" dark={dark}/>;
   const w=700,h=226,left=52,right=18,top=17,bottom=37;
   const chartW=w-left-right,chartH=h-top-bottom;
@@ -99,7 +101,7 @@ function Timeline({points,kind,dark,title}:{points:Point[];kind:'line'|'area';da
   const y=(v:number)=>top+chartH*(1-v/ceiling);
   const line=points.map((point,i)=>(i===0?'M':'L')+x(i).toFixed(1)+' '+y(point.value).toFixed(1)).join(' ');
   const area=line+' L '+x(points.length-1).toFixed(1)+' '+(top+chartH)+' L '+x(0).toFixed(1)+' '+(top+chartH)+' Z';
-  const muted=dark?'#AEBAD1':'#66758A',grid=dark?'#3C4A5B':'#E7EBF2',stroke=PALETTE[0];
+  const muted=dark?'#AEBAD1':'#66758A',grid=dark?'#3C4A5B':'#E7EBF2',stroke=accent||PALETTE[0];
   const markers=[...new Set([0,Math.round((points.length-1)/4),Math.round((points.length-1)/2),
     Math.round((points.length-1)*3/4),points.length-1])];
   return <div style={{width:'100%',overflowX:'auto'}}>
@@ -126,11 +128,13 @@ function Timeline({points,kind,dark,title}:{points:Point[];kind:'line'|'area';da
 }
 
 export function DashboardVisualization({widget,period,data,sourceError,dark}:Props) {
-  const muted=dark?'#AEBAD1':'#66758A';
-  if(widget.kind==='text')return <p style={{fontSize:13,lineHeight:1.7,color:muted,whiteSpace:'pre-wrap',margin:0}}>{widget.text||'Añade contenido a este bloque.'}</p>;
-  if(widget.kind==='shortcut')return widget.url
-    ?<a href={widget.url} target="_blank" rel="noopener noreferrer" style={{fontSize:13,fontWeight:600,color:PALETTE[0],textDecoration:'underline',textUnderlineOffset:3}}>
-      Abrir enlace configurado
+  const appearance=normalizeAppearance(widget.appearance);
+  const muted=appearance.foreground||(dark?'#AEBAD1':'#66758A');
+  const url=safeDashboardUrl(widget.url);
+  if(widget.kind==='text')return <p style={{fontSize:13,lineHeight:1.7,color:muted,textAlign:appearance.alignment,whiteSpace:'pre-wrap',margin:0}}>{widget.text||'Añade contenido a este bloque.'}</p>;
+  if(widget.kind==='shortcut')return url
+    ?<a href={url} target="_blank" rel="noopener noreferrer" style={{fontSize:13,fontWeight:600,color:appearance.accent||PALETTE[0],textDecoration:'underline',textUnderlineOffset:3}}>
+      {appearance.linkLabel||'Abrir enlace configurado'}
     </a>:<Empty label="Configura una URL para este acceso directo" dark={dark}/>;
   if(sourceError)return <div role="alert" style={{color:dark?'#F7A0A0':'#BA3E44',fontSize:12,lineHeight:1.6}}>{sourceError}</div>;
   if(!data)return <div aria-label="Cargando datos" style={{display:'flex',flexDirection:'column',gap:12,paddingTop:9}}>
@@ -139,10 +143,11 @@ export function DashboardVisualization({widget,period,data,sourceError,dark}:Pro
   if(!data.complete)return <div role="alert" style={{padding:'12px 0',fontSize:12,color:dark?'#E7BC74':'#97671C'}}>
     {data.total>3000?'La fuente supera el límite de 3.000 registros.':'La consulta no devolvió todos los registros. Prueba a actualizar los datos.'}
   </div>;
+  if(widget.kind==='analysis')return <AdvancedVisualization widget={widget} data={data} period={period} dark={dark}/>;
   const summary=summarize(data,widget,period);
-  if(widget.kind==='kpi')return <div style={{display:'flex',flexDirection:'column',gap:7,minHeight:67}}>
-    <strong style={{fontSize:32,lineHeight:1.15,fontWeight:650,letterSpacing:'-0.02em',
-      fontVariantNumeric:'tabular-nums'}}>{formatMetric(summary.value,widget.aggregation)}</strong>
+  if(widget.kind==='kpi')return <div style={{display:'flex',flexDirection:'column',gap:7,minHeight:67,textAlign:appearance.alignment}}>
+    <strong style={{fontSize:appearance.valueSize,color:appearance.accent||appearance.foreground||undefined,lineHeight:1.15,fontWeight:650,letterSpacing:'-0.02em',
+      fontVariantNumeric:'tabular-nums'}}>{widget.appearance?formattedValue(summary.value,appearance,widget.aggregation):formatMetric(summary.value,widget.aggregation)}</strong>
     {widget.compare&&<span style={{fontSize:11,color:muted}}>
       {(summary.previous!==null?metricDelta(summary.value,summary.previous):null)?.concat(' respecto al período anterior') ?? 'Sin comparación disponible'}
     </span>}
@@ -155,12 +160,13 @@ export function DashboardVisualization({widget,period,data,sourceError,dark}:Pro
         <th scope="col" style={{textAlign:'right',padding:'8px 5px',color:muted,borderBottom:'1px solid '+(dark?'#394659':'#E7EBF2')}}>Valor</th></tr></thead>
       <tbody>{summary.points.map((point,i)=><tr key={i}>
         <td style={{padding:'9px 5px',borderBottom:'1px solid '+(dark?'#344052':'#F0F2F6'),overflowWrap:'anywhere'}}>{point.name}</td>
-        <td style={{padding:'9px 5px',textAlign:'right',fontVariantNumeric:'tabular-nums',fontWeight:600,borderBottom:'1px solid '+(dark?'#344052':'#F0F2F6')}}>{formatMetric(point.value,widget.aggregation)}</td>
+        <td style={{padding:'9px 5px',textAlign:'right',fontVariantNumeric:'tabular-nums',fontWeight:600,borderBottom:'1px solid '+(dark?'#344052':'#F0F2F6')}}>{widget.appearance?formattedValue(point.value,appearance,widget.aggregation):formatMetric(point.value,widget.aggregation)}</td>
       </tr>)}</tbody>
     </table>
   </div>{groupingNote}</>;
-  if(widget.kind==='donut')return <Donut points={summary.points} dark={dark}
+  if(widget.kind==='donut'&&(!['count','sum'].includes(widget.aggregation)||summary.points.some(point=>point.value<0)))return <p role="status" style={{fontSize:12,color:muted}}>Un gráfico circular requiere valores no negativos y aditivos. Selecciona una tabla o barras para este cálculo.</p>;
+  if(widget.kind==='donut')return <Donut points={summary.points} dark={dark} accent={appearance.accent} showLegend={appearance.showLegend}
     recordCount={widget.aggregation==='count'?summary.value:null} overlapping={summary.overlappingGroups}/>;
-  if(widget.kind==='line'||widget.kind==='area')return <Timeline points={summary.points} kind={widget.kind} dark={dark} title={widget.title}/>;
-  return <><BarChart points={summary.points} kind={widget.kind==='hour'?'hour':'bar'} dark={dark}/>{groupingNote}</>;
+  if(widget.kind==='line'||widget.kind==='area')return <Timeline points={summary.points} kind={widget.kind} dark={dark} title={widget.title} accent={appearance.accent}/>;
+  return <><BarChart points={summary.points} kind={widget.kind==='hour'?'hour':'bar'} dark={dark} accent={appearance.accent}/>{groupingNote}</>;
 }

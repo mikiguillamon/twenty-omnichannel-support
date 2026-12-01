@@ -1,0 +1,84 @@
+import type { CSSProperties } from 'react';
+import { ANALYSIS_AGGREGATIONS, MAX_ANALYSIS_DIMENSIONS, MAX_ANALYSIS_METRICS, type AnalysisQuery, type AnalysisMetric, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
+import type { DashboardField } from '../lib/dashboard-metadata.ts';
+
+const calculations:Record<AnalysisMetric['aggregation'],string>={count:'Contar registros',distinct:'Contar valores únicos',sum:'Suma',avg:'Media',min:'Mínimo',max:'Máximo'};
+type Styles={field:CSSProperties;btn:CSSProperties;muted:string};
+export function AnalysisEditor({query,fields,onChange,styles}:{query:AnalysisQuery;fields:DashboardField[];onChange:(query:AnalysisQuery)=>void;styles:Styles}){
+  const {field,btn,muted}=styles;
+  const patch=(value:Partial<AnalysisQuery>)=>onChange({...query,...value});
+  const metricPatch=(index:number,value:Partial<AnalysisMetric>)=>patch({metrics:query.metrics.map((metric,i)=>i===index?{...metric,...value}:metric)});
+  return <section aria-label="Consulta avanzada" style={{display:'grid',gap:12}}>
+    <label style={{fontSize:12}}>Modo de análisis<select style={field} value={query.mode} onChange={event=>patch({mode:event.target.value as AnalysisQuery['mode']})}>
+      <option value="metrics">Comparar métricas o preguntas</option>
+      <option value="grouped">Agrupar por varios campos</option>
+      <option value="distribution">Distribución por campo</option>
+      <option value="union">Respuestas únicas combinadas</option>
+    </select></label>
+    {query.mode!=='metrics'&&<>
+      <strong style={{fontSize:12}}>{query.mode==='grouped'?'Dimensiones':'Campos de respuesta'}</strong>
+      {query.dimensions.map((key,index)=><div key={index} style={{display:'flex',gap:6}}>
+        <select aria-label={'Campo '+(index+1)} style={field} value={key} onChange={event=>patch({dimensions:query.dimensions.map((item,i)=>i===index?event.target.value:item).filter(Boolean)})}>
+          {!fields.some(item=>item.key===key)&&<option value={key}>{key} · No disponible</option>}
+          {fields.filter(item=>item.key===key||!query.dimensions.includes(item.key)).map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
+        </select>
+        <button type="button" style={btn} aria-label={'Eliminar campo '+(index+1)} onClick={()=>patch({dimensions:query.dimensions.filter((_,i)=>i!==index)})}>×</button>
+      </div>)}
+      {query.dimensions.length<MAX_ANALYSIS_DIMENSIONS&&<select aria-label="Añadir campo" style={field} value="" onChange={event=>event.target.value&&patch({dimensions:[...query.dimensions,event.target.value]})}>
+        <option value="">+ Añadir campo</option>
+        {fields.filter(item=>!query.dimensions.includes(item.key)).map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
+      </select>}
+      <label style={{fontSize:12,display:'flex',gap:7}}><input type="checkbox" checked={query.includeEmpty} onChange={event=>patch({includeEmpty:event.target.checked})}/>Incluir respuestas vacías</label>
+    </>}
+    {(query.mode==='metrics'||query.mode==='grouped')&&<>
+      <strong style={{fontSize:12}}>Métricas</strong>
+      {query.metrics.map((metric,index)=>{
+        const options=metric.aggregation==='distinct'?fields:fields.filter(item=>item.kind==='number'||item.kind==='rating');
+        return <div key={index} style={{display:'grid',gap:6,padding:9,border:'1px solid currentColor',borderRadius:7}}>
+          <div style={{display:'flex',gap:5}}>
+            <select style={field} aria-label={'Operación '+(index+1)} value={metric.aggregation} onChange={event=>metricPatch(index,{aggregation:event.target.value as AnalysisMetric['aggregation'],field:''})}>
+              {ANALYSIS_AGGREGATIONS.map(operation=><option key={operation} value={operation}>{calculations[operation]}</option>)}
+            </select>
+            <button type="button" style={btn} aria-label={'Eliminar métrica '+(index+1)} onClick={()=>patch({metrics:query.metrics.filter((_,i)=>i!==index)})}>×</button>
+          </div>
+          {metric.aggregation!=='count'&&<select style={field} aria-label={'Campo de métrica '+(index+1)} value={metric.field} onChange={event=>metricPatch(index,{field:event.target.value})}>
+            <option value="">Selecciona un campo</option>
+            {metric.field&&!options.some(item=>item.key===metric.field)&&<option value={metric.field}>{metric.field} · No disponible</option>}
+            {options.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
+          </select>}
+          <input style={field} aria-label={'Nombre de métrica '+(index+1)} placeholder="Nombre personalizado" value={metric.label} maxLength={90} onChange={event=>metricPatch(index,{label:event.target.value})}/>
+        </div>;
+      })}
+      <button style={btn} type="button" disabled={query.metrics.length>=MAX_ANALYSIS_METRICS} onClick={()=>patch({metrics:[...query.metrics,{field:'',aggregation:'avg',label:''}]})}>+ Añadir métrica</button>
+    </>}
+    {(query.mode==='distribution'||query.mode==='union')&&<>
+      <label style={{fontSize:12}}>Mostrar<select style={field} value={query.distributionValue} onChange={event=>patch({distributionValue:event.target.value as AnalysisQuery['distributionValue']})}>
+        <option value="count">Número de registros</option><option value="percent">% de registros</option>
+      </select></label>
+      <p style={{fontSize:11,color:muted,margin:0}}>{query.mode==='union'?'Los mismos valores de varios campos se cuentan una vez por registro. Se comparan los valores originales de la API.':'Cada pregunta tiene su propia distribución. Los porcentajes usan todos los registros filtrados como denominador.'}</p>
+    </>}
+    <label style={{fontSize:12}}>Visualización<select style={field} value={query.visual} onChange={event=>patch({visual:event.target.value as AnalysisQuery['visual']})}>
+      <option value="horizontal">Barras horizontales</option><option value="vertical">Columnas</option><option value="table">Tabla</option>
+    </select></label>
+    <label style={{fontSize:12}}>Máximo de filas o categorías<input type="number" style={field} min={1} max={100} value={query.maxRows} onChange={event=>patch({maxRows:Math.max(1,Math.min(100,Number(event.target.value)||1))})}/></label>
+  </section>;
+}
+export function AppearanceEditor({appearance,onChange,styles}:{appearance:WidgetAppearance;onChange:(appearance:WidgetAppearance)=>void;styles:Styles}){
+  const {field,btn}=styles;
+  const patch=<K extends keyof WidgetAppearance>(key:K,value:WidgetAppearance[K])=>onChange({...appearance,[key]:value});
+  return <section aria-label="Apariencia del widget" style={{display:'grid',gap:11}}>
+    <label style={{fontSize:12}}>Subtítulo<input style={field} value={appearance.subtitle} maxLength={240} onChange={event=>patch('subtitle',event.target.value)}/></label>
+    {([['background','Fondo'],['foreground','Texto'],['accent','Color principal'],['borderColor','Borde']] as const).map(([key,label])=><label key={key} style={{fontSize:12}}>{label}
+      <div style={{display:'flex',gap:5,alignItems:'center'}}>
+        <input aria-label={label} style={field} placeholder="#5363E9 · automático" value={appearance[key]} maxLength={7} onChange={event=>patch(key,event.target.value)}/>
+        <button type="button" aria-label={'Restablecer '+label} style={btn} onClick={()=>patch(key,'')}>↺</button>
+      </div>
+    </label>)}
+    {([['titleSize','Tamaño de título',10,28],['valueSize','Tamaño de valor',16,64],['padding','Espaciado',4,36],['radius','Radio del borde',0,24],['decimals','Decimales (-1 = auto)',-1,6]] as const).map(([key,label,min,max])=><label key={key} style={{fontSize:12}}>{label}
+      <input type="number" style={field} min={min} max={max} value={appearance[key]} onChange={event=>patch(key,Math.max(min,Math.min(max,Number(event.target.value)||0)))}/>
+    </label>)}
+    <label style={{fontSize:12}}>Alineación<select style={field} value={appearance.alignment} onChange={event=>patch('alignment',event.target.value as WidgetAppearance['alignment'])}><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option></select></label>
+    {([['prefix','Prefijo',20],['suffix','Sufijo / unidad',20],['linkLabel','Texto del enlace',90]] as const).map(([key,label,max])=><label key={key} style={{fontSize:12}}>{label}<input style={field} value={appearance[key]} maxLength={max} onChange={event=>patch(key,event.target.value)}/></label>)}
+    {([['showTitle','Mostrar título'],['showLegend','Mostrar leyenda'],['compact','Abreviar números']] as const).map(([key,label])=><label key={key} style={{fontSize:12,display:'flex',gap:7}}><input type="checkbox" checked={appearance[key]} onChange={event=>patch(key,event.target.checked)}/>{label}</label>)}
+  </section>;
+}

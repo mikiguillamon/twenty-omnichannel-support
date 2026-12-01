@@ -1,3 +1,4 @@
+import { defaultAnalysisQuery, normalizeAnalysisQuery, normalizeAppearance, safeDashboardUrl, type AnalysisQuery, type WidgetAppearance } from './dashboard-advanced-config.ts';
 /**
  * Workspace dashboard definitions. Persisted as versioned JSON in the existing
  * supportDashboards object with legacy supportSettings read during migration.
@@ -49,7 +50,7 @@ export const SOURCES = {
 
 type BuiltinSource = keyof typeof SOURCES;
 export type Source = string;
-export type WidgetKind = 'kpi'|'bar'|'donut'|'line'|'area'|'table'|'hour'|'shortcut'|'text';
+export type WidgetKind = 'kpi'|'bar'|'donut'|'line'|'area'|'table'|'hour'|'shortcut'|'text'|'analysis';
 export type Aggregation = 'count'|'sum'|'avg'|'min'|'max'|'distinct'|'ratio';
 export type PeriodKey = 'today'|'yesterday'|'7d'|'30d'|'90d'|'thisMonth'|'previousMonth'|'all'|'custom';
 export type Period = { key: PeriodKey; start?: string; end?: string };
@@ -60,6 +61,7 @@ export type DashboardWidget = {
   filters: DashboardFilter[]; ratioField: string; ratioValue: string;
   width: 3|4|6|8|12; height: number; compare: boolean;
   periodOverride: Period|null; text: string; url: string;
+  query?: AnalysisQuery; appearance?: WidgetAppearance;
 };
 export type Dashboard = {
   id: string; title: string; description: string; icon: string; period: Period;
@@ -68,7 +70,7 @@ export type Dashboard = {
 export type StoredDashboard = { settingId: string|null; dashboard: Dashboard; storage?: 'dedicated'|'legacy' };
 
 const PERIODS: PeriodKey[] = ['today','yesterday','7d','30d','90d','thisMonth','previousMonth','all','custom'];
-const KINDS: WidgetKind[] = ['kpi','bar','donut','line','area','table','hour','shortcut','text'];
+const KINDS: WidgetKind[] = ['kpi','bar','donut','line','area','table','hour','shortcut','text','analysis'];
 const AGGREGATIONS: Aggregation[] = ['count','sum','avg','min','max','distinct','ratio'];
 const WIDTHS: DashboardWidget['width'][] = [3,4,6,8,12];
 export const MIN_WIDGET_HEIGHT = 2;
@@ -102,7 +104,7 @@ export function makeWidget(kind:WidgetKind='kpi',source:Source='supportCases',ti
   return {id:newId(),title:title||('Nuevo '+(kind==='kpi'?'indicador':'gráfico')),kind,source,
     aggregation:'count',valueField:'',groupBy:fieldsFor(source,'dimensions')[0]||'',
     dateField:dateFor(source),filters:[],ratioField:'',ratioValue:'',width:kind==='kpi'?3:6,
-    height:initialHeight(kind),compare:kind==='kpi',periodOverride:null,text:'',url:''};
+    height:initialHeight(kind),compare:kind==='kpi',periodOverride:null,text:'',url:'',...(kind==='analysis'?{query:defaultAnalysisQuery()}:{})};
 }
 export function normalizeWidget(value:unknown):DashboardWidget {
   const raw=object(value);
@@ -114,8 +116,7 @@ export function normalizeWidget(value:unknown):DashboardWidget {
   const field=(value:unknown,fallback='')=>validSource&&(value===''||isDashboardField(value))?value:fallback;
   const filters=Array.isArray(raw.filters)&&validSource?raw.filters.slice(0,MAX_WIDGET_FILTERS).map(object).filter(f=>isDashboardField(f.field) && (f.operator==='eq'||f.operator==='neq') && typeof f.value==='string' && f.value.length<=120)
     .map(f=>({field:String(f.field),operator:f.operator as 'eq'|'neq',value:String(f.value)})):[];
-  const url=safeText(raw.url,500);
-  const safeUrl=/^(https:\/\/[^\s]+|\/(?!\/)[\w/#?=&%+.-]+)$/.test(url) ? url : '';
+  const safeUrl=safeDashboardUrl(raw.url);
   return {
     id:typeof raw.id==='string' && /^[a-zA-Z0-9-]{4,70}$/.test(raw.id)?raw.id:newId(),
     title:safeText(raw.title,90)||'Sin título',kind,source,aggregation:aggregate,
@@ -127,6 +128,8 @@ export function normalizeWidget(value:unknown):DashboardWidget {
     width:WIDTHS.includes(raw.width as DashboardWidget['width'])?raw.width as DashboardWidget['width']:kind==='kpi'?3:6,
     height:safeHeight(raw.height,kind),compare:raw.compare===true,periodOverride:raw.periodOverride?periodFrom(raw.periodOverride):null,
     text:safeText(raw.text,4000),url:safeUrl,
+    ...(kind==='analysis'?{query:normalizeAnalysisQuery(raw.query)}:{}),
+    ...(raw.appearance?{appearance:normalizeAppearance(raw.appearance)}:{}),
   };
 }
 export function normalizeDashboard(value:unknown):Dashboard {
@@ -218,7 +221,7 @@ export function defaultDashboard():Dashboard {
   return dashboard;
 }
 export const WIDGET_LABELS:Record<WidgetKind,string>={
-  kpi:'Indicador KPI',bar:'Barras',donut:'Circular / donut',line:'Líneas',area:'Área',table:'Tabla',hour:'Actividad horaria',shortcut:'Acceso directo',text:'Texto',
+  kpi:'Indicador KPI',bar:'Barras',donut:'Circular / donut',line:'Líneas',area:'Área',table:'Tabla',hour:'Actividad horaria',shortcut:'Acceso directo',text:'Texto',analysis:'Análisis avanzado',
 };
 export const PERIOD_LABELS:Record<PeriodKey,string>={
   today:'Hoy',yesterday:'Ayer','7d':'Últimos 7 días','30d':'Últimos 30 días','90d':'Últimos 90 días',

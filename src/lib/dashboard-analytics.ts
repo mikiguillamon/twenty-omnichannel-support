@@ -1,3 +1,4 @@
+import { analysisFields, defaultAnalysisQuery } from './dashboard-advanced-config.ts';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { fieldsFor, isBuiltinSource, type DashboardWidget, type Period, type Source } from './dashboard-model.ts';
 import { builtinDashboardCatalog, displayDashboardValue, type DashboardField, type DashboardSource } from './dashboard-metadata.ts';
@@ -53,6 +54,7 @@ export function fetchDataset(source:Source,api:RestApiClient,signal?:{cancelled:
 
 export function workspaceWidgetFields(widget: DashboardWidget): string[] {
   if (widget.kind === 'text' || widget.kind === 'shortcut') return [];
+  if(widget.kind==='analysis')return [...new Set([widget.dateField,...analysisFields(widget.query??defaultAnalysisQuery()),...widget.filters.map(filter=>filter.field)].filter(Boolean))];
   const group = widget.kind === 'bar' || widget.kind === 'donut' || widget.kind === 'table' ? widget.groupBy : '';
   const metric = widget.aggregation === 'ratio' ? widget.ratioField : widget.aggregation === 'count' ? '' : widget.valueField;
   return [...new Set([widget.dateField, group, metric, ...widget.filters.map(filter => filter.field)].filter(Boolean))];
@@ -133,7 +135,7 @@ function within(value:unknown,range:Range):boolean{
 }
 const localTimestamp = (value: unknown): number => typeof value==='string'
   ? Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value+'T00:00:00' : value) : NaN;
-function filtered(rows:RecordData[],w:DashboardWidget,range:Range):RecordData[]{
+export function filtered(rows:RecordData[],w:DashboardWidget,range:Range):RecordData[]{
   return rows.filter(row=>(!w.dateField||within(row[w.dateField],range))&&w.filters.every(f=>{
     const matches=f.field==='customTags' ? hasTag(row.customTags,f.value) : dashboardValues(row[f.field]).includes(f.value);
     return f.operator==='eq'?matches:!matches;
