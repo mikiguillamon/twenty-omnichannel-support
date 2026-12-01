@@ -103,9 +103,9 @@ export function importDashboard(json:string):Dashboard{
   if(json.length>45000)throw Error('DASHBOARD_CONFIG_TOO_LARGE');
   const raw:unknown=JSON.parse(json);
   const entry=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
-  if(entry.schemaVersion!==2)throw Error('DASHBOARD_IMPORT_VERSION');
+  if(entry.schemaVersion!==2&&entry.schemaVersion!==3)throw Error('DASHBOARD_IMPORT_VERSION');
   const dashboard=normalizeDashboard(entry.dashboard);
   return {...dashboard,id:defaultDashboard().id,isDefault:false,title:dashboard.title+' (importado)'};
 }
 export const exportDashboard=(dashboard:Dashboard):string=>
-  JSON.stringify({schemaVersion:2,dashboard:normalizeDashboard(dashboard)},null,2);
+  JSON.stringify({schemaVersion:dashboard.widgets.some(widget=>widget.position)?3:2,dashboard:normalizeDashboard(dashboard)},null,2);

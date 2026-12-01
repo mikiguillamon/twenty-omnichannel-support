@@ -5,13 +5,14 @@ import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.ts
 import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
 import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
 import { createNativePlan, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { copyToClipboard, openCommandConfirmationModal, useColorScheme, useLocation, useUserId } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import {
   WIDGET_LABELS, PERIOD_LABELS, MAX_DASHBOARDS, MAX_WIDGETS, MAX_WIDGET_FILTERS,
-  createDashboard, defaultDashboard, makeWidget, moveDashboardWidget, resizeDashboardWidgetTo, newId, normalizeWidget, periodFrom,
+  createDashboard, defaultDashboard, makeWidget, newId, normalizeWidget, periodFrom,
+  layoutDashboard, moveDashboardWidgetTo, resizePositionedWidget, createDraftHistory, applyDraftChange, undoDraft, redoDraft, GRID_COLUMNS, MAX_LAYOUT_ROWS,
   type Source, type WidgetKind, type Dashboard, type DashboardWidget, type DashboardFilter, type Period, type StoredDashboard,
 } from '../lib/dashboard-model.ts';
 import { loadDashboards, persistDashboard, removeDashboard, migrateLegacyDashboards, importDashboard, exportDashboard } from '../lib/dashboard-store.ts';
@@ -33,6 +34,9 @@ const CALCULATIONS: Record<DashboardWidget['aggregation'], string> = {
   sum: 'Suma', avg: 'Promedio', min: 'Mínimo', max: 'Máximo',
 };
 const WIDTHS=[3,4,6,8,12] as const;
+const GRID_ROW_HEIGHT=48, GRID_GAP=12;
+type GridGesture={id:string;pointerId:number;mode:'move'|'resize';base:Dashboard;startX:number;startY:number;cellWidth:number|null};
+type GesturePreview={id:string;layout:Dashboard;targetId?:string};
 type SourceResult = { signature: string; data?: Dataset; error?: string };
 type NativeResult = { signature: string; result?: NativeDashboardResult; fallback?: boolean; error?: string };
 type FilterDraft = DashboardFilter & { index?: number };
@@ -76,23 +80,32 @@ function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | un
 
 const responsiveDashboardStyles = `
 .omni-dashboard { container-name: omni-dashboard; container-type: inline-size; }
-.omni-dashboard__widget-editor { flex: 0 1 340px; min-width: min(300px, 100%); }
+.omni-dashboard__canvas { flex: 1 1 560px; min-width: 0; container-name: omni-dashboard-canvas; container-type: inline-size; }
+.omni-dashboard__widget-editor { flex: 0 1 340px; min-width: min(300px, 100%); position: sticky; top: 12px; max-height: calc(100vh - 180px); overflow: auto; }
+.omni-dashboard__widget { min-height: 0; }
+.omni-dashboard__widget-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between; }
+.omni-dashboard__handle { touch-action: none; user-select: none; }
+.omni-dashboard__library { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .omni-dashboard__widget { transition: none !important; } }
 .omni-dashboard__filter-editor { display: grid; gap: 12px; }
 .omni-dashboard__filter-field { display: grid; gap: 5px; min-width: 0; }
 .omni-dashboard__filter-mode { display: flex; gap: 6px; align-items: center; justify-content: center; }
 .omni-dashboard__filter-mode input { margin: 0; }
 .omni-dashboard__filter-mode:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
- .omni-dashboard :is(button,input,select,summary):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.omni-dashboard :is(button,input,select,summary):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .omni-dashboard :is(button, input, select):disabled { cursor: default; opacity: .65; }
-@container omni-dashboard (width <= 800px) {
-  .omni-dashboard__grid { --omni-dashboard-columns: 2; }
-  .omni-dashboard__widget-editor { flex-basis: 100%; }
-  .omni-dashboard__widget { --omni-dashboard-responsive-span: 1; }
-  .omni-dashboard__widget[data-wide='true'] { --omni-dashboard-responsive-span: 2; }
+@container omni-dashboard (width <= 960px) {
+  .omni-dashboard__widget-editor { flex-basis: 100%; position: static; max-height: none; overflow: visible; }
 }
-@container omni-dashboard (width <= 520px) {
+@container omni-dashboard-canvas (width <= 800px) {
+  .omni-dashboard__grid { --omni-dashboard-columns: 2; --omni-dashboard-auto-rows: auto; }
+  .omni-dashboard__widget { --omni-dashboard-column: span 1; --omni-dashboard-row: auto; --omni-dashboard-min-height: var(--omni-dashboard-widget-height); }
+  .omni-dashboard__widget[data-wide='true'] { --omni-dashboard-column: span 2; }
+  .omni-dashboard__ghost { display: none; }
+}
+@container omni-dashboard-canvas (width <= 520px) {
   .omni-dashboard__grid { --omni-dashboard-columns: 1; }
-  .omni-dashboard__widget[data-wide] { --omni-dashboard-responsive-span: 1; }
+  .omni-dashboard__widget[data-wide] { --omni-dashboard-column: span 1; }
 }
 `;
 
@@ -142,11 +155,17 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const dark=useColorScheme()==='dark';
   const location=useLocation();
   const request=readDashboardRequest(isStudio||previewDashboard?'':location?.search??'');
-  const pointerSource=useRef<string|null>(null);
-  const resizeSource=useRef<{id:string;startX:number;startY:number;width:number;height:number}|null>(null);
+  const gridRef=useRef<HTMLDivElement|null>(null);
+  const gesture=useRef<GridGesture|null>(null);
+  const pendingGesture=useRef<GesturePreview|null>(null);
+  const [gesturePreview,setGesturePreview]=useState<GesturePreview|null>(null);
+  const [gestureId,setGestureId]=useState<string|null>(null);
+  const [libraryOpen,setLibraryOpen]=useState(false);
   const [stored,setStored]=useState<StoredDashboard[]>([]);
   const [active,setActive]=useState('');
-  const [draft,setDraft]=useState<Dashboard|null>(null);
+  const [history,setHistory]=useState(()=>createDraftHistory(null));
+  const draft=history.present;
+  function setDraft(value:Dashboard|null){setHistory(createDraftHistory(value));}
   const [editing,setEditing]=useState(false);
   const [editingWidget,setEditingWidget]=useState<string|null>(null);
   const [editorTab,setEditorTab]=useState<'data'|'appearance'|'layout'>('data');
@@ -162,9 +181,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const [nativeResults,setNativeResults]=useState<Record<string,NativeResult>>({});
   const [importOpen,setImportOpen]=useState(false);
   const [importJson,setImportJson]=useState('');
-  const [draggingId,setDraggingId]=useState<string|null>(null);
-  const [resizingId,setResizingId]=useState<string|null>(null);
-  const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [linkHelp,setLinkHelp]=useState<{id:string;url:string}|null>(null);
   const [addKind,setAddKind]=useState<WidgetKind>('kpi');
   const [addSource,setAddSource]=useState<Source>('supportCases');
@@ -190,6 +206,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const dashboard=previewDashboard??(isStudio?draft??selected?.dashboard??null:loading||loadError?null:selected?.dashboard??null);
   const linkedUnavailable=!isStudio&&!previewDashboard&&request.kind!=='list'&&!dashboard&&!loading&&!loadError;
   const widget=draft?.widgets.find(w=>w.id===editingWidget)??null;
+  const canvas=dashboard?layoutDashboard(dashboard):null;
+  const canvasWidgets=[...(canvas?.widgets??[])].sort((a,b)=>a.position!.y-b.position!.y||a.position!.x-b.position!.x);
+  const canvasBottom=canvasWidgets.reduce((bottom,w)=>Math.max(bottom,w.position!.y+w.height),0);
+  const dirty=Boolean(editing&&draft&&(history.initial!==draft||!stored.some(row=>row.dashboard.id===draft.id)));
+  const ghost=gesturePreview?.layout.widgets.find(w=>w.id===gesturePreview.id);
   const catalog = catalogState?.catalog ?? builtinDashboardCatalog;
   const availableSources = [...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, 'es'));
   const addSourceKey = catalog.has(addSource) ? addSource : availableSources[0]?.key ?? '';
@@ -314,17 +335,34 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   function startEdit(){
     if(!isStudio||!dashboard||busy)return;
     clearExploration();setViewPeriod(undefined);
-    setDraft(JSON.parse(JSON.stringify(dashboard)) as Dashboard);
-    setEditing(true);setEditingWidget(null);setFeedback('');setError('');
+    setDraft(dashboard);
+    setEditing(true);setEditingWidget(null);setLibraryOpen(false);setFeedback('');setError('');
   }
-  function cancelEdit(){
+  async function cancelEdit(){
     if(!isStudio||busy)return;
-    resizeSource.current=null;pointerSource.current=null;setResizingId(null);clearDrag();
-    setDraft(null);setEditing(false);setEditingWidget(null);setError('');
+    clearGesture();
+    if(dirty){
+      const result=await openCommandConfirmationModal({
+        title:'¿Descartar cambios?',subtitle:'Se perderán los cambios del borrador que no se han guardado.',
+        confirmButtonText:'Descartar',confirmButtonAccent:'danger',
+      });
+      if(result!=='confirm')return;
+    }
+    setDraft(null);setEditing(false);setEditingWidget(null);setLibraryOpen(false);setError('');
   }
   function mutate(updater:(d:Dashboard)=>Dashboard){
     if(!isStudio||!editing||busy)return;
-    setDraft(previous=>previous?updater(previous):previous);
+    setHistory(previous=>applyDraftChange(previous,updater));
+  }
+  function changeHistory(direction:'undo'|'redo'){
+    if(!isStudio||!editing||busy)return;
+    clearGesture();setFilterDraft(emptyFilter);
+    setHistory(previous=>direction==='undo'?undoDraft(previous):redoDraft(previous));
+  }
+  function selectWidget(id:string,tab?:'data'|'appearance'|'layout'){
+    if(!editing||busy)return;
+    if(id!==editingWidget){setEditingWidget(id);setFilterDraft(emptyFilter);setEditorTab(tab??'data');}
+    else if(tab)setEditorTab(tab);
   }
   function changeWidget(id:string,update:(w:DashboardWidget)=>DashboardWidget){
     mutate(d=>({...d,widgets:d.widgets.map(w=>w.id===id?normalizeWidget(update(w)):w)}));
@@ -332,34 +370,77 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   function modifyWidget(id:string,partial:Partial<DashboardWidget>){
     changeWidget(id,w=>({...w,...partial}));
   }
-  function finishDrag(targetId:string) {
-    const source=pointerSource.current;
-    pointerSource.current=null;
-    setDraggingId(null);setDropTarget(null);
-    if(source&&source!==targetId)mutate(d=>moveDashboardWidget(d,source,targetId));
+  function clearGesture(){
+    gesture.current=null;pendingGesture.current=null;setGesturePreview(null);setGestureId(null);
   }
-  function clearDrag(){
-    pointerSource.current=null;setDraggingId(null);setDropTarget(null);
+  function startGesture(event:ReactPointerEvent<HTMLButtonElement>,id:string,mode:'move'|'resize'){
+    if(!isStudio||!editing||!draft||busy||gesture.current||event.button!==0||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return;
+    selectWidget(id,mode==='resize'?'layout':undefined);
+    let cellWidth:number|null=null;
+    // The Remote DOM host may not implement synchronous geometry. Do not
+    // estimate a column width: use target cards and the exact inspector instead.
+    try{
+      const bounds=gridRef.current?.getBoundingClientRect();
+      if(bounds&&Number.isFinite(bounds.width)&&bounds.width>800)cellWidth=(bounds.width+GRID_GAP)/GRID_COLUMNS;
+      else if(bounds)void Promise.resolve(bounds).catch(()=>{});
+    }catch{/* Remote host does not expose a measurable grid. */}
+    if(mode==='resize'&&cellWidth===null){
+      setFeedback('En este tamaño o renderer, ajusta las dimensiones desde Posición.');
+      return;
+    }
+    gesture.current={id,pointerId:event.pointerId,mode,base:draft,startX:event.clientX,startY:event.clientY,cellWidth};
+    setGestureId(id);
+    if(cellWidth!==null){
+      try{void Promise.resolve(event.currentTarget.setPointerCapture(event.pointerId)).catch(()=>{});}catch{/* Grid events remain available. */}
+    }
   }
-  function startResize(id:string,width:number,height:number,x:number,y:number){
-    if(!isStudio||!editing||busy||!Number.isFinite(x)||!Number.isFinite(y))return;
-    pointerSource.current=null;
-    setDraggingId(null);setDropTarget(null);
-    resizeSource.current={id,startX:x,startY:y,width,height};
-    setResizingId(id);
+  function previewGesture(layout:Dashboard,targetId?:string){
+    const current=gesture.current;
+    if(!current)return;
+    const previous=pendingGesture.current;
+    if(layout===current.base){
+      if(previous){pendingGesture.current=null;setGesturePreview(null);}
+      return;
+    }
+    const before=previous?.layout.widgets.find(w=>w.id===current.id),after=layout.widgets.find(w=>w.id===current.id);
+    if(previous&&before&&after&&before.position?.x===after.position?.x&&before.position?.y===after.position?.y&&before.width===after.width&&before.height===after.height&&previous.targetId===targetId)return;
+    const next={id:current.id,layout,targetId};pendingGesture.current=next;setGesturePreview(next);
   }
-  function moveResize(x:number,y:number){
-    const start=resizeSource.current;
-    if(!start||!Number.isFinite(x)||!Number.isFinite(y))return;
-    // The layout uses 12 columns. Discrete snapping avoids partial-card sizes
-    // and works in Twenty's sandboxed Remote DOM without element measurements.
-    const width=start.width+Math.round((x-start.startX)/72);
-    const height=start.height+Math.round((y-start.startY)/48);
-    mutate(d=>resizeDashboardWidgetTo(d,start.id,width,height));
+  function trackGesture(x:number,y:number,pointerId:number){
+    const current=gesture.current;
+    if(!current||current.pointerId!==pointerId||current.cellWidth===null||!Number.isFinite(x)||!Number.isFinite(y))return;
+    const w=current.base.widgets.find(widget=>widget.id===current.id);
+    if(!w?.position)return;
+    const dx=x-current.startX,dy=y-current.startY;
+    if(Math.hypot(dx,dy)<4){previewGesture(current.base);return;}
+    const cols=Math.round(dx/current.cellWidth),rows=Math.round(dy/(GRID_ROW_HEIGHT+GRID_GAP));
+    const next=current.mode==='move'
+      ?moveDashboardWidgetTo(current.base,w.id,w.position.x+cols,w.position.y+rows)
+      :resizePositionedWidget(current.base,w.id,w.width+cols,w.height+rows);
+    previewGesture(next);
   }
-  function endResize(){
-    resizeSource.current=null;
-    setResizingId(null);
+  function targetGesture(target:DashboardWidget,pointerId:number){
+    const current=gesture.current;
+    if(!current||current.pointerId!==pointerId||current.cellWidth!==null||current.mode!=='move'||!target.position)return;
+    if(target.id===current.id){previewGesture(current.base);return;}
+    previewGesture(moveDashboardWidgetTo(current.base,current.id,target.position.x,target.position.y),target.id);
+  }
+  function finishGesture(pointerId:number){
+    const current=gesture.current;
+    if(!current||current.pointerId!==pointerId)return;
+    const next=pendingGesture.current?.layout;
+    clearGesture();
+    if(next)mutate(d=>d===current.base?next:d);
+  }
+  function moveByKeyboard(id:string,key:string){
+    const delta=key==='ArrowLeft'?[-1,0]:key==='ArrowRight'?[1,0]:key==='ArrowUp'?[0,-1]:key==='ArrowDown'?[0,1]:null;
+    if(!delta)return false;
+    clearGesture();
+    mutate(d=>{
+      const w=d.widgets.find(widget=>widget.id===id);
+      return w?.position?moveDashboardWidgetTo(d,id,w.position.x+delta[0],w.position.y+delta[1]):d;
+    });
+    return true;
   }
   async function copyDashboardLink(){
     if(!isStudio||!dashboard||!enableLinks||editing||!selected||selected.storage!=='dedicated')return;
@@ -375,14 +456,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       setFeedback('Enlace del dashboard copiado.');
     }catch{setError(url?'No se pudo copiar. Selecciona el enlace del campo inferior.':'No se pudo generar el enlace de consulta. Comprueba que la página de dashboards esté instalada.');}
   }
-  function swapWidget(id:string,delta:number){
-    mutate(d=>{
-      const widgets=[...d.widgets],from=widgets.findIndex(w=>w.id===id),to=from+delta;
-      if(from<0||to<0||to>=widgets.length)return d;
-      [widgets[from],widgets[to]]=[widgets[to],widgets[from]];
-      return {...d,widgets};
-    });
-  }
   async function migrateLegacy(){
     if(!isStudio||!enableMigration||busy||editing)return;
     setBusy(true);setError('');setFeedback('');
@@ -395,6 +468,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   }
   async function save(){
     if(!isStudio||!editing||!draft||busy)return;
+    clearGesture();
     setBusy(true);setError('');
     try{
       const entry=stored.find(d=>d.dashboard.id===draft.id);
@@ -408,7 +482,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       }
       setStored(current=>[...current.filter(row=>row.dashboard.id!==updated.id)
         .map(row=>updated.isDefault?{...row,dashboard:{...row.dashboard,isDefault:false}}:row),{settingId:id,dashboard:updated,storage:'dedicated'}]);
-      setActive(updated.id);setDraft(null);setEditing(false);setEditingWidget(null);
+      setActive(updated.id);setDraft(null);setEditing(false);setEditingWidget(null);setLibraryOpen(false);
       setFeedback('Dashboard guardado en este workspace.');
     }catch{setError('No se pudo guardar el dashboard. Revisa los permisos y el tamaño de la configuración.');}
     finally{setBusy(false);}
@@ -418,7 +492,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     if(stored.length>=MAX_DASHBOARDS)return setError('Máximo de 30 dashboards por workspace.');
     const next=copy&&dashboard?{...dashboard,id:newId(),title:dashboard.title+' (copia)',isDefault:false,
       widgets:dashboard.widgets.map(w=>({...w,id:newId()}))}:createDashboard();
-    setActive(next.id);setDraft(next);setEditing(true);setEditingWidget(null);setError('');setFeedback('');
+    setActive(next.id);setDraft(next);setEditing(true);setEditingWidget(null);setLibraryOpen(true);setError('');setFeedback('');
   }
   async function archive(){
     if(!isStudio||editing||!selected?.settingId||busy)return;
@@ -443,9 +517,9 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     try{
       if(stored.length>=MAX_DASHBOARDS)throw Error('limit');
       const next=importDashboard(importJson);
-      setDraft(next);setActive(next.id);setEditing(true);setEditingWidget(null);
+      setDraft(next);setActive(next.id);setEditing(true);setEditingWidget(null);setLibraryOpen(false);
       setImportOpen(false);setImportJson('');setError('');
-    }catch{setError('Configuración inválida: se requiere una exportación de dashboard versión 2.');}
+    }catch{setError('Configuración inválida: se requiere una exportación de dashboard versión 2 o 3.');}
   }
   function downloadConfig(){
     if(!isStudio||!dashboard)return;
@@ -464,7 +538,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const base = makeWidget(addKind,addSourceKey || 'supportCases');
     const next = source ? usingSource(base,source) : base;
     setFilterDraft(emptyFilter);
-    mutate(d=>({...d,widgets:[...d.widgets,next]}));setEditingWidget(next.id);
+    mutate(d=>({...d,widgets:[...d.widgets,next]}));setEditingWidget(next.id);setEditorTab('data');setLibraryOpen(false);
   }
   function renderChart(original:DashboardWidget){
     const w=effectiveWidgets.find(item=>item.id===original.id)??original;
@@ -537,12 +611,12 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         </select>}
       </>;
     }
-    return <section style={{...card,background:bg,display:'flex',flexDirection:'column',gap:13}} aria-label="Configurar widget">
+    return <section style={{...card,display:'flex',flexDirection:'column',gap:13}} aria-label="Configurar widget">
       <div style={{display:'flex',justifyContent:'space-between',gap:8}}>
-        <strong style={{fontSize:14}}>Configurar widget</strong>
+        <div style={{minWidth:0}}><span style={{fontSize:11,color:muted}}>Inspector · {WIDGET_LABELS[w.kind]}</span><div style={{fontSize:14,fontWeight:650,overflowWrap:'anywhere'}}>{w.title}</div></div>
         <button type="button" style={btn} onClick={()=>setEditingWidget(null)}>Cerrar ×</button>
       </div>
-      <div role="group" aria-label="Configuración del widget" style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} style={editorTab===tab?primary:btn} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?'Datos':tab==='appearance'?'Estilo':'Tamaño'}</button>)}</div>
+      <div role="group" aria-label="Configuración del widget" style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} style={editorTab===tab?primary:btn} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?'Datos':tab==='appearance'?'Estilo':'Posición'}</button>)}</div>
       {editorTab==='appearance'?<AppearanceEditor appearance={w.appearance??defaultAppearance()} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
       <label style={{fontSize:12}}>Título<input style={field} value={w.title} maxLength={90}
         onChange={e=>change('title',e.target.value)}/></label>
@@ -636,10 +710,18 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       </>}
       </>}
       {editorTab==='layout'&&<>
-      <label style={{fontSize:12}}>Anchura<select style={field} value={w.width} onChange={e=>change('width',Number(e.target.value) as DashboardWidget['width'])}>
-        {WIDTHS.map(n=><option key={n} value={n}>{n}/12 columnas</option>)}</select></label>
-      <label style={{fontSize:12}}>Altura<select style={field} value={w.height} onChange={e=>change('height',Number(e.target.value))}>
-        {Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n} filas</option>)}</select></label>
+      <p style={{margin:0,fontSize:12,lineHeight:1.6,color:muted}}>Cuadrícula de escritorio · 12 columnas. En pantallas estrechas los widgets se adaptan automáticamente.</p>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
+        <label style={{fontSize:12}}>Columna inicial<select style={field} value={(w.position?.x??0)+1} onChange={e=>mutate(d=>moveDashboardWidgetTo(d,w.id,Number(e.target.value)-1,w.position?.y??0))}>
+          {Array.from({length:GRID_COLUMNS-w.width+1},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+        <label style={{fontSize:12}}>Fila inicial<select style={field} value={(w.position?.y??0)+1} onChange={e=>mutate(d=>moveDashboardWidgetTo(d,w.id,w.position?.x??0,Number(e.target.value)-1))}>
+          {Array.from({length:Math.min(MAX_LAYOUT_ROWS-w.height+1,canvasBottom+12)},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+        <label style={{fontSize:12}}>Anchura<select style={field} value={w.width} onChange={e=>mutate(d=>resizePositionedWidget(d,w.id,Number(e.target.value),w.height))}>
+          {WIDTHS.map(n=><option key={n} value={n}>{n}/12</option>)}</select></label>
+        <label style={{fontSize:12}}>Altura<select style={field} value={w.height} onChange={e=>mutate(d=>resizePositionedWidget(d,w.id,w.width,Number(e.target.value)))}>
+          {Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n} filas</option>)}</select></label>
+      </div>
+      <p style={{margin:0,fontSize:12,color:muted}}>Los widgets que se solapen se desplazan a una posición libre. Puedes deshacer cualquier cambio.</p>
       </>}
     </section>;
   }
@@ -662,9 +744,15 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       <div style={{display:'flex',gap:7,flexWrap:'wrap'}}>
         <button style={btn} onClick={resetData} disabled={editing}>Actualizar datos</button>
         {isStudio&&!editing&&<button style={btn} onClick={startEdit} disabled={!dashboard||loading||busy||!!loadError}>Editar diseño</button>}
-        {isStudio&&dashboard&&<button type="button" style={btn} disabled={busy||loading} onClick={()=>{endResize();clearDrag();setPreviewing(true);}}>Vista cliente</button>}
+        {isStudio&&dashboard&&<button type="button" style={btn} disabled={busy||loading} onClick={()=>{clearGesture();setPreviewing(true);}}>Vista cliente</button>}
         {temporaryPeriod&&<button style={btn} onClick={()=>{setViewPeriod(undefined);setDrilldown(undefined);}}>Restablecer período</button>}
-        {editing&&<><button style={btn} onClick={cancelEdit} disabled={busy}>Descartar</button><button style={primary} onClick={()=>void save()} disabled={busy}>{busy?'Guardando…':'Guardar cambios'}</button></>}
+        {editing&&<>
+          <button type="button" style={btn} disabled={busy||draft!.widgets.length>=MAX_WIDGETS} aria-expanded={libraryOpen} onClick={()=>{clearGesture();setLibraryOpen(v=>!v);}}>+ Widget</button>
+          <button type="button" style={btn} disabled={busy||!history.past.length} onClick={()=>changeHistory('undo')}>Deshacer</button>
+          <button type="button" style={btn} disabled={busy||!history.future.length} onClick={()=>changeHistory('redo')}>Rehacer</button>
+          <button style={btn} onClick={()=>void cancelEdit()} disabled={busy}>Descartar</button>
+          <button style={primary} onClick={()=>void save()} disabled={busy}>{busy?'Guardando…':'Guardar cambios'}</button>
+        </>}
       </div>
     </header>
     {loadError&&<div role="alert" style={{...card,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',fontSize:13}}>{loadError}<button type="button" style={btn} onClick={resetData}>Reintentar</button></div>}
@@ -733,40 +821,52 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     </section>}
     {!editing&&dashboard&&<ExplorationBar key={dashboard.id} dashboard={dashboard} catalog={catalog} filters={sessionFilters} theme={panelTheme} disabled={!canExplore} onApply={applyExploration} onRemove={index=>{setExploration({dashboardId:dashboard.id,filters:sessionFilters.filter((_,i)=>i!==index)});setDrilldown(undefined);}} onClear={clearExploration}/>}
     {canExplore&&drilldown&&drilldown.dashboardId===dashboard?.id&&catalog.has(drilldown.widget.source)&&<RecordExplorer key={JSON.stringify(drilldown)} request={drilldown} source={catalog.get(drilldown.widget.source)!} theme={panelTheme} onClose={()=>setDrilldown(undefined)}/>}
-    {editing&&dashboard&&<div role="status" style={{fontSize:12,color:muted,margin:'-4px 0 0'}}>Arrastra las cabeceras para reordenar y la esquina inferior derecha para cambiar ancho y alto. Los tamaños también se ajustan desde Configurar. Guarda al terminar.</div>}
+    {editing&&dashboard&&<div role="status" style={{fontSize:12,color:muted,margin:'-4px 0 0'}}>{dirty?'Cambios sin guardar':'Sin cambios pendientes'} · {dashboard.widgets.length}/{MAX_WIDGETS} widgets. Mueve con el asa o las flechas; ajusta las coordenadas desde el inspector.{ghost?.position?' Destino: columna '+(ghost.position.x+1)+', fila '+(ghost.position.y+1)+'.':''}</div>}
+    {editing&&libraryOpen&&<section style={{...card,display:'grid',gap:12}} aria-label="Biblioteca de widgets">
+      <div style={{display:'flex',justifyContent:'space-between',gap:8}}><strong style={{fontSize:14}}>Añadir un widget</strong><button type="button" style={btn} onClick={()=>setLibraryOpen(false)}>Cerrar</button></div>
+      <div className="omni-dashboard__library" role="group" aria-label="Tipo de widget">
+        {KINDS.map(kind=><button type="button" key={kind} aria-pressed={kind===addKind} style={{...btn,borderColor:kind===addKind?accent:border,background:kind===addKind?bg:surface,textAlign:'left',minHeight:44}} onClick={()=>setAddKind(kind)}>{WIDGET_LABELS[kind]}</button>)}
+      </div>
+      {addKind!=='text'&&addKind!=='shortcut'&&<label style={{fontSize:12}}>Objeto de Twenty<select style={field} aria-label="Objeto de Twenty" value={addSourceKey} disabled={!catalogState||catalogState.fallback||!availableSources.length} onChange={e=>setAddSource(e.target.value)}>
+        {!catalogState||catalogState.fallback||!availableSources.length?<option value={addSourceKey}>{catalogState?'Sin objetos disponibles':'Cargando objetos…'}</option>:availableSources.map(source=><option key={source.key} value={source.key}>{source.label}</option>)}
+      </select></label>}
+      <div><button style={primary} disabled={busy||dashboard!.widgets.length>=MAX_WIDGETS||(addKind!=='text'&&addKind!=='shortcut'&&(!catalogState||catalogState.fallback||!addSourceKey))} onClick={addWidget}>Añadir {WIDGET_LABELS[addKind]}</button></div>
+    </section>}
     {dashboard&&<div style={{display:'flex',gap:15,alignItems:'flex-start',flexWrap:'wrap'}}>
-      <div style={{flex:'1 1 680px',minWidth:0}}>
-        <div className="omni-dashboard__grid"
-          style={{display:'grid',gridTemplateColumns:'repeat(var(--omni-dashboard-columns, 12), minmax(0, 1fr))',gap:12,alignItems:'start'}}
-          onPointerLeave={()=>{endResize();clearDrag();}}
-          onPointerMove={e=>moveResize(e.clientX,e.clientY)}
-          onPointerUp={()=>{if(resizeSource.current)endResize();else if(pointerSource.current)clearDrag();}}
-          onPointerCancel={()=>{endResize();clearDrag();}}>
-          {dashboard.widgets.map(w=>{const appearance=normalizeAppearance(w.appearance);return <section key={w.id} className="omni-dashboard__widget" data-wide={w.width >= 8} style={{
-            ...card,background:appearance.background||surface,color:appearance.foreground||fg,borderColor:appearance.borderColor||border,borderRadius:appearance.radius,padding:appearance.padding,gridColumn:`span var(--omni-dashboard-responsive-span, ${w.width})`,minWidth:0,
-            minHeight:Math.max(w.height*48,120),position:'relative',overflow:'hidden',
-            outline:draggingId&&dropTarget===w.id&&draggingId!==w.id?'2px dashed '+accent:
-              editingWidget===w.id&&editing?'2px solid '+accent:'none',
-            opacity:draggingId===w.id?0.7:1,transition:'opacity 150ms ease',
-          }} onPointerEnter={()=>{if(pointerSource.current&&pointerSource.current!==w.id)setDropTarget(w.id);}}
-            onPointerUp={()=>{if(pointerSource.current)finishDrag(w.id);}}>
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:12,
-              cursor:editing?'grab':'default',touchAction:editing?'none':'auto'}}
-              onPointerDown={e=>{if(editing&&!resizeSource.current){pointerSource.current=w.id;setDraggingId(w.id);setDropTarget(null);}}}>
-              <div tabIndex={editing?0:undefined} role={editing?'button':undefined}
-                aria-label={editing?'Mover '+w.title+'. Utiliza las flechas para ordenar.':undefined}
-                onKeyDown={e=>{if(editing&&(e.key==='ArrowLeft'||e.key==='ArrowUp')){e.preventDefault();swapWidget(w.id,-1);}
-                  if(editing&&(e.key==='ArrowRight'||e.key==='ArrowDown')){e.preventDefault();swapWidget(w.id,1);}}}
-                style={{fontSize:appearance.titleSize,fontWeight:650,flex:1,minWidth:0,overflowWrap:'anywhere',textAlign:appearance.alignment}}>{(appearance.showTitle||editing)&&w.title}{appearance.subtitle&&<div style={{fontSize:11,fontWeight:400,marginTop:4,color:appearance.foreground||muted}}>{appearance.subtitle}</div>}</div>
+      <div className="omni-dashboard__canvas">
+        <div ref={gridRef} className="omni-dashboard__grid"
+          style={{display:'grid',position:'relative',gridTemplateColumns:'repeat(var(--omni-dashboard-columns, 12), minmax(0, 1fr))',gridAutoRows:'var(--omni-dashboard-auto-rows, 48px)',gap:GRID_GAP,alignItems:'stretch'}}
+          onPointerLeave={()=>clearGesture()}
+          onPointerMove={e=>trackGesture(e.clientX,e.clientY,e.pointerId)}
+          onPointerUp={e=>{trackGesture(e.clientX,e.clientY,e.pointerId);finishGesture(e.pointerId);}}
+          onPointerCancel={()=>clearGesture()}
+          onKeyDown={e=>{if(e.key==='Escape'&&gesture.current){e.preventDefault();clearGesture();}}}>
+          {canvasWidgets.map(w=>{const appearance=normalizeAppearance(w.appearance);return <section key={w.id} className="omni-dashboard__widget" data-wide={w.width>=8}
+            style={{...card,background:appearance.background||surface,color:appearance.foreground||fg,borderColor:appearance.borderColor||border,borderRadius:appearance.radius,padding:appearance.padding,
+              gridColumn:'var(--omni-dashboard-column, '+(w.position!.x+1)+' / span '+w.width+')',gridRow:'var(--omni-dashboard-row, '+(w.position!.y+1)+' / span '+w.height+')',
+              ['--omni-dashboard-widget-height' as string]:Math.max(w.height*GRID_ROW_HEIGHT,120)+'px',
+              minWidth:0,minHeight:'var(--omni-dashboard-min-height, 0px)',position:'relative',overflow:'auto',
+              outline:gesturePreview?.targetId===w.id?'2px dashed '+accent:editingWidget===w.id&&editing?'2px solid '+accent:'none',
+              opacity:gestureId===w.id?.65:1,
+            }} onPointerEnter={e=>targetGesture(w,e.pointerId)} onPointerUp={e=>targetGesture(w,e.pointerId)}>
+            <div className="omni-dashboard__widget-header" style={{marginBottom:12}}>
+              {editing&&<button type="button" className="omni-dashboard__handle" style={{...btn,padding:'6px 8px',cursor:'grab'}} disabled={busy}
+                aria-label={'Mover '+w.title+'. Usa las flechas para posicionarlo.'} title="Mover widget"
+                onPointerDown={e=>startGesture(e,w.id,'move')}
+                onClick={()=>selectWidget(w.id)}
+                onKeyDown={e=>{if(moveByKeyboard(w.id,e.key))e.preventDefault();}}>
+                <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true">{[3,8,13].flatMap(y=>[3,9].map(x=><circle key={x+'-'+y} cx={x} cy={y} r="1.5"/>))}</svg>
+              </button>}
+              <div onClick={editing?()=>selectWidget(w.id):undefined} style={{fontSize:appearance.titleSize,fontWeight:650,flex:'1 1 70px',minWidth:0,overflowWrap:'anywhere',textAlign:appearance.alignment,cursor:editing?'pointer':'default'}}>{(appearance.showTitle||editing)&&w.title}{appearance.subtitle&&<div style={{fontSize:11,fontWeight:400,marginTop:4,color:appearance.foreground||muted}}>{appearance.subtitle}</div>}</div>
               {canExplore&&w.kind!=='text'&&w.kind!=='shortcut'&&!widgetDataMessage(effectiveWidgets.find(item=>item.id===w.id)??w,catalog.get(w.source))&&<button type="button" style={{...btn,padding:'5px 8px',minHeight:26}} onClick={()=>openRecords(effectiveWidgets.find(item=>item.id===w.id)??w)} aria-label={'Ver registros de '+w.title}>Registros</button>}
-              {editing&&<div style={{display:'flex',gap:3,alignItems:'center',flexShrink:0}}>
+              {editing&&<div style={{display:'flex',gap:3,alignItems:'center',flexShrink:0,marginLeft:'auto'}}>
                 <button style={{...btn,padding:'3px 7px'}} title="Configurar" aria-label={'Configurar '+w.title}
                   onPointerDown={e=>e.stopPropagation()}
-                  onClick={()=>{setEditingWidget(w.id);setEditorTab('data');setFilterDraft(emptyFilter);}}>
+                  onClick={()=>selectWidget(w.id,'data')}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4V21H9v-1.6a1.7 1.7 0 0 0-1.88-.34l-.06.06L4.2 16.26l.06-.06A1.7 1.7 0 0 0 4.6 14.3H3v-4.6h1.6a1.7 1.7 0 0 0-.34-1.88L4.2 7.76 7.06 4.9l.06.06A1.7 1.7 0 0 0 9 4.6V3h6v1.6a1.7 1.7 0 0 0 1.88.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 19.4 9.7H21v4.6h-1.6z"/></svg>
                 </button>
-                <button type="button" style={{...btn,padding:'3px 7px'}} title="Duplicar" aria-label={'Duplicar '+w.title} disabled={dashboard.widgets.length>=MAX_WIDGETS} onPointerDown={e=>e.stopPropagation()} onClick={()=>mutate(d=>({...d,widgets:[...d.widgets,{...w,id:newId(),title:(w.title+' (copia)').slice(0,90)}]}))}>⧉</button>
+                <button type="button" style={{...btn,padding:'3px 7px'}} title="Duplicar" aria-label={'Duplicar '+w.title} disabled={dashboard.widgets.length>=MAX_WIDGETS} onPointerDown={e=>e.stopPropagation()} onClick={()=>{const copy={...w,id:newId(),position:undefined,title:(w.title+' (copia)').slice(0,90)};mutate(d=>({...d,widgets:[...d.widgets,copy]}));selectWidget(copy.id);}}>⧉</button>
                 <button style={{...btn,padding:'3px 7px'}} title="Eliminar" aria-label={'Eliminar '+w.title}
                   onPointerDown={e=>e.stopPropagation()}
                   onClick={()=>mutate(d=>({...d,widgets:d.widgets.filter(row=>row.id!==w.id)}))}>
@@ -776,37 +876,22 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
               </div>}
             </div>
             {renderChart(w)}
-            {editing&&<div title="Arrastrar para cambiar ancho y alto" role="separator"
-              aria-label={'Redimensionar '+w.title+'. También disponible en Configurar.'}
-              style={{position:'absolute',bottom:0,right:0,width:24,height:24,cursor:'nwse-resize',touchAction:'none',
-                display:'flex',alignItems:'end',justifyContent:'end',padding:4,boxSizing:'border-box',
-                color:resizingId===w.id?accent:muted}}
-              onPointerDown={e=>{
-                e.stopPropagation();startResize(w.id,w.width,w.height,e.clientX,e.clientY);
-                // Pointer capture keeps resizing responsive when the pointer crosses
-                // adjacent widgets, but older Remote DOM hosts may not support it.
-                try{e.currentTarget.setPointerCapture(e.pointerId);}catch{/* fallback to grid events */}
-              }}
-              onPointerMove={e=>{if(resizeSource.current?.id===w.id)moveResize(e.clientX,e.clientY);}}
-              onPointerUp={()=>{if(resizeSource.current?.id===w.id)endResize();}}
-              onPointerCancel={()=>{endResize();clearDrag();}}>
+            {editing&&<button type="button" title="Cambiar tamaño" aria-label={'Redimensionar '+w.title+'. También disponible en Posición.'}
+              className="omni-dashboard__handle" disabled={busy}
+              style={{...btn,position:'sticky',bottom:0,float:'right',padding:'5px 7px',cursor:'nwse-resize',color:muted}}
+              onPointerDown={e=>startGesture(e,w.id,'resize')} onClick={()=>selectWidget(w.id,'layout')}>
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
                 <path d="M12 4L4 12M12 8L8 12M12 12h-1"/>
               </svg>
-            </div>}
+            </button>}
           </section>;})}
-          {editing&&<section style={{...card,gridColumn:'1 / -1',background:'transparent',borderStyle:'dashed',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-            <select style={{...field,width:'auto'}} value={addKind} aria-label="Tipo de widget" onChange={e=>setAddKind(e.target.value as WidgetKind)}>
-              {KINDS.map(kind=><option key={kind} value={kind}>{WIDGET_LABELS[kind]}</option>)}</select>
-            {addKind!=='text'&&addKind!=='shortcut'&&<select style={{...field,width:'auto',maxWidth:'100%'}} aria-label="Objeto de Twenty"
-              value={addSourceKey} disabled={!catalogState||!availableSources.length} onChange={e=>setAddSource(e.target.value)}>
-              {!catalogState||!availableSources.length?<option value={addSourceKey}>{catalogState?'Sin objetos disponibles':'Cargando objetos…'}</option>:
-                availableSources.map(source=><option key={source.key} value={source.key}>{source.label}</option>)}</select>}
-            <button style={primary} disabled={addKind!=='text'&&addKind!=='shortcut'&&(!catalogState||!addSourceKey)} onClick={addWidget}>+ Añadir widget</button>
-          </section>}
+          {editing&&ghost?.position&&<div className="omni-dashboard__ghost" aria-hidden="true" style={{
+            gridColumn:(ghost.position.x+1)+' / span '+ghost.width,gridRow:(ghost.position.y+1)+' / span '+ghost.height,
+            minHeight:0,border:'2px dashed '+accent,borderRadius:10,background:accent+'18',pointerEvents:'none',zIndex:2,
+          }}/>}
         </div>
       </div>
-      {editing&&widget&&<aside className="omni-dashboard__widget-editor">{widgetEditor(widget)}</aside>}
+      {editing&&<aside className="omni-dashboard__widget-editor" aria-label="Inspector de widgets">{widget?widgetEditor(widget):<section style={{...card,display:'grid',gap:8}}><strong style={{fontSize:14}}>Inspector</strong><p style={{margin:0,fontSize:12,lineHeight:1.6,color:muted}}>Selecciona un widget para configurar sus datos, estilo o posición.</p></section>}</aside>}
     </div>}
     {dashboard&&!dashboard.widgets.length&&<p role="status" style={{fontSize:13,color:muted}}>{isStudio?'Añade widgets para configurar este dashboard.':'Este dashboard todavía no tiene contenido.'}</p>}
     {isStudio&&dashboard&&<p style={{fontSize:11,color:muted}}>Períodos calculados en la zona horaria del navegador. Las consultas compatibles se calculan en Twenty; las restantes tienen un límite de 3.000 registros y no se muestran si están incompletas.</p>}
