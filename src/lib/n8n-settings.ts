@@ -91,3 +91,9 @@ export function buildN8nChanges(snapshot: N8nSnapshot, draft: N8nDraft): N8nChan
   secret(N8N_VARIABLES.legacySecret, draft.legacySecret, draft.clearLegacySecret, snapshot.legacySecretConfigured);
   return changes;
 }
+
+/** Includes invalid and incomplete edits, so a save action can show validation. */
+export function hasN8nDraftChanges(snapshot:N8nSnapshot,draft:N8nDraft):boolean{
+  const initial=n8nDraft(snapshot);
+  return (Object.keys(initial) as (keyof N8nDraft)[]).some(key=>initial[key]!==draft[key]);
+}
