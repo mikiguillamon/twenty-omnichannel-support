@@ -1,3 +1,9 @@
+## 1.7.0 — Dashboards interactivos
+
+- Filtros de exploración y períodos temporales por dashboard, sin modificar la configuración compartida.
+- Filtrado cruzado por categorías con valores originales y consulta paginada de registros autorizados.
+- Exportación CSV de resultados calculados, con protección frente a fórmulas en hojas de cálculo.
+
 ## 1.6.0 — Motor analítico híbrido
 
 - Agregaciones nativas de Twenty para indicadores, medias de encuestas, agrupaciones escalares y distribuciones compatibles.
