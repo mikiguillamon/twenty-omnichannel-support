@@ -11,6 +11,7 @@ const MAX_GROUPS=5_000;
 const numericOperations=new Set(['sum','avg','min','max']);
 const names:Record<AnalysisMetric['aggregation'],string>={count:'Recuento',distinct:'Valores únicos',sum:'Suma',avg:'Media',min:'Mínimo',max:'Máximo'};
 const isNumeric=(field:DashboardField|undefined)=>field?.kind==='number'||field?.kind==='rating';
+export const analysisMetricLabel=(source:DashboardSource,metric:AnalysisMetric)=>metric.label||(names[metric.aggregation]+(metric.aggregation==='count'?'':': '+fieldLabel(source,metric.field)));
 export function validateAnalysis(query:AnalysisQuery,source:DashboardSource):string|undefined {
   if(query.mode!=='metrics'&&!query.dimensions.length)return 'Selecciona al menos un campo de agrupación o respuesta.';
   if(query.mode!=='metrics'&&query.dimensions.some(key=>!source.fields.has(key)))return 'Alguno de los campos ya no está disponible.';
@@ -51,7 +52,7 @@ export function summarizeAdvanced(data:Dataset,widget:DashboardWidget,period:Per
   if(validateAnalysis(query,source))throw Error('DASHBOARD_ANALYSIS_INVALID');
   const records=filtered(data.rows,widget,getRange(widget.periodOverride??period,now));
   const result:AnalysisResult={columns:[],rows:[],recordCount:records.length,overlap:false};
-  const label=(metric:AnalysisMetric)=>metric.label||(names[metric.aggregation]+(metric.aggregation==='count'?'':': '+fieldLabel(source,metric.field)));
+  const label=(metric:AnalysisMetric)=>analysisMetricLabel(source,metric);
   const metricValue=(rows:RecordData[],metric:AnalysisMetric)=>calculate(rows,metric,source.fields.get(metric.field));
   if(query.mode==='metrics'){
     result.columns=[{label:'Valor',aggregation:query.metrics[0]?.aggregation??'count'}];

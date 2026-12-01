@@ -11,6 +11,8 @@ export type DashboardField = {
   column: string;
   options?: Option[];
   property?: string;
+  /** Original metadata type; absent in the conservative built-in fallback. */
+  metadataType?: string;
 };
 export type DashboardSource = {
   key: Source;
@@ -101,7 +103,7 @@ function fromMetadata(field: MetadataField, source: string): DashboardField[] {
     const options = optionsFrom(field.options) ?? [];
     const fallback = source === 'supportCases' ? conversationOptions.get(name) : undefined;
     const missing = fallback?.filter(option => !options.some(item => item.value === option.value)) ?? [];
-    return [{ key: name, column: name, label, kind: simpleKind, options: [...options, ...missing] }];
+    return [{ key: name, column: name, label, kind: simpleKind, options: [...options, ...missing], metadataType: type }];
   }
   return compoundFields.get(type)?.map(([property, component]) => ({
     key: name + '.' + property, column: name, label: label + ' · ' + component, kind: 'composite', property,

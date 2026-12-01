@@ -1,6 +1,7 @@
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
 import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
 import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
+import { createNativePlan, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { copyToClipboard, openCommandConfirmationModal, useColorScheme, useLocation } from 'twenty-sdk/front-component';
@@ -28,6 +29,7 @@ const CALCULATIONS: Record<DashboardWidget['aggregation'], string> = {
 };
 const WIDTHS=[3,4,6,8,12] as const;
 type SourceResult = { signature: string; data?: Dataset; error?: string };
+type NativeResult = { signature: string; result?: NativeDashboardResult; fallback?: boolean; error?: string };
 type FilterDraft = DashboardFilter & { index?: number };
 const emptyFilter: FilterDraft = { field: '', operator: 'eq', value: '' };
 const filterModes = [['eq', 'Incluir'], ['neq', 'Excluir']] as const;
@@ -112,6 +114,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const [reload,setReload]=useState(0);
   const [catalogState,setCatalogState]=useState<{ catalog: DashboardCatalog; fallback?: boolean } | null>(null);
   const [sourceResults,setSourceResults]=useState<Partial<Record<Source,SourceResult>>>({});
+  const [nativeResults,setNativeResults]=useState<Record<string,NativeResult>>({});
   const [importOpen,setImportOpen]=useState(false);
   const [importJson,setImportJson]=useState('');
   const [draggingId,setDraggingId]=useState<string|null>(null);
@@ -140,9 +143,20 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const catalog = catalogState?.catalog ?? builtinDashboardCatalog;
   const availableSources = [...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, 'es'));
   const addSourceKey = catalog.has(addSource) ? addSource : availableSources[0]?.key ?? '';
+  const nativePlans = new Map<string,NativePlan>();
+  const queryPeriod = dashboard?.period??{key:'30d'};
+  if(catalogState&&!catalogState.fallback)for(const item of dashboard?.widgets??[]){
+    const source=catalogState.catalog.get(item.source);
+    if(!source||widgetDataMessage(item,source))continue;
+    const plan=createNativePlan(source,item,queryPeriod as Period);
+    if(plan)nativePlans.set(item.id,plan);
+  }
+  const nativeSignature=JSON.stringify([...nativePlans].map(([id,plan])=>[id,plan.signature]));
   const fieldsBySource = new Map<Source, Set<string>>();
   for (const item of dashboard?.widgets ?? []) {
     if (item.kind === 'text' || item.kind === 'shortcut') continue;
+    const plan=nativePlans.get(item.id),result=nativeResults[item.id];
+    if(plan&&!(result?.signature===plan.signature&&result.fallback))continue;
     const source = catalog.get(item.source);
     const keys = workspaceWidgetFields(item);
     if (!source || keys.some(key => !source.fields.has(key))) continue;
@@ -178,6 +192,34 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     });
     return () => { live = false; };
   }, [reload]);
+
+  // A small bounded queue shares identical native requests within this batch.
+  // Old responses cannot update the active dashboard after a query or catalog change.
+  useEffect(()=>{
+    if(!catalogState||catalogState.fallback)return;
+    const signal={cancelled:false};
+    const api=new RestApiClient();
+    const cache=new Map<string,Promise<unknown>>();
+    const pending=[...nativePlans].filter(([id,plan])=>nativeResults[id]?.signature!==plan.signature);
+    async function worker(){
+      while(!signal.cancelled&&pending.length){
+        const next=pending.shift();if(!next)return;
+        const [id,plan]=next;
+        try{
+          const result=await plan.execute(api,signal,cache);
+          if(!signal.cancelled)setNativeResults(prev=>({...prev,[id]:{signature:plan.signature,result}}));
+        }catch(error){
+          if(signal.cancelled)return;
+          const status=error&&typeof error==='object'&&'status' in error?error.status:undefined;
+          // Authorization errors are not an invitation to try a different identity.
+          const blocked=status===401||status===403;
+          setNativeResults(prev=>({...prev,[id]:{signature:plan.signature,...(blocked?{error:'No tienes permiso para consultar estos datos.'}:{fallback:true})}}));
+        }
+      }
+    }
+    void Promise.all(Array.from({length:Math.min(3,pending.length)},()=>worker()));
+    return()=>{signal.cancelled=true;};
+  },[nativeSignature,catalogState]);
 
   // Resolve direct navigation from a custom link in Twenty's left sidebar.
   useEffect(()=>{
@@ -338,7 +380,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
       .catch(()=>setError('No se pudo copiar el JSON. Comprueba los permisos.'));
   }
   function resetData(){
-    setSourceResults({});setCatalogState(null);setReload(n=>n+1);
+    setSourceResults({});setNativeResults({});setCatalogState(null);setReload(n=>n+1);
   }
   function addWidget(){
     if(!draft)return;
@@ -355,8 +397,11 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     const result = sourceResults[w.source];
     const current = query && result?.signature === query.signature ? result : undefined;
     const message = catalogState ? widgetDataMessage(w, source) : undefined;
+    const plan=nativePlans.get(w.id),saved=nativeResults[w.id];
+    const native=plan&&saved?.signature===plan.signature?saved:undefined;
+    const useRecords=!plan||native?.fallback;
     return <DashboardVisualization widget={w} period={dashboard?.period??{key:'30d'}}
-      data={current?.data} sourceError={message??current?.error} dark={dark}/>;
+      native={native?.result} data={useRecords?current?.data:undefined} sourceError={message??native?.error??(useRecords?current?.error:undefined)} dark={dark}/>;
   }
 
   function widgetEditor(w:DashboardWidget){

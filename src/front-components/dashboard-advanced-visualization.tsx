@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ChartDataTable, ColumnChart, HorizontalChart, chartColor } from './dashboard-chart-primitives.tsx';
-import { summarizeAdvanced } from '../lib/dashboard-advanced-analytics.ts';
+import { summarizeAdvanced, type AnalysisResult } from '../lib/dashboard-advanced-analytics.ts';
 import { defaultAnalysisQuery, normalizeAppearance, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
 import { type Dataset } from '../lib/dashboard-analytics.ts';
 import type { DashboardWidget, Period } from '../lib/dashboard-model.ts';
@@ -12,14 +12,19 @@ export function formattedValue(value:number|null,appearance:WidgetAppearance,agg
   return appearance.prefix+text+(aggregation==='percent'||aggregation==='ratio'?' %':'')+appearance.suffix;
 }
 export function AdvancedVisualization({widget,data,period,dark}:{widget:DashboardWidget;data:Dataset;period:Period;dark:boolean}){
-  const appearance=normalizeAppearance(widget.appearance),query=widget.query??defaultAnalysisQuery();
+  const appearance=normalizeAppearance(widget.appearance);
   const muted=appearance.foreground||(dark?'#AEBAD1':'#59687D');
   const calculation=useMemo(()=>{
     try{return {result:summarizeAdvanced(data,widget,period)};}
     catch(error){return {error:error instanceof Error?error.message:'DASHBOARD_ANALYSIS_INVALID'};}
   },[data,widget,period]);
   if(!calculation.result)return <p role="alert" style={{fontSize:12,color:muted}}>{calculation.error==='DASHBOARD_ANALYSIS_LIMIT'?'Demasiadas combinaciones. Reduce campos o aplica filtros.':'No se puede calcular esta consulta. Revisa los campos y las métricas.'}</p>;
-  const result=calculation.result;
+  return <ResolvedAdvancedVisualization widget={widget} result={calculation.result} dark={dark}/>;
+}
+
+export function ResolvedAdvancedVisualization({widget,result,dark}:{widget:DashboardWidget;result:AnalysisResult;dark:boolean}){
+  const appearance=normalizeAppearance(widget.appearance),query=widget.query??defaultAnalysisQuery();
+  const muted=appearance.foreground||(dark?'#AEBAD1':'#59687D');
   if(!result.rows.length)return <p role="status" style={{fontSize:12,color:muted}}>No hay resultados para los filtros seleccionados.</p>;
   const rows=result.rows.slice(0,query.maxRows);
   const format=(value:number|null,column:number,row:number)=>formattedValue(value,appearance,query.mode==='metrics'?(query.metrics[row]?.aggregation??'count'):(result.columns[column]?.aggregation??'count'));

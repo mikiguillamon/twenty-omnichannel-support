@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { chartScale, chartSegments } from '../lib/dashboard-chart-scale.ts';
 import { ChartDataTable, ColumnChart, HorizontalChart, chartColor, type ChartRow } from './dashboard-chart-primitives.tsx';
-import { AdvancedVisualization, formattedValue } from './dashboard-advanced-visualization.tsx';
+import { AdvancedVisualization, ResolvedAdvancedVisualization, formattedValue } from './dashboard-advanced-visualization.tsx';
 import { normalizeAppearance, safeDashboardUrl } from '../lib/dashboard-advanced-config.ts';
-import { summarize, formatMetric, metricDelta, type Dataset, type Point } from '../lib/dashboard-analytics.ts';
+import { summarize, formatMetric, metricDelta, type Dataset, type Point, type Summary } from '../lib/dashboard-analytics.ts';
+import type { NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
 import { type DashboardWidget, type Period } from '../lib/dashboard-model.ts';
 
 // The Twenty 2.50 Front Component renderer runs in a Remote DOM worker.
@@ -15,6 +16,7 @@ type Props = {
   widget: DashboardWidget;
   period: Period;
   data?: Dataset;
+  native?: NativeDashboardResult;
   sourceError?: string;
   dark: boolean;
 };
@@ -87,7 +89,7 @@ function Timeline({points,kind,dark,title,accent,format}:{points:Point[];kind:'l
   </div>;
 }
 
-export function DashboardVisualization({widget,period,data,sourceError,dark}:Props) {
+export function DashboardVisualization({widget,period,data,native,sourceError,dark}:Props) {
   const appearance=normalizeAppearance(widget.appearance);
   const muted=appearance.foreground||(dark?'#AEBAD1':'#66758A');
   const url=safeDashboardUrl(widget.url);
@@ -97,20 +99,25 @@ export function DashboardVisualization({widget,period,data,sourceError,dark}:Pro
       {appearance.linkLabel||'Abrir enlace configurado'}
     </a>:<Empty label="Configura una URL para este acceso directo" dark={dark}/>;
   if(sourceError)return <div role="alert" style={{color:dark?'#F7A0A0':'#BA3E44',fontSize:12,lineHeight:1.6}}>{sourceError}</div>;
+  if(native)return native.kind==='analysis'?<ResolvedAdvancedVisualization widget={widget} result={native.analysis} dark={dark}/>:<ResolvedVisualization widget={widget} summary={native.summary} dark={dark}/>;
   if(!data)return <div aria-label="Cargando datos" style={{display:'flex',flexDirection:'column',gap:12,paddingTop:9}}>
     {[76,94,59].map((pct,i)=><div key={i} style={{width:pct+'%',height:i===0?23:11,borderRadius:5,background:dark?'#354151':'#EBEFF5'}}/>)}
   </div>;
   if(!data.complete)return <div role="alert" style={{padding:'12px 0',fontSize:12,color:dark?'#E7BC74':'#97671C'}}>
-    {data.total>3000?'La fuente supera el límite de 3.000 registros.':'La consulta no devolvió todos los registros. Prueba a actualizar los datos.'}
+    {data.total>3000?'Esta consulta necesita leer más de 3.000 registros y no dispone de una agregación nativa compatible. Cambia la agrupación o el cálculo.':'La consulta no devolvió todos los registros. Prueba a actualizar los datos.'}
   </div>;
   if(widget.kind==='analysis')return <AdvancedVisualization widget={widget} data={data} period={period} dark={dark}/>;
-  return <ResolvedVisualization widget={widget} data={data} period={period} dark={dark}/>;
+  return <DatasetVisualization widget={widget} data={data} period={period} dark={dark}/>;
 }
 
-function ResolvedVisualization({widget,data,period,dark}:{widget:DashboardWidget;data:Dataset;period:Period;dark:boolean}) {
+function DatasetVisualization({widget,data,period,dark}:{widget:DashboardWidget;data:Dataset;period:Period;dark:boolean}) {
+  const summary=useMemo(()=>summarize(data,widget,period),[data,widget,period]);
+  return <ResolvedVisualization widget={widget} summary={summary} dark={dark}/>;
+}
+
+function ResolvedVisualization({widget,summary,dark}:{widget:DashboardWidget;summary:Summary;dark:boolean}) {
   const appearance=normalizeAppearance(widget.appearance);
   const muted=appearance.foreground||(dark?'#AEBAD1':'#59687D');
-  const summary=useMemo(()=>summarize(data,widget,period),[data,widget,period]);
   if(widget.kind==='kpi')return <div style={{display:'flex',flexDirection:'column',gap:7,minHeight:67,textAlign:appearance.alignment}}>
     <strong style={{fontSize:appearance.valueSize,color:appearance.accent||appearance.foreground||undefined,lineHeight:1.15,fontWeight:650,letterSpacing:'-0.02em',
       fontVariantNumeric:'tabular-nums'}}>{widget.appearance?formattedValue(summary.value,appearance,widget.aggregation):formatMetric(summary.value,widget.aggregation)}</strong>
