@@ -93,3 +93,15 @@ test('new product controls are connected to the existing Studio and admin entry 
   assert.match(read('src/front-components/dashboard-visualization.tsx'),/donutSegments/);
   assert.match(read('src/front-components/admin-center.tsx'),/navigationGroups/);
 });
+
+test('mapping refuses duplicate dimensions and portable copies preserve the original',()=>{
+  const base=createDashboard('Analysis');
+  const w={...makeWidget('analysis','forms'),id:'widget-test',query:{mode:'grouped',dimensions:['branch','location'],metrics:[{field:'score',aggregation:'avg',label:'Score'}],visual:'horizontal',includeEmpty:false,distributionValue:'count',maxRows:20}};
+  const original={...base,widgets:[w]};
+  assert.throws(()=>templates.remapTemplateField(original,w.id,'branch','location'),/DASHBOARD_TEMPLATE_DUPLICATE_DIMENSION/);
+  const mapped=templates.remapTemplateField(original,w.id,'score','rating');
+  assert.equal(mapped.widgets[0].query.metrics[0].field,'rating');
+  assert.equal(original.widgets[0].query.metrics[0].field,'score');
+  const unsafe=templates.remapTemplateLink(dashboard(),'widget-b','javascript:alert(1)');
+  assert(templates.inspectDashboardTemplate(unsafe,catalog).some(issue=>issue.code==='link'));
+});
