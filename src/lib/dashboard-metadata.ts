@@ -17,6 +17,8 @@ export type DashboardField = {
 export type DashboardSource = {
   key: Source;
   label: string;
+  singular?: string;
+  labelField?: string;
   fields: ReadonlyMap<string, DashboardField>;
 };
 export type DashboardCatalog = ReadonlyMap<Source, DashboardSource>;
@@ -32,6 +34,7 @@ type MetadataField = {
 type MetadataObject = {
   id: string;
   namePlural: string;
+  nameSingular?: string;
   labelPlural: string;
   isActive: boolean;
   isSystem: boolean;
@@ -119,7 +122,7 @@ function readDashboardSource(object: MetadataObject, restricted: unknown): Dashb
   const entries = visible.filter(field => field.name !== 'id').flatMap(field => fromMetadata(field, object.namePlural));
   const preferred = visible.find(field => field.id === object.labelIdentifierFieldMetadataId)?.name;
   entries.sort((a,b) => Number(b.key === preferred) - Number(a.key === preferred) || a.label.localeCompare(b.label, 'es'));
-  return { key: object.namePlural, label: object.labelPlural, fields: new Map(entries.map(field => [field.key, field])) };
+  return { key: object.namePlural, label: object.labelPlural, ...(isSource(object.nameSingular)?{singular:object.nameSingular}:{}), ...(preferred&&entries.some(field=>field.key===preferred)?{labelField:preferred}:{}), fields: new Map(entries.map(field => [field.key, field])) };
 }
 
 /** The current user's field and object permissions come from Twenty. Data reads still use the delegated REST token. */
@@ -136,7 +139,7 @@ export async function loadDashboardCatalog(client: Pick<MetadataApiClient, 'quer
       objects: {
         __args: { filter: { isActive: { is: true }, isSystem: { is: false } }, paging: { first: 60, after } },
         edges: { node: {
-          id: true, isActive: true, isSystem: true, namePlural: true, labelPlural: true, labelIdentifierFieldMetadataId: true,
+          id: true, isActive: true, isSystem: true, namePlural: true, nameSingular: true, labelPlural: true, labelIdentifierFieldMetadataId: true,
           fieldsList: { id: true, name: true, label: true, type: true, isActive: true, options: true, relation: { type: true } },
         } },
         pageInfo: { hasNextPage: true, endCursor: true },

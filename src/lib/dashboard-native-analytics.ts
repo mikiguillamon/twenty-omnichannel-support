@@ -66,6 +66,15 @@ function datePredicates(source:DashboardSource,widget:DashboardWidget,range:Rang
   }
   return [field.key+'[gte]:'+range.from.toISOString(),field.key+'[lt]:'+range.to.toISOString()];
 }
+/** null means the native grammar cannot represent the exact local predicate. */
+export function nativeRecordFilter(source:DashboardSource,widget:DashboardWidget,period:Period,now=new Date()):string|null{
+  if(source.key!==widget.source||!isSource(source.key)||workspaceWidgetFields(widget).some(key=>!source.fields.has(key)))return null;
+  const filters=widget.filters.map(filter=>filterPredicate(source,filter));
+  const dates=datePredicates(source,widget,getRange(widget.periodOverride??period,now));
+  if(dates===null||filters.some(value=>value===null))return null;
+  const parts=[...(filters as string[]),...dates];
+  return parts.length?'and('+parts.join(',')+')':'';
+}
 function numberValue(value:unknown):number|null{
   if(value===null)return null;
   if(typeof value==='number'&&Number.isFinite(value))return value;
@@ -190,7 +199,7 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
           for(const row of grouped){
             const value=row.tuple[0];
             if(value===null&&!analysis.includeEmpty)continue;
-            rows.push({key:JSON.stringify([dimension,value]),label:analysis.mode==='union'?(value??'Sin respuesta'):fieldLabel(source,dimension)+' · '+formatTuple(source,[dimension],row.tuple),values:[percent?100*row.count/total.count:row.count]});
+            rows.push({key:analysis.mode==='union'?JSON.stringify(value):JSON.stringify([dimension,value]),label:analysis.mode==='union'?(value??'Sin respuesta'):fieldLabel(source,dimension)+' · '+formatTuple(source,[dimension],row.tuple),values:[percent?100*row.count/total.count:row.count]});
           }
         }
         result.rows=sortRows(rows);
@@ -211,10 +220,14 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
     let previousValue:number|null=null;
     if(previous)previousValue=await value(await overall(keys,previous),previous);
     let points:Point[]=[];
+    let groupValues:string[]|undefined;
     const totalValue=await value(total,current);
     if(widget.kind!=='kpi'&&total.count){
-      points=dims.length?sortRows((await groups(dims,keys,current,total.count)).map(row=>({label:formatTuple(source,dims,row.tuple,'Sin clasificar'),values:row.values}))).map(row=>({name:row.label,value:row.values[0]})):[{name:'Todos los registros',value:totalValue}];
+      if(dims.length){
+        const entries=sortRows((await groups(dims,keys,current,total.count)).map(row=>({label:formatTuple(source,dims,row.tuple,'Sin clasificar'),values:row.values,key:row.tuple[0]??''})));
+        points=entries.map(row=>({name:row.label,value:row.values[0]}));groupValues=entries.map(row=>row.key);
+      }else points=[{name:'Todos los registros',value:totalValue}];
     }
-    return {kind:'summary',summary:{value:totalValue,points,previous:previousValue,complete:true,total:total.count,overlappingGroups:false}};
+    return {kind:'summary',summary:{value:totalValue,points,previous:previousValue,complete:true,total:total.count,overlappingGroups:false,...(groupValues?{groupValues}:{})}};
   }};
 }
