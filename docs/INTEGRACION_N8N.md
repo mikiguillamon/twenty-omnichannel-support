@@ -44,13 +44,13 @@ En **Contact Fields**, añade **First Name** y **Last Name** cuando el proveedor
 
 ### Autorizar las operaciones de revisión
 
-Para **Propose Reply**, **Include Proposed Reply** y **Append Message**, autoriza una vez la credencial elegida en el workspace. En n8n, ejecuta **Connection → Get Credential Fingerprint** y copia `fingerprint` en la variable **Huella de la credencial Twenty de n8n** (`OMNICHANNEL_N8N_CREDENTIAL_FINGERPRINT`) de la app en Twenty. El valor que muestra n8n sirve para reconocer la credencial autorizada. La prueba privada se calcula en el nodo. Si rotas la API key, vuelve a emparejarla. El registro ordinario y la búsqueda de FAQs funcionan con la credencial Twenty sin ese paso.
+Para **Propose Reply**, **Include Proposed Reply** y **Append Message**, autoriza una vez la credencial elegida en el workspace. En n8n, ejecuta **Connection → Get Credential Fingerprint** y copia `fingerprint`. En el workspace de Twenty, abre **Ajustes → Aplicaciones → Omnichannel Support → Administración Omnichannel → Integración n8n** (también está disponible desde la administración a página completa). Pega la huella y guarda. La app la almacena en la variable `OMNICHANNEL_N8N_CREDENTIAL_FINGERPRINT` de ese workspace, no en Coolify. El valor que muestra n8n sirve para reconocer la credencial autorizada. La prueba privada se calcula en el nodo. Si rotas la API key, vuelve a emparejarla. El registro ordinario y la búsqueda de FAQs funcionan con la credencial Twenty sin ese paso.
 
 <a id="revisar-una-respuesta-de-correo-en-twenty"></a>
 
 ## Revisar una respuesta en Twenty
 
-1. Configura `OMNICHANNEL_N8N_ORIGIN` con la URL HTTPS pública que sirve Wait. Autoriza la credencial del nodo con su huella como se indica arriba. Configura **Header Auth** en Wait con la cabecera `X-Omnichannel-Webhook-Secret` y guarda el valor de esa cabecera en `OMNICHANNEL_N8N_WAIT_SECRET` de Twenty.
+1. En **Integración n8n**, guarda la URL HTTPS pública que sirve Wait y la huella de la credencial. Configura **Header Auth** en Wait con la cabecera `X-Omnichannel-Webhook-Secret` y guarda el mismo secreto en Twenty. Los secretos existentes no se muestran; dejar el campo vacío conserva el valor guardado. El estado muestra la configuración guardada, no una prueba de conectividad.
 2. Guarda el mensaje con **Register Incoming Message** y conserva el `messageId` que devuelve. Cuando el agente genere un borrador que requiere revisión, pásalo a **Propose Reply** junto con ese `messageId`. El campo **Wait URL** toma por defecto `{{ $execution.resumeUrl }}` de la misma ejecución.
 3. Continúa a **Wait → On Webhook Call** si `proposalStatus` es `PENDING`. Configura **POST** y respuesta **Immediately**. Usa un mensaje para revisión por ejecución de Wait. Prueba ejecutando el workflow completo para que la URL corresponda a esa ejecución.
 4. En **Conversaciones**, abre el hilo, edita **Respuesta propuesta** y pulsa **Enviar** o **Descartar**. Al reanudarse, envía por el proveedor solo si `$json.body.confirmed === true`. Usa `$json.body.message` como texto definitivo y `$json.body.proposalMessageId` como clave de deduplicación del envío.

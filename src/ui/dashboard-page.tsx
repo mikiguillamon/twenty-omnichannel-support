@@ -61,7 +61,7 @@ function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | un
   if (widget.kind === 'analysis') return validateAnalysis(widget.query??defaultAnalysisQuery(),source);
   if (widget.aggregation === 'ratio' && (!widget.ratioField || !widget.ratioValue)) return 'Selecciona el campo y el valor del porcentaje.';
   if (widget.aggregation === 'distinct' && !widget.valueField) return 'Selecciona un campo para contar sus valores únicos.';
-  if (NUMERIC.includes(widget.aggregation) && widget.aggregation !== 'distinct' && source.fields.get(widget.valueField)?.kind !== 'number') {
+  if (NUMERIC.includes(widget.aggregation) && widget.aggregation !== 'distinct' && !['number','rating'].includes(source.fields.get(widget.valueField)?.kind??'')) {
     return 'Selecciona un campo numérico para este cálculo.';
   }
   return undefined;
@@ -368,7 +368,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     const showFilterEditor = filterIndex !== undefined || w.filters.length < MAX_WIDGET_FILTERS;
     const canApplyFilter = Boolean(selectedFilterField && filterDraft.value.trim() && filterDraft.value.length <= 120);
     const filterLabel = { fontSize: 12, fontWeight: 550 };
-    const numeric = fields.filter(field => field.kind === 'number');
+    const numeric = fields.filter(field => (field.kind === 'number'||field.kind === 'rating'));
     const dates = referenceDates(fields, w.kind);
     const aggregationOptions: DashboardWidget['aggregation'][] = ['count', 'ratio', 'distinct'];
     if (numeric.length) aggregationOptions.push('sum', 'avg', 'min', 'max');

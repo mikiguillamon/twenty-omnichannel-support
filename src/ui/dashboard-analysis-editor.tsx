@@ -47,6 +47,7 @@ export function AnalysisEditor({query,fields,onChange,styles}:{query:AnalysisQue
             {options.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
           </select>}
           <input style={field} aria-label={'Nombre de métrica '+(index+1)} placeholder="Nombre personalizado" value={metric.label} maxLength={90} onChange={event=>metricPatch(index,{label:event.target.value})}/>
+          <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}><label style={{display:'flex',alignItems:'center',gap:6,fontSize:12}}>Color de serie<input type="color" aria-label={'Color de métrica '+(index+1)} value={metric.color||'#4359C9'} onChange={event=>metricPatch(index,{color:event.target.value})}/></label><button type="button" style={btn} disabled={!metric.color} onClick={()=>metricPatch(index,{color:undefined})}>Automático</button></div>
         </div>;
       })}
       <button style={btn} type="button" disabled={query.metrics.length>=MAX_ANALYSIS_METRICS} onClick={()=>patch({metrics:[...query.metrics,{field:'',aggregation:'avg',label:''}]})}>+ Añadir métrica</button>
@@ -59,7 +60,10 @@ export function AnalysisEditor({query,fields,onChange,styles}:{query:AnalysisQue
     </>}
     <label style={{fontSize:12}}>Visualización<select style={field} value={query.visual} onChange={event=>patch({visual:event.target.value as AnalysisQuery['visual']})}>
       <option value="horizontal">Barras horizontales</option><option value="vertical">Columnas</option><option value="table">Tabla</option>
+      {query.mode==='grouped'&&<><option value="grouped">Barras agrupadas · multiserie</option><option value="groupedVertical">Columnas agrupadas · multiserie</option></>}
+      {query.mode==='metrics'&&<option value="kpis">Indicadores KPI múltiples</option>}
     </select></label>
+    {(query.visual==='grouped'||query.visual==='groupedVertical')&&<p style={{fontSize:11,color:muted,margin:0}}>Usa la misma operación y unidad para las métricas que compartan escala. Las operaciones diferentes se presentan en tabla.</p>}
     <label style={{fontSize:12}}>Máximo de filas o categorías<input type="number" style={field} min={1} max={100} value={query.maxRows} onChange={event=>patch({maxRows:Math.max(1,Math.min(100,Number(event.target.value)||1))})}/></label>
   </section>;
 }
@@ -70,8 +74,9 @@ export function AppearanceEditor({appearance,onChange,styles}:{appearance:Widget
     <label style={{fontSize:12}}>Subtítulo<input style={field} value={appearance.subtitle} maxLength={240} onChange={event=>patch('subtitle',event.target.value)}/></label>
     {([['background','Fondo'],['foreground','Texto'],['accent','Color principal'],['borderColor','Borde']] as const).map(([key,label])=><label key={key} style={{fontSize:12}}>{label}
       <div style={{display:'flex',gap:5,alignItems:'center'}}>
-        <input aria-label={label} style={field} placeholder="#5363E9 · automático" value={appearance[key]} maxLength={7} onChange={event=>patch(key,event.target.value)}/>
-        <button type="button" aria-label={'Restablecer '+label} style={btn} onClick={()=>patch(key,'')}>↺</button>
+        <input type="color" aria-label={label} value={appearance[key]||'#4359C9'} style={{width:44,minHeight:36,boxSizing:'border-box',padding:2}} onChange={event=>patch(key,event.target.value)}/>
+        <span style={{fontSize:12,flex:1}}>{appearance[key]||'Automático'}</span>
+        <button type="button" aria-label={'Restablecer '+label} style={btn} disabled={!appearance[key]} onClick={()=>patch(key,'')}>Restablecer</button>
       </div>
     </label>)}
     {([['titleSize','Tamaño de título',10,28],['valueSize','Tamaño de valor',16,64],['padding','Espaciado',4,36],['radius','Radio del borde',0,24],['decimals','Decimales (-1 = auto)',-1,6]] as const).map(([key,label,min,max])=><label key={key} style={{fontSize:12}}>{label}
