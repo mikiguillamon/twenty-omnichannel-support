@@ -1,5 +1,7 @@
 import { MetadataApiClient } from 'twenty-client-sdk/metadata';
 import { DASHBOARD_QUERY_KEY } from './dashboard-links.ts';
+import { IDS } from '../constants/ids.ts';
+import { DEFAULT_NAVIGATION_ICON, validateNavigationIcon } from './navigation-icons.ts';
 
 export type PublishedDashboardLink = {
   id:string;
@@ -51,68 +53,105 @@ export function isPublishedDashboardLink(row: NavigationRow, workspaceCustomAppl
   }catch{return false;}
 }
 
-async function readNavigation(client: MetadataApiClient): Promise<{ rows: NavigationRow[]; workspaceCustomApplicationId: string }> {
-  const { currentWorkspace, navigationMenuItems } = await client.query({
-    currentWorkspace: { workspaceCustomApplicationId: true },
-    navigationMenuItems:{
-      id:true,name:true,link:true,icon:true,position:true,type:true,
-      applicationId:true,userWorkspaceId:true,folderId:true,
-    },
+async function readNavigation(client:MetadataApiClient) {
+  const { currentWorkspace, navigationMenuItems, currentUser, getPageLayouts } = await client.query({
+    currentWorkspace: { workspaceCustomApplicationId: true, workspaceUrls:{customUrl:true,subdomainUrl:true} },
+    currentUser:{currentUserWorkspace:{permissionFlags:true}},
+    getPageLayouts:{__args:{pageLayoutType:'STANDALONE_PAGE'},id:true,universalIdentifier:true},
+    navigationMenuItems:{id:true,name:true,link:true,icon:true,position:true,type:true,applicationId:true,userWorkspaceId:true,folderId:true},
   });
-  const workspaceCustomApplicationId = currentWorkspace?.workspaceCustomApplicationId;
-  if (!workspaceCustomApplicationId || !Array.isArray(navigationMenuItems)) throw Error('NAVIGATION_UNAVAILABLE');
-  return { rows: navigationMenuItems, workspaceCustomApplicationId };
+  const workspaceCustomApplicationId=currentWorkspace?.workspaceCustomApplicationId;
+  if(!workspaceCustomApplicationId||!Array.isArray(navigationMenuItems))throw Error('NAVIGATION_UNAVAILABLE');
+  const layouts=(getPageLayouts??[]).filter(layout=>layout.universalIdentifier===IDS.LAYOUT_SUPPORT_HOME);
+  if(layouts.length!==1||!layouts[0].id)throw Error('DASHBOARD_PAGE_UNAVAILABLE');
+  const pagePath='/page/'+encodeURIComponent(layouts[0].id);
+  const canManage=currentUser?.currentUserWorkspace?.permissionFlags?.includes('LAYOUTS')===true;
+  const origins=new Set<string>();
+  for(const value of [currentWorkspace?.workspaceUrls?.customUrl,currentWorkspace?.workspaceUrls?.subdomainUrl]){
+    try{if(value){const url=new URL(value);if(/^https?:$/.test(url.protocol))origins.add(url.origin);}}catch{/* Ignore malformed metadata URLs. */}
+  }
+  return {rows:navigationMenuItems,workspaceCustomApplicationId,pagePath,canManage,origins};
 }
-
-export async function listPublishedDashboardLinks(client=new MetadataApiClient()):Promise<PublishedDashboardLink[]> {
-  const { rows, workspaceCustomApplicationId } = await readNavigation(client);
-  return rows.filter(row => isPublishedDashboardLink(row, workspaceCustomApplicationId))
-    .sort((a,b)=>a.position-b.position)
-    .map(row=>({id:row.id,name:row.name||'Dashboard',link:row.link!,position:row.position,icon:row.icon??null}));
+type NavigationState=Awaited<ReturnType<typeof readNavigation>>;
+function matchesPage(row:NavigationRow,state:NavigationState):boolean{
+  return isPublishedDashboardLink(row,state.workspaceCustomApplicationId)&&row.link!.split('?')[0]===state.pagePath;
 }
-
-export function validateNavigationName(name:string):string {
+function dashboardDestination(link:string,state:NavigationState):string|null{
+  try{
+    if(link.startsWith('//')||/[\\\u0000-\u001f\u007f]/.test(link))return null;
+    const relative=link.startsWith('/');
+    const url=new URL(link,'https://internal.invalid');
+    if(url.username||url.password||url.hash||!(relative?url.origin==='https://internal.invalid':state.origins.has(url.origin)))return null;
+    if(url.pathname.replace(/\/+$/,'')!==state.pagePath)return null;
+    const ids=url.searchParams.getAll(DASHBOARD_QUERY_KEY);
+    if(ids.length!==1||!dashboardIdPattern.test(ids[0]))return null;
+    return ids[0];
+  }catch{return null;}
+}
+function linksFor(state:NavigationState,id:string){
+  return state.rows.filter(row=>row.type==='LINK'&&row.userWorkspaceId===null&&row.link&&dashboardDestination(row.link,state)===id);
+}
+function displayLink(row:NavigationRow):PublishedDashboardLink{
+  return {id:row.id,name:row.name||'Dashboard',link:row.link!,position:row.position,icon:row.icon??null};
+}
+export async function getDashboardPublication(id:string,client=new MetadataApiClient()){
+  if(!dashboardIdPattern.test(id))throw Error('INVALID_DASHBOARD_ID');
+  const state=await readNavigation(client);
+  const entries=linksFor(state,id);
+  const managed=entries.filter(row=>matchesPage(row,state)).map(displayLink);
+  return {canManage:state.canManage,link:state.pagePath+'?'+DASHBOARD_QUERY_KEY+'='+encodeURIComponent(id),managed,otherCount:entries.length-managed.length};
+}
+export async function listPublishedDashboardLinks(client=new MetadataApiClient()):Promise<PublishedDashboardLink[]>{
+  const state=await readNavigation(client);
+  return state.rows.filter(row=>matchesPage(row,state)).sort((a,b)=>a.position-b.position).map(displayLink);
+}
+export function validateNavigationName(name:string):string{
   const result=name.trim();
   if(result.length<1||result.length>80||/[\u0000-\u001f\u007f]/.test(result))throw Error('INVALID_NAME');
   return result;
 }
-
-/** Workspace-owned LINK at the root, not tied to the application lifecycle. */
-export async function publishDashboardLink(input:{name:string;link:string;icon?:string},client=new MetadataApiClient()):Promise<PublishedDashboardLink> {
+/** Workspace-owned root link. Metadata mutations use the current user's role. */
+export async function publishDashboardLink(input:{name:string;link:string;icon?:string},client=new MetadataApiClient()):Promise<PublishedDashboardLink>{
   const name=validateNavigationName(input.name);
+  const icon=validateNavigationIcon(input.icon||DEFAULT_NAVIGATION_ICON);
   const normalized=normalizeDashboardNavigationLink(input.link);
   const link=normalized.includes('&'+OWNERSHIP_KEY+'=')?normalized:normalized+'&'+OWNERSHIP_KEY+'='+OWNERSHIP_VALUE;
-  const { rows, workspaceCustomApplicationId } = await readNavigation(client);
-  const duplicate=rows.find(row=>row.type==='LINK'&&row.userWorkspaceId===null&&row.link&&
-    (row.link===link||row.link===normalized));
-  if(duplicate)throw Error('ALREADY_PUBLISHED');
-  const position=rows.filter(row=>row.userWorkspaceId===null&&row.folderId===null)
+  const state=await readNavigation(client);
+  if(!state.canManage)throw Error('LAYOUTS_REQUIRED');
+  if(normalized.split('?')[0]!==state.pagePath)throw Error('INVALID_PAGE_LINK');
+  const id=dashboardDestination(normalized,state);
+  if(!id)throw Error('INVALID_DASHBOARD_ID');
+  if(linksFor(state,id).length)throw Error('ALREADY_PUBLISHED');
+  const position=state.rows.filter(row=>row.userWorkspaceId===null&&row.folderId===null)
     .reduce((max,row)=>Math.max(max,row.position),-1)+1;
   const {createNavigationMenuItem}=await client.mutation({
     createNavigationMenuItem:{
-      __args:{input:{name,link,icon:input.icon||'IconLayoutDashboard',type:'LINK',position,userWorkspaceId:null}},
+      __args:{input:{name,link,icon,type:'LINK',position,userWorkspaceId:null}},
       id:true,name:true,link:true,icon:true,position:true,applicationId:true,userWorkspaceId:true,folderId:true,type:true,
     },
   });
-  if(!createNavigationMenuItem?.id||createNavigationMenuItem.link!==link)throw Error('PUBLISH_NOT_CONFIRMED');
-  // Fail closed if the server silently creates a personal, app-owned or nested item.
-  // Never delete a server-created item implicitly: an admin must inspect first.
-  if (!isPublishedDashboardLink(createNavigationMenuItem, workspaceCustomApplicationId)) throw Error('PUBLISH_NOT_SHARED');
-  return {id:createNavigationMenuItem.id,name:createNavigationMenuItem.name||name,link,icon:createNavigationMenuItem.icon||null,position:createNavigationMenuItem.position};
+  if(!createNavigationMenuItem?.id||createNavigationMenuItem.link!==link||createNavigationMenuItem.name!==name||createNavigationMenuItem.icon!==icon)throw Error('PUBLISH_NOT_CONFIRMED');
+  if(!matchesPage(createNavigationMenuItem,state))throw Error('PUBLISH_NOT_SHARED');
+  return displayLink(createNavigationMenuItem);
 }
-
-export async function renameDashboardLink(id:string,name:string,client=new MetadataApiClient()):Promise<void> {
-  const { rows, workspaceCustomApplicationId } = await readNavigation(client);
-  const item=rows.find(row=>row.id===id);
-  if (!item || !isPublishedDashboardLink(item, workspaceCustomApplicationId)) throw Error('LINK_NOT_MANAGED');
-  const {updateNavigationMenuItem}=await client.mutation({updateNavigationMenuItem:{__args:{input:{id,update:{name:validateNavigationName(name)}}},id:true,name:true}});
-  if(updateNavigationMenuItem?.id!==id)throw Error('UPDATE_NOT_CONFIRMED');
+export async function updateDashboardLink(id:string,input:{name:string;icon?:string},client=new MetadataApiClient()):Promise<void>{
+  const name=validateNavigationName(input.name);
+  const icon=input.icon===undefined?undefined:validateNavigationIcon(input.icon);
+  const state=await readNavigation(client);
+  if(!state.canManage)throw Error('LAYOUTS_REQUIRED');
+  const item=state.rows.find(row=>row.id===id);
+  if(!item||!matchesPage(item,state))throw Error('LINK_NOT_MANAGED');
+  const {updateNavigationMenuItem}=await client.mutation({updateNavigationMenuItem:{__args:{input:{id,update:{name,...(icon?{icon}:{})}}},id:true,name:true,icon:true}});
+  if(updateNavigationMenuItem?.id!==id||updateNavigationMenuItem.name!==name||(icon!==undefined&&updateNavigationMenuItem.icon!==icon))throw Error('UPDATE_NOT_CONFIRMED');
 }
-
-export async function unpublishDashboardLink(id:string,client=new MetadataApiClient()):Promise<void> {
-  const { rows, workspaceCustomApplicationId } = await readNavigation(client);
-  const item=rows.find(row=>row.id===id);
-  if (!item || !isPublishedDashboardLink(item, workspaceCustomApplicationId)) throw Error('LINK_NOT_MANAGED');
+export async function renameDashboardLink(id:string,name:string,client=new MetadataApiClient()):Promise<void>{
+  return updateDashboardLink(id,{name},client);
+}
+export async function unpublishDashboardLink(id:string,client=new MetadataApiClient()):Promise<void>{
+  const state=await readNavigation(client);
+  if(!state.canManage)throw Error('LAYOUTS_REQUIRED');
+  const item=state.rows.find(row=>row.id===id);
+  if(!item||!matchesPage(item,state))throw Error('LINK_NOT_MANAGED');
   const {deleteNavigationMenuItem}=await client.mutation({deleteNavigationMenuItem:{__args:{id},id:true}});
   if(deleteNavigationMenuItem?.id!==id)throw Error('DELETE_NOT_CONFIRMED');
 }

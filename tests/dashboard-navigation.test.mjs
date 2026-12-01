@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {
   normalizeDashboardNavigationLink, isPublishedDashboardLink,
   listPublishedDashboardLinks, publishDashboardLink, renameDashboardLink, unpublishDashboardLink,
+  getDashboardPublication, updateDashboardLink,
 } from '../src/lib/dashboard-navigation.ts';
+
+import { IDS } from '../src/constants/ids.ts';
+import { NAVIGATION_ICONS, validateNavigationIcon } from '../src/lib/navigation-icons.ts';
 
 const operational='/page/1234abcd?omniDashboard=dashboard-1234';
 const good=operational+'&omniShortcut=managed-v1';
@@ -12,13 +16,15 @@ const item=(overrides={})=>({
   id:'shared-1',name:'General',link:good,icon:'IconLayoutDashboard',
   position:1,type:'LINK',applicationId:workspaceCustomApplicationId,userWorkspaceId:null,folderId:null,...overrides,
 });
-const mock=()=>{
+const mock=(flags=['LAYOUTS'],layoutId='1234abcd')=>{
   const entries=[item()];
   const mutations=[];
   const client={
     async query(selection){
       return {
-        currentWorkspace: selection.currentWorkspace?.workspaceCustomApplicationId ? { workspaceCustomApplicationId } : {},
+        currentWorkspace: selection.currentWorkspace?.workspaceCustomApplicationId ? { workspaceCustomApplicationId, workspaceUrls:{customUrl:'https://crm.example',subdomainUrl:'https://workspace.example'} } : {},
+        currentUser:{currentUserWorkspace:{permissionFlags:flags}},
+        getPageLayouts:layoutId?[{id:layoutId,universalIdentifier:IDS.LAYOUT_SUPPORT_HOME}]:[],
         navigationMenuItems: entries.map(row => ({ ...row })),
       };
     },
@@ -34,7 +40,7 @@ const mock=()=>{
         const {id,update}=q.updateNavigationMenuItem.__args.input;
         const row=entries.find(x=>x.id===id);
         Object.assign(row,update);
-        return {updateNavigationMenuItem:{id,name:row.name}};
+        return {updateNavigationMenuItem:{id,name:row.name,icon:row.icon}};
       }
       if(q.deleteNavigationMenuItem){
         const {id}=q.deleteNavigationMenuItem.__args;
@@ -99,4 +105,55 @@ test('publishing stops before writing when Twenty does not identify the workspac
   client.query = async () => ({ navigationMenuItems: [] });
   await assert.rejects(() => publishDashboardLink({ name: 'Equipo', link: operational }, client), /NAVIGATION_UNAVAILABLE/);
   assert.equal(mutations.length, 0);
+});
+
+test('publish panel resolves the installed page and preserves existing icons on name-only edits',async()=>{
+  const {client,entries,mutations}=mock();
+  const status=await getDashboardPublication('dashboard-1234',client);
+  assert.equal(status.canManage,true);
+  assert.equal(status.link,operational);
+  assert.deepEqual(status.managed.map(entry=>entry.id),['shared-1']);
+  assert.equal(status.otherCount,0);
+  entries[0].icon='IconExistingCustom';
+  await updateDashboardLink('shared-1',{name:'Nuevo nombre'},client);
+  assert.equal(entries[0].icon,'IconExistingCustom');
+  await updateDashboardLink('shared-1',{name:'Satisfacción',icon:'IconStar'},client);
+  assert.equal(entries[0].icon,'IconStar');
+  assert.equal(mutations[1].updateNavigationMenuItem.__args.input.update.icon,'IconStar');
+  assert.equal(entries[0].link,good);
+});
+test('publish and edit fail closed for missing layouts permission, missing page or wrong page',async()=>{
+  const denied=mock([]);
+  assert.equal((await getDashboardPublication('dashboard-1234',denied.client)).canManage,false);
+  await assert.rejects(publishDashboardLink({name:'Other',link:'/page/1234abcd?omniDashboard=other-id'},denied.client),/LAYOUTS_REQUIRED/);
+  await assert.rejects(updateDashboardLink('shared-1',{name:'Other',icon:'IconStar'},denied.client),/LAYOUTS_REQUIRED/);
+  await assert.rejects(unpublishDashboardLink('shared-1',denied.client),/LAYOUTS_REQUIRED/);
+  assert.equal(denied.mutations.length,0);
+  const wrong=mock();
+  await assert.rejects(publishDashboardLink({name:'Other',link:'/page/other-layout?omniDashboard=other-id'},wrong.client),/INVALID_PAGE_LINK/);
+  wrong.entries.push(item({id:'outside',link:'/page/other-layout?omniDashboard=other-id&omniShortcut=managed-v1'}));
+  await assert.rejects(updateDashboardLink('outside',{name:'Other'},wrong.client),/LINK_NOT_MANAGED/);
+  assert.equal(wrong.mutations.length,0);
+  const missing=mock(['LAYOUTS'],null);
+  await assert.rejects(getDashboardPublication('dashboard-1234',missing.client),/DASHBOARD_PAGE_UNAVAILABLE/);
+});
+test('equivalent manual and nested destinations are detected without taking ownership',async()=>{
+  const {client,entries,mutations}=mock();
+  entries.push(item({id:'manual',folderId:'folder',link:'https://crm.example/page/1234abcd/?omniDashboard=manual-id'}));
+  entries.push(item({id:'personal',userWorkspaceId:'member',link:'/page/1234abcd?omniDashboard=manual-id'}));
+  const result=await getDashboardPublication('manual-id',client);
+  assert.equal(result.otherCount,1);
+  assert.equal(result.managed.length,0);
+  await assert.rejects(publishDashboardLink({name:'Duplicate',link:result.link},client),/ALREADY_PUBLISHED/);
+  await assert.rejects(updateDashboardLink('manual',{name:'Other'},client),/LINK_NOT_MANAGED/);
+  assert.equal(mutations.length,0);
+});
+test('icon catalogue permits only known native names and invalid icons never reach a mutation',async()=>{
+  assert(NAVIGATION_ICONS.length>=16);
+  assert.equal(validateNavigationIcon('IconStar'),'IconStar');
+  assert.throws(()=>validateNavigationIcon('javascript:alert(1)'),/INVALID_ICON/);
+  const {client,mutations}=mock();
+  await assert.rejects(updateDashboardLink('shared-1',{name:'Other',icon:'IconUnknown'},client),/INVALID_ICON/);
+  await assert.rejects(publishDashboardLink({name:'Other',link:'/page/1234abcd?omniDashboard=other-id',icon:'IconUnknown'},client),/INVALID_ICON/);
+  assert.equal(mutations.length,0);
 });

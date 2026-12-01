@@ -6,16 +6,23 @@ export type AnalysisQuery = {
   mode: AnalysisMode;
   metrics: AnalysisMetric[];
   dimensions: string[];
-  visual: 'table'|'horizontal'|'vertical'|'grouped'|'groupedVertical'|'kpis';
+  visual: 'table'|'horizontal'|'vertical'|'grouped'|'groupedVertical'|'kpis'|'stacked'|'stackedPercent';
   includeEmpty: boolean;
   distributionValue: 'count'|'percent';
   maxRows: number;
+};
+export type ChartPresentation = {
+  palette:'auto'|'ocean'|'forest'|'warm'|'mono';
+  minimum:number|null; maximum:number|null; target:number|null;
+  barStyle:'bar'|'lollipop'; hourStyle:'columns'|'heatmap';
+  grid:boolean; values:boolean;
 };
 export type WidgetAppearance = {
   subtitle:string; background:string; foreground:string; accent:string; borderColor:string;
   titleSize:number; valueSize:number; padding:number; radius:number;
   alignment:'left'|'center'|'right'; decimals:number; prefix:string; suffix:string;
   showTitle:boolean; showLegend:boolean; linkLabel:string; compact:boolean;
+  chart?:ChartPresentation;
 };
 export const ANALYSIS_AGGREGATIONS = ['count','distinct','sum','avg','min','max'] as const;
 export const MAX_ANALYSIS_METRICS=8;
@@ -38,19 +45,27 @@ export function normalizeAnalysisQuery(input:unknown):AnalysisQuery {
   }):defaults.metrics;
   return {mode:choose(raw.mode,['metrics','grouped','distribution','union'],'metrics'),metrics,
     dimensions:Array.isArray(raw.dimensions)?[...new Set(raw.dimensions.filter(fieldKey))].slice(0,MAX_ANALYSIS_DIMENSIONS):[],
-    visual:choose(raw.visual,['table','horizontal','vertical','grouped','groupedVertical','kpis'],'horizontal'),includeEmpty:raw.includeEmpty===true,
+    visual:choose(raw.visual,['table','horizontal','vertical','grouped','groupedVertical','kpis','stacked','stackedPercent'],'horizontal'),includeEmpty:raw.includeEmpty===true,
     distributionValue:choose(raw.distributionValue,['count','percent'],'count'),maxRows:bounded(raw.maxRows,1,100,20)};
+}
+const finite=(value:unknown):number|null=>typeof value==='number'&&Number.isFinite(value)?value:null;
+export function normalizeChartPresentation(input:unknown):ChartPresentation{
+  const raw=obj(input),min=finite(raw.minimum),max=finite(raw.maximum),target=finite(raw.target);
+  return {palette:choose(raw.palette,['auto','ocean','forest','warm','mono'],'auto'),
+    minimum:min!==null&&min<=0?min:null,maximum:max!==null&&max>0?max:null,target:target!==null&&target>0?target:null,
+    barStyle:choose(raw.barStyle,['bar','lollipop'],'bar'),hourStyle:choose(raw.hourStyle,['columns','heatmap'],'columns'),
+    grid:raw.grid!==false,values:raw.values!==false};
 }
 export function defaultAppearance():WidgetAppearance {
   return {subtitle:'',background:'',foreground:'',accent:'',borderColor:'',titleSize:12,valueSize:32,padding:16,radius:10,
-    alignment:'left',decimals:-1,prefix:'',suffix:'',showTitle:true,showLegend:true,linkLabel:'',compact:false};
+    alignment:'left',decimals:-1,prefix:'',suffix:'',showTitle:true,showLegend:true,linkLabel:'',compact:false,chart:normalizeChartPresentation(undefined)};
 }
 export function normalizeAppearance(input:unknown):WidgetAppearance {
   const raw=obj(input);
   return {subtitle:str(raw.subtitle,240),background:color(raw.background),foreground:color(raw.foreground),accent:color(raw.accent),borderColor:color(raw.borderColor),
     titleSize:bounded(raw.titleSize,10,28,12),valueSize:bounded(raw.valueSize,16,64,32),padding:bounded(raw.padding,4,36,16),radius:bounded(raw.radius,0,24,10),
     alignment:choose(raw.alignment,['left','center','right'],'left'),decimals:bounded(raw.decimals,-1,6,-1),prefix:str(raw.prefix,20),suffix:str(raw.suffix,20),
-    showTitle:raw.showTitle!==false,showLegend:raw.showLegend!==false,linkLabel:str(raw.linkLabel,90),compact:raw.compact===true};
+    showTitle:raw.showTitle!==false,showLegend:raw.showLegend!==false,linkLabel:str(raw.linkLabel,90),compact:raw.compact===true,...(raw.chart?{chart:normalizeChartPresentation(raw.chart)}:{})};
 }
 export function analysisFields(query:AnalysisQuery):string[] {
   const metricFields=query.mode==='metrics'||query.mode==='grouped'?query.metrics.filter(metric=>metric.aggregation!=='count').map(metric=>metric.field):[];

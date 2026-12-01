@@ -2,6 +2,9 @@ import { ExplorationBar, RecordExplorer } from './dashboard-exploration-panel.ts
 import { activeViewPeriod, mergeExplorationFilters, withExploration, type ExplorationState, type ViewPeriod } from '../lib/dashboard-exploration.ts';
 import type { DrilldownRequest } from '../lib/dashboard-drilldown.ts';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
+import { DashboardTemplateReview } from './dashboard-template-review.tsx';
+import { DashboardPublishPanel } from './dashboard-publish-panel.tsx';
+import { exportDashboardTemplate, inspectDashboardTemplate } from '../lib/dashboard-template.ts';
 import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
 import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
 import { createNativePlan, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
@@ -181,7 +184,9 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const [nativeResults,setNativeResults]=useState<Record<string,NativeResult>>({});
   const [importOpen,setImportOpen]=useState(false);
   const [importJson,setImportJson]=useState('');
+  const [importCandidate,setImportCandidate]=useState<Dashboard|null>(null);
   const [linkHelp,setLinkHelp]=useState<{id:string;url:string}|null>(null);
+  const [publishId,setPublishId]=useState<string|null>(null);
   const [addKind,setAddKind]=useState<WidgetKind>('kpi');
   const [addSource,setAddSource]=useState<Source>('supportCases');
   const [exploration,setExploration]=useState<ExplorationState>({dashboardId:'',filters:[]});
@@ -334,7 +339,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
 
   function startEdit(){
     if(!isStudio||!dashboard||busy)return;
-    clearExploration();setViewPeriod(undefined);
+    clearExploration();setViewPeriod(undefined);setPublishId(null);
     setDraft(dashboard);
     setEditing(true);setEditingWidget(null);setLibraryOpen(false);setFeedback('');setError('');
   }
@@ -497,7 +502,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   async function archive(){
     if(!isStudio||editing||!selected?.settingId||busy)return;
     const result=await openCommandConfirmationModal({
-      title:'¿Archivar este dashboard?',subtitle:'Dejará de mostrarse, pero sus datos no se eliminarán.',
+      title:'¿Archivar este dashboard?',subtitle:'Dejará de mostrarse. Retira antes los accesos del menú que ya no necesites: no se eliminan automáticamente. Sus datos se conservan.',
       confirmButtonText:'Archivar',confirmButtonAccent:'danger',
     });
     if(result!=='confirm')return;
@@ -517,9 +522,21 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     try{
       if(stored.length>=MAX_DASHBOARDS)throw Error('limit');
       const next=importDashboard(importJson);
-      setDraft(next);setActive(next.id);setEditing(true);setEditingWidget(null);setLibraryOpen(false);
-      setImportOpen(false);setImportJson('');setError('');
+      setImportCandidate(next);setError('');
     }catch{setError('Configuración inválida: se requiere una exportación de dashboard versión 2 o 3.');}
+  }
+  function confirmImport(){
+    if(!isStudio||editing||busy||!importCandidate||!catalogState||catalogState.fallback||stored.length>=MAX_DASHBOARDS)return;
+    if(inspectDashboardTemplate(importCandidate,catalogState.catalog).some(issue=>['source','field','type'].includes(issue.code)))return;
+    setDraft(importCandidate);setActive(importCandidate.id);setEditing(true);setEditingWidget(null);setLibraryOpen(false);
+    setImportCandidate(null);setImportOpen(false);setImportJson('');setError('');
+  }
+  async function copyTemplate(){
+    if(!isStudio||!dashboard)return;
+    const result=await openCommandConfirmationModal({title:'¿Copiar plantilla portable?',subtitle:'Se omiten los filtros, valores de porcentaje y enlaces. Revisa los títulos, etiquetas y textos antes de compartir la configuración.',confirmButtonText:'Copiar plantilla'});
+    if(result!=='confirm')return;
+    try{await copyToClipboard(exportDashboardTemplate(dashboard));setFeedback('Plantilla copiada. Importa el JSON en el workspace de destino.');}
+    catch{setError('No se pudo copiar la plantilla. Comprueba el tamaño y los permisos del portapapeles.');}
   }
   function downloadConfig(){
     if(!isStudio||!dashboard)return;
@@ -762,7 +779,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     {(isStudio||(!previewDashboard&&request.kind==='list'&&stored.length>1&&!loadError))&&<div style={{display:'flex',alignItems:'center',gap:9,flexWrap:'wrap'}}>
       <label style={{fontSize:12}}>Dashboard
         <select style={{...field,width:'auto',minWidth:170,marginLeft:8}} value={editing&&draft?draft.id:selection??''} disabled={editing||loading||busy}
-          onChange={e=>{setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setDrilldown(undefined);}}>
+          onChange={e=>{setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setPublishId(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setDrilldown(undefined);}}>
           {!stored.length&&!draft&&<option value="">Sin dashboards</option>}
           {stored.map(row=><option key={row.dashboard.id} value={row.dashboard.id}>{row.dashboard.icon} {row.dashboard.title}</option>)}
           {editing&&draft&&!stored.some(row=>row.dashboard.id===draft.id)&&<option value={draft.id}>{draft.title}</option>}
@@ -773,11 +790,14 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         <button style={btn} onClick={()=>void createNew(true)} disabled={editing||!dashboard||busy||loading||!!loadError}>Duplicar</button>
         <button style={btn} onClick={()=>void archive()} disabled={editing||!selected||!selected.settingId||busy||loading||!!loadError}>Archivar</button>
         <button style={btn} onClick={downloadConfig} disabled={!dashboard}>Copiar JSON</button>
+        <button style={btn} onClick={()=>void copyTemplate()} disabled={!dashboard||busy}>Copiar plantilla</button>
         {enableMigration&&<button style={btn} onClick={()=>void migrateLegacy()} disabled={busy||editing||loading}>Migrar dashboards antiguos</button>}
-        {enableLinks&&<button style={btn} onClick={()=>void copyDashboardLink()} disabled={!dashboard||editing||selected?.storage!=='dedicated'}>Copiar enlace de consulta</button>}
-        <button style={btn} onClick={()=>setImportOpen(v=>!v)} disabled={editing||loading||busy||!!loadError}>Importar</button>
+        {enableLinks&&<button style={primary} type="button" aria-expanded={publishId===dashboard?.id} onClick={()=>{if(dashboard){setLinkHelp(null);setImportOpen(false);setPublishId(current=>current===dashboard.id?null:dashboard.id);}}} disabled={!dashboard||editing||busy||loading||!!loadError||selected?.storage!=='dedicated'}>Publicar en menú</button>}
+        {enableLinks&&<button style={btn} onClick={()=>{setPublishId(null);void copyDashboardLink();}} disabled={!dashboard||editing||busy||selected?.storage!=='dedicated'}>Copiar enlace de consulta</button>}
+        <button style={btn} onClick={()=>{setPublishId(null);setImportCandidate(null);setImportOpen(v=>!v);}} disabled={editing||loading||busy||!!loadError}>Importar</button>
       </>}
     </div>}
+    {isStudio&&enableLinks&&dashboard&&selected?.storage==='dedicated'&&!editing&&!loading&&!loadError&&publishId===dashboard.id&&<DashboardPublishPanel key={dashboard.id} dashboard={dashboard} onClose={()=>setPublishId(null)} styles={{card,field,btn,primary,muted,accent}}/>}
     {isStudio&&enableLinks&&linkHelp&&dashboard?.id===linkHelp.id&&!editing&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label="Acceso directo al dashboard">
       <strong style={{fontSize:13}}>Acceso directo en el menú principal</strong>
       <p style={{fontSize:12,color:muted,margin:0,lineHeight:1.6}}>
@@ -789,10 +809,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         style={{...field,fontSize:11}}/>
       <div><button style={primary} onClick={()=>void copyDashboardLink()}>Copiar enlace de este dashboard</button></div>
     </section>}
-    {isStudio&&importOpen&&!editing&&<section style={card}><strong style={{fontSize:13}}>Importar dashboard</strong>
-      <textarea value={importJson} onChange={e=>setImportJson(e.target.value)} style={{...field,minHeight:110,marginTop:9}} placeholder="Pega el JSON exportado"/>
-      <button style={{...primary,marginTop:8}} onClick={importConfig}>Revisar y editar</button>
-    </section>}
+    {isStudio&&importOpen&&!editing&&(importCandidate?<DashboardTemplateReview key={importCandidate.id} dashboard={importCandidate} catalog={catalogState&&!catalogState.fallback?catalogState.catalog:null} onChange={setImportCandidate} onConfirm={confirmImport} onCancel={()=>setImportCandidate(null)} onRetry={resetData} styles={{card,field,btn,primary,muted}}/>:<section style={{...card,display:'grid',gap:10}}><strong style={{fontSize:14}}>Importar dashboard o plantilla</strong>
+      <label style={{fontSize:12}}>Configuración JSON<textarea aria-label="Configuración JSON" value={importJson} onChange={e=>setImportJson(e.target.value)} maxLength={45000} style={{...field,minHeight:110,marginTop:5}} placeholder="Pega el JSON exportado"/></label>
+      <p style={{fontSize:12,color:muted,margin:0}}>Se creará una copia. Primero revisaremos los campos y objetos del workspace.</p>
+      <div><button style={primary} disabled={!importJson.trim()} onClick={importConfig}>Revisar plantilla</button></div>
+    </section>)}
     {loading&&<p role="status" style={{fontSize:12,color:muted}}>Cargando dashboards…</p>}
     {linkedUnavailable&&<section style={card} role="status">
       <h2 style={{fontSize:17,marginTop:0}}>Dashboard no disponible</h2>

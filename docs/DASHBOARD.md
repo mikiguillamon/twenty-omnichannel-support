@@ -10,7 +10,7 @@ Para crear o editar, abre **Ajustes → Aplicaciones → Omnichannel Support →
 
 Pulsa **Vista cliente** para ver el dashboard guardado o el borrador sin controles de administración. La vista previa usa el mismo visor, con filtros temporales independientes; no guarda, publica ni suplanta a otro usuario. Regresa con **Volver a Studio**. Para comprobar restricciones de datos específicas del cliente, utiliza una sesión real de su rol.
 
-Los dashboards antiguos que aún estén en Ajustes de soporte deben migrarse desde Studio antes de abrirlos con el visor. No se eliminan los originales. Copia el enlace de consulta desde Studio después de guardar; se resuelve la página instalada en el workspace, no la URL de administración. La publicación directa con selector de iconos queda para una fase posterior.
+Los dashboards antiguos que aún estén en Ajustes de soporte deben migrarse desde Studio antes de abrirlos con el visor. No se eliminan los originales. Copia el enlace de consulta desde Studio después de guardar; se resuelve la página instalada en el workspace, no la URL de administración. También puedes pulsar **Publicar en menú** desde Studio para elegir el nombre y un icono, actualizar un acceso gestionado o retirarlo sin borrar el dashboard.
 
 ## Primer acceso y uso
 
@@ -24,7 +24,7 @@ Por ejemplo, crea un gráfico de barras, selecciona **Conversaciones** y agrupa 
 
 El selector principal dispone de Hoy, Ayer, últimos 7/30/90 días, mes actual, mes anterior, todo y rango personalizado. La elección de fecha fuera del editor es temporal; en modo edición se guarda junto con el dashboard. Un widget puede sobrescribir el período por defecto.
 
-**Copiar JSON** exporta la configuración; **Importar** admite esquema 2 (sin coordenadas) y esquema 3 (con coordenadas). No se exportan conversaciones ni credenciales. Antes de volver a una versión anterior a Studio posicional, exporta una copia: los binarios antiguos no preservan las coordenadas nuevas.
+**Copiar plantilla** omite filtros, valores de porcentaje y URLs; revisa títulos y textos antes de compartir. **Importar** comprueba el catálogo de destino y permite reasignar objetos y campos. **Copiar JSON** exporta la configuración completa; **Importar** admite esquema 2 (sin coordenadas) y esquema 3 (con coordenadas). No se exportan conversaciones ni credenciales. Antes de volver a una versión anterior a Studio posicional, exporta una copia: los binarios antiguos no preservan las coordenadas nuevas.
 
 ## Arquitectura y datos
 
@@ -37,7 +37,7 @@ El período usa la fecha especificada en cada widget. Por ejemplo, `createdAt` a
 ## Límites actuales y próximos pasos
 
 - **Consejo de navegación:** copia la ruta interna que comienza por `/page/`. Twenty reconoce estas rutas como navegación de la propia aplicación; una URL absoluta de otro sitio se trata como enlace externo.
-- **Accesos individuales en la barra lateral de Twenty:** abre un dashboard y pulsa **Copiar enlace**. En el menú de Twenty utiliza la opción nativa de edición de la barra lateral para añadir un **enlace personalizado** con la URL copiada. Así puedes poner varios dashboards en la raíz, Favoritos o dentro de una carpeta según admita la versión instalada de Twenty. El destino incluye `?omniDashboard=<id>`, que la app lee para seleccionar el dashboard guardado en el workspace. **No se crean ni mueven entradas en el menú automáticamente**, porque los elementos declarados en el manifiesto de una app son estáticos y la configuración de dashboards es dinámica por workspace. Para un dashboard archivado, el enlace seguirá existiendo pero no encontrará el panel hasta que se restaure.
+- **Accesos individuales:** guarda el dashboard y pulsa **Publicar en menú**. El gestor resuelve el ID real de la página de consulta, comprueba el permiso `LAYOUTS`, detecta destinos compartidos duplicados y permite elegir un icono nativo. Publica en la raíz del workspace. No modifica accesos personales, manuales o de terceros. Los accesos archivados no se retiran implícitamente: retíralos primero si ya no los necesitas. También puedes copiar el enlace para añadirlo manualmente.
 - **Drag & drop:** el motor usa las dimensiones reales de la cuadrícula cuando el host las expone; si no, permite mover a otra tarjeta, o usar las flechas y los controles de Posición. El resize por puntero requiere geometría síncrona; en otros tamaños o renderers se realiza desde el inspector. Un gesto solo se confirma al soltar; Escape, salida del lienzo o cancelación descartan su previsualización. La cuadrícula estrecha refluye según el orden visual. Se requiere comprobación real del renderer de Twenty 2.50 para certificar el comportamiento del puntero.
 - La configuración se comparte por workspace. Los permisos detallados para compartir dashboards con individuos o equipos y una autoría auditable no están implementados.
 - Para series muy largas, comparaciones con el período anterior y grandes datasets es necesario un endpoint de agregación seguro en el servidor. El motor actual trabaja con lecturas paginadas y un límite estricto.
@@ -81,3 +81,7 @@ La aplicación no publica automáticamente accesos en el menú principal: los en
 Los dashboards nuevos se guardan en el objeto `supportDashboards`, independiente de `supportSettings`. Para que los usuarios no Admin puedan visualizarlos, concede a sus roles de Twenty permiso de lectura sobre **Dashboards de soporte** y los objetos de datos que alimentan sus widgets; no concedas acceso a **Ajustes de soporte** solo para usar dashboards. El editor necesita permiso de escritura sobre `supportDashboards`.
 
 Tras actualizar desde una beta, entra con un usuario Admin en **Ajustes → Aplicaciones → Omnichannel Support → Administración Omnichannel → Dashboards** y pulsa **Migrar dashboards antiguos**. Verifica que aparece la cantidad de dashboards copiados; repetir la operación no genera duplicados. Los registros anteriores se conservan para recuperación y los nuevos prevalecen cuando ambos tengan el mismo ID. Después, comprueba un dashboard desde una cuenta Member con permisos mínimos.
+
+## Visualización avanzada
+
+En el inspector de Estilo puedes seleccionar paleta, límites de escala que no recortan valores, objetivo, ranking lollipop, mapa de calor por hora, líneas de cuadrícula y valores. Las barras apiladas requieren sumas no negativas de campos distintos y unidades compatibles; si los datos no permiten una representación válida, se conserva la tabla. El renderizador declarativo no requiere dependencias externas.

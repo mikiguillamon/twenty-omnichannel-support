@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { ANALYSIS_AGGREGATIONS, MAX_ANALYSIS_DIMENSIONS, MAX_ANALYSIS_METRICS, type AnalysisQuery, type AnalysisMetric, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
+import { ANALYSIS_AGGREGATIONS, MAX_ANALYSIS_DIMENSIONS, MAX_ANALYSIS_METRICS, type AnalysisQuery, type AnalysisMetric, type WidgetAppearance, normalizeChartPresentation, type ChartPresentation } from '../lib/dashboard-advanced-config.ts';
 import type { DashboardField } from '../lib/dashboard-metadata.ts';
 
 const calculations:Record<AnalysisMetric['aggregation'],string>={count:'Contar registros',distinct:'Contar valores únicos',sum:'Suma',avg:'Media',min:'Mínimo',max:'Máximo'};
@@ -60,9 +60,10 @@ export function AnalysisEditor({query,fields,onChange,styles}:{query:AnalysisQue
     </>}
     <label style={{fontSize:12}}>Visualización<select style={field} value={query.visual} onChange={event=>patch({visual:event.target.value as AnalysisQuery['visual']})}>
       <option value="horizontal">Barras horizontales</option><option value="vertical">Columnas</option><option value="table">Tabla</option>
-      {query.mode==='grouped'&&<><option value="grouped">Barras agrupadas · multiserie</option><option value="groupedVertical">Columnas agrupadas · multiserie</option></>}
+      {query.mode==='grouped'&&<><option value="grouped">Barras agrupadas · multiserie</option><option value="groupedVertical">Columnas agrupadas · multiserie</option><option value="stacked">Barras apiladas</option><option value="stackedPercent">Barras apiladas · 100 %</option></>}
       {query.mode==='metrics'&&<option value="kpis">Indicadores KPI múltiples</option>}
     </select></label>
+    {(query.visual==='stacked'||query.visual==='stackedPercent')&&<p style={{fontSize:11,color:muted,margin:0}}>Solo sumas de campos distintos, no negativos y de la misma unidad. El 100 % es la suma de las series por fila, no un porcentaje de registros.</p>}
     {(query.visual==='grouped'||query.visual==='groupedVertical')&&<p style={{fontSize:11,color:muted,margin:0}}>Usa la misma operación y unidad para las métricas que compartan escala. Las operaciones diferentes se presentan en tabla.</p>}
     <label style={{fontSize:12}}>Máximo de filas o categorías<input type="number" style={field} min={1} max={100} value={query.maxRows} onChange={event=>patch({maxRows:Math.max(1,Math.min(100,Number(event.target.value)||1))})}/></label>
   </section>;
@@ -70,7 +71,23 @@ export function AnalysisEditor({query,fields,onChange,styles}:{query:AnalysisQue
 export function AppearanceEditor({appearance,onChange,styles}:{appearance:WidgetAppearance;onChange:(appearance:WidgetAppearance)=>void;styles:Styles}){
   const {field,btn}=styles;
   const patch=<K extends keyof WidgetAppearance>(key:K,value:WidgetAppearance[K])=>onChange({...appearance,[key]:value});
+  const chart=normalizeChartPresentation(appearance.chart);
+  const patchChart=<K extends keyof ChartPresentation>(key:K,value:ChartPresentation[K])=>patch('chart',normalizeChartPresentation({...chart,[key]:value}));
   return <section aria-label="Apariencia del widget" style={{display:'grid',gap:11}}>
+    <details open style={{display:'grid',gap:8}}>
+      <summary style={{fontSize:13,fontWeight:600,cursor:'pointer',paddingBlock:5}}>Visualización y escala</summary>
+      <div style={{display:'grid',gap:9,marginTop:8}}>
+        <label style={{fontSize:12}}>Paleta<select style={field} value={chart.palette} onChange={event=>patchChart('palette',event.target.value as ChartPresentation['palette'])}><option value="auto">Automática</option><option value="ocean">Océano</option><option value="forest">Bosque</option><option value="warm">Cálida</option><option value="mono">Monocromática</option></select></label>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
+          {([['minimum','Mínimo (≤ 0)'],['maximum','Máximo (> 0)'],['target','Objetivo (> 0)']] as const).map(([key,label])=><label key={key} style={{fontSize:12}}>{label}<input type="number" step="any" style={field} placeholder="Auto" value={chart[key]??''} onChange={event=>patchChart(key,event.target.value===''?null:Number(event.target.value))}/></label>)}
+        </div>
+        <p style={{fontSize:11,margin:0,lineHeight:1.5}}>La escala se amplía si los datos superan los límites; no se recortan valores.</p>
+        <label style={{fontSize:12}}>Estilo de barras<select style={field} value={chart.barStyle} onChange={event=>patchChart('barStyle',event.target.value as ChartPresentation['barStyle'])}><option value="bar">Barras</option><option value="lollipop">Ranking · puntos</option></select></label>
+        <label style={{fontSize:12}}>Actividad por hora<select style={field} value={chart.hourStyle} onChange={event=>patchChart('hourStyle',event.target.value as ChartPresentation['hourStyle'])}><option value="columns">Columnas</option><option value="heatmap">Mapa de calor</option></select></label>
+        <label style={{fontSize:12,display:'flex',gap:7}}><input type="checkbox" checked={chart.grid} onChange={event=>patchChart('grid',event.target.checked)}/>Mostrar líneas de cuadrícula</label>
+        <label style={{fontSize:12,display:'flex',gap:7}}><input type="checkbox" checked={chart.values} onChange={event=>patchChart('values',event.target.checked)}/>Mostrar valores en barras</label>
+      </div>
+    </details>
     <label style={{fontSize:12}}>Subtítulo<input style={field} value={appearance.subtitle} maxLength={240} onChange={event=>patch('subtitle',event.target.value)}/></label>
     {([['background','Fondo'],['foreground','Texto'],['accent','Color principal'],['borderColor','Borde']] as const).map(([key,label])=><label key={key} style={{fontSize:12}}>{label}
       <div style={{display:'flex',gap:5,alignItems:'center'}}>
