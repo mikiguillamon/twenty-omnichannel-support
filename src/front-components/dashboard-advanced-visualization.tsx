@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { analysisRowFilters, type ChartActions } from '../lib/dashboard-exploration.ts';
-import { ChartDataTable, ColumnChart, HorizontalChart, chartColor } from './dashboard-chart-primitives.tsx';
+import { ChartDataTable, ColumnChart, HorizontalChart, StackedChart, chartColor } from './dashboard-chart-primitives.tsx';
 import { summarizeAdvanced, type AnalysisResult } from '../lib/dashboard-advanced-analytics.ts';
-import { defaultAnalysisQuery, normalizeAppearance, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
+import { defaultAnalysisQuery, normalizeAppearance, normalizeChartPresentation, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
+import { canStackMetrics, stackChartValues } from '../lib/dashboard-chart-scale.ts';
 import { type Dataset } from '../lib/dashboard-analytics.ts';
 import type { DashboardWidget, Period } from '../lib/dashboard-model.ts';
 
@@ -32,10 +33,13 @@ export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widg
   const format=(value:number|null,column:number,row:number)=>formattedValue(value,appearance,query.mode==='metrics'?(query.metrics[row]?.aggregation??'count'):(result.columns[column]?.aggregation??'count'));
   const operations=query.mode==='metrics'?query.metrics.map(metric=>metric.aggregation):result.columns.map(column=>column.aggregation);
   const mixed=new Set(operations).size>1;
-  const grouped=query.visual==='grouped'||query.visual==='groupedVertical';
+  const chart=normalizeChartPresentation(appearance.chart);
+  const stacked=query.visual==='stacked'||query.visual==='stackedPercent';
+  const grouped=query.visual==='grouped'||query.visual==='groupedVertical'||stacked;
+  const validStack=!stacked||(query.mode==='grouped'&&canStackMetrics(operations,query.metrics.map(metric=>metric.field),result.overlap)&&stackChartValues(rows.map(row=>row.values),query.visual==='stackedPercent')!==null);
   const kpis=query.visual==='kpis'&&query.mode==='metrics';
-  const table=query.visual==='table'||(!kpis&&(mixed||(result.columns.length!==1&&!grouped)||(grouped&&query.mode!=='grouped')||query.visual==='kpis'));
-  const series=result.columns.map((column,index)=>({label:column.label,color:(query.mode==='grouped'?query.metrics[index]?.color:undefined)||(index===0?appearance.accent:undefined)||chartColor(index,dark)}));
+  const table=query.visual==='table'||(!kpis&&(mixed||(result.columns.length!==1&&!grouped)||(grouped&&query.mode!=='grouped')||query.visual==='kpis'||!validStack));
+  const series=result.columns.map((column,index)=>({label:column.label,color:(query.mode==='grouped'?query.metrics[index]?.color:undefined)||(index===0?appearance.accent:undefined)||chartColor(index,dark,chart.palette)}));
   const footer=<div style={{display:'grid',gap:4,fontSize:11,color:muted}}>
     <span>{result.recordCount.toLocaleString('es-ES')} registros analizados{result.rows.length>rows.length?' · Mostrando '+rows.length+' de '+result.rows.length+' resultados':''}</span>
     {result.overlap&&<span>Un registro puede contribuir a varias categorías; los porcentajes pueden superar el 100 % en conjunto.</span>}
@@ -53,9 +57,9 @@ export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widg
   </div>;
   return <div style={{display:'grid',gap:12,minWidth:0}}>
     {table?<ChartDataTable rows={rows} series={series} format={format} dark={dark} actions={actions} exportRows={allRows}/>:<>
-      {query.visual==='vertical'||query.visual==='groupedVertical'
-        ?<ColumnChart rows={rows} series={series} format={format} dark={dark} showLegend={appearance.showLegend} actions={actions}/>
-        :<HorizontalChart rows={rows} series={series} format={format} dark={dark} showLegend={appearance.showLegend} muted={muted} actions={actions}/>}
+      {stacked?<StackedChart rows={rows} series={series} format={format} dark={dark} percent={query.visual==='stackedPercent'} showLegend={appearance.showLegend} actions={actions}/>:query.visual==='vertical'||query.visual==='groupedVertical'
+        ?<ColumnChart rows={rows} series={series} format={format} dark={dark} showLegend={appearance.showLegend} actions={actions} presentation={chart}/>
+        :<HorizontalChart rows={rows} series={series} format={format} dark={dark} showLegend={appearance.showLegend} muted={muted} actions={actions} presentation={chart}/>}
       <ChartDataTable rows={rows} series={series} format={format} dark={dark} collapsible actions={actions} exportRows={allRows}/>
     </>}
     {footer}
