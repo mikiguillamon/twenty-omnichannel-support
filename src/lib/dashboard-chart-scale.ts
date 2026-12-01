@@ -10,10 +10,19 @@ export function chartScale(values: Iterable<ChartValue>): ChartScale {
     max = Math.max(max, value);
   }
   if (min === max) max = 1;
-  // Normalize before subtraction to avoid an overflowing range for extreme data.
+  // Use the ordinary range when finite. Normalize only for extreme ranges
+  // whose subtraction would overflow.
+  const range = max - min;
   const magnitude = Math.max(Math.abs(min), Math.abs(max));
   const low = min / magnitude, high = max / magnitude;
-  const position = (value: number) => Math.min(100, Math.max(0, 100 * (value / magnitude - low) / (high - low)));
+  const position = (value: number) => {
+    if (value <= min) return 0;
+    if (value >= max) return 100;
+    const fraction = Number.isFinite(range)
+      ? (value - min) / range
+      : (value / magnitude - low) / (high - low);
+    return Math.min(100, Math.max(0, 100 * fraction));
+  };
   return { min, max, zero: position(0), position };
 }
 

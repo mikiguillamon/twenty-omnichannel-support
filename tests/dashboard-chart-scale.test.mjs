@@ -7,7 +7,8 @@ import { makeWidget } from '../src/lib/dashboard-model.ts';
 
 test('signed scales preserve zero, negative and positive magnitudes',()=>{
   const scale=chartScale([-10,30,null,0]);
-  assert.deepEqual([scale.min,scale.max,scale.zero],[-10,30,25]);
+  assert.deepEqual([scale.min,scale.max],[-10,30]);
+  assert(Math.abs(scale.zero-25)<1e-10);
   assert.deepEqual(barGeometry(-10,scale),{start:0,size:25});
   assert.deepEqual(barGeometry(30,scale),{start:25,size:75});
   assert.deepEqual(barGeometry(0,scale),{start:25,size:0});
@@ -16,7 +17,14 @@ test('signed scales preserve zero, negative and positive magnitudes',()=>{
   assert.equal(negative.zero,100);
   assert.deepEqual(barGeometry(-20,negative),{start:0,size:100});
   assert.equal(chartScale([0,null]).position(0),0);
-  assert.equal(chartScale([-Number.MAX_VALUE,Number.MAX_VALUE]).position(0),50);
+  const extreme=chartScale([-Number.MAX_VALUE,Number.MAX_VALUE]);
+  assert.equal(extreme.position(0),50);
+  assert.equal(extreme.position(-Number.MAX_VALUE),0);
+  assert.equal(extreme.position(Number.MAX_VALUE),100);
+  const fractional=chartScale([-0.1,0.3]);
+  assert(Math.abs(fractional.zero-25)<1e-10);
+  const tiny=chartScale([Number.MIN_VALUE]);
+  assert.equal(tiny.position(Number.MIN_VALUE),100);
 });
 test('timeline gaps are not interpolated across missing values',()=>{
   assert.deepEqual(chartSegments([{value:0},{value:null},{value:-2},{value:3},{value:null}]),[[{index:0,value:0}],[{index:2,value:-2},{index:3,value:3}]]);
