@@ -1,3 +1,10 @@
+## 1.5.0 — Dashboard Studio
+
+- Nuevo widget de análisis avanzado con comparación de métricas, agrupación por varios campos y distribución de respuestas individuales o combinadas.
+- Añade tablas multicolumna y barras horizontales y verticales, soporte de puntuaciones y tratamiento de valores vacíos y negativos.
+- Configuración de apariencia por widget, pestañas de edición y duplicación. Se mantienen los dashboards y accesos existentes.
+- El límite de 3.000 registros por fuente sigue vigente; no se muestran agregaciones incompletas como definitivas.
+
 ## 1.4.0 — Chat por contacto y nodo n8n v2
 
 - Los mensajes directos pueden continuar la conversación de la misma identidad después de cerrar el caso o de varios días de inactividad. El nodo de n8n 0.2.0 activa esta agrupación al registrar WhatsApp, Instagram o Telegram.

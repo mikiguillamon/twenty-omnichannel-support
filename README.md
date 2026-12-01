@@ -14,7 +14,7 @@ Omnichannel Support gives your team a place to follow support cases, read messag
 - **Open history from People.** Find related conversations and channel identities in the Omnichannel tab on a Person.
 - **Choose how conversations become cases.** Keep email replies in the same thread, or group chat messages by activity and topic. Each channel has its own settings.
 - **Manage FAQs visually.** Browse grouped cards, filters and a native Twenty side-panel editor. Activate or deactivate an FAQ immediately without reloading the list; failed updates revert that card. The original Twenty records view stays available. Scope tags (GENERAL, VERANO, etc.) let bots retrieve only the relevant published answers.
-- **Build custom dashboards.** Configure KPIs, charts, date ranges, comparisons and filters. Rearrange widgets by dragging them, adjust sizes, and copy an internal link for each dashboard to add it anywhere in Twenty's sidebar. Clear charts and honest empty/error states make the data easier to read. Analytics warns when a dataset exceeds its safe query limit.
+- **Build custom dashboards.** Configure KPIs, charts, date ranges, comparisons and filters. Compare multiple metrics, group by several fields, analyze survey responses, and customize widget appearance. [Dashboard Studio guide](docs/DASHBOARD_STUDIO.md). Rearrange widgets by dragging them, adjust sizes, and copy an internal link for each dashboard to add it anywhere in Twenty's sidebar. Clear charts and honest empty/error states make the data easier to read. Analytics warns when a dataset exceeds its safe query limit.
 
 WhatsApp integrations can associate number-based JIDs and LIDs with the same customer identity when the provider supplies reliable matching information.
 
