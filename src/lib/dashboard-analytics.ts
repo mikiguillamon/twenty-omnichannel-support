@@ -7,7 +7,7 @@ import { hasTag, stringTags, tagKey } from './tag-values.ts';
 export type RecordData = Record<string,unknown>;
 export type Dataset = {rows:RecordData[];complete:boolean;total:number;fields?: ReadonlyMap<string,DashboardField>};
 export type Point = {name:string;value:number|null};
-export type Summary = {value:number|null;points:Point[];previous:number|null;complete:boolean;total:number;overlappingGroups:boolean};
+export type Summary = {value:number|null;points:Point[];previous:number|null;complete:boolean;total:number;overlappingGroups:boolean;groupValues?:string[]};
 const PAGE_SIZE=60;
 const MAX_RECORDS=3000;
 
@@ -70,7 +70,11 @@ export async function fetchWorkspaceDataset(source: DashboardSource, keys: strin
   }
   const columns = [...new Set(['id', ...[...fields.values()].map(field => field.column).sort()])];
   const data = await fetchRecords(source.key, columns, api, signal);
-  const rows = data.rows.map(row => {
+  return { ...data, rows: projectDashboardRows(data.rows,fields), fields };
+}
+
+function projectDashboardRows(rows:RecordData[],fields:ReadonlyMap<string,DashboardField>):RecordData[]{
+  return rows.map(row => {
     const projected: RecordData = { id: row.id };
     for (const field of fields.values()) {
       const raw = row[field.column];
@@ -86,7 +90,19 @@ export async function fetchWorkspaceDataset(source: DashboardSource, keys: strin
     }
     return projected;
   });
-  return { ...data, rows, fields };
+}
+
+/** Page of records fetched through the same delegated REST client. */
+export async function fetchWorkspaceRecordPage(source:DashboardSource,keys:string[],api:RestApiClient,filter:string,cursor?:string):Promise<{rows:RecordData[];cursor:string|null;total:number|null}>{
+  const fields=new Map<string,DashboardField>();
+  for(const key of keys){const field=source.fields.get(key);if(!field)throw Error('DASHBOARD_FIELD_UNAVAILABLE');fields.set(key,field);}
+  const query:Record<string,string|number>={fields:[...new Set(['id',...[...fields.values()].map(field=>field.column)])].sort().join(','),limit:PAGE_SIZE,depth:0,order_by:'id[AscNullsLast]'};
+  if(filter)query.filter=filter;
+  if(cursor)query.starting_after=cursor;
+  const page=responseCollection(await api.get('/rest/'+source.key,{query}),source.key);
+  if(page.rows.length>PAGE_SIZE||page.rows.some(row=>!row||typeof row.id!=='string'||!row.id)||new Set(page.rows.map(row=>row.id)).size!==page.rows.length)throw Error('DASHBOARD_REST_RECORD_ID');
+  if(cursor&&page.cursor===cursor)throw Error('DASHBOARD_REST_CURSOR_LOOP');
+  return {...page,rows:projectDashboardRows(page.rows,fields)};
 }
 
 export function dashboardValues(value: unknown): string[] {
@@ -235,6 +251,7 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
     }
   }
   let points:Point[];
+  let groupValues:string[]|undefined;
   if(w.kind==='hour'){
     points=Array.from({length:24},(_,i)=>{
       const name=String(i).padStart(2,'0')+':00';
@@ -244,12 +261,15 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
     points=timelinePoints(groups,w,timelineRange,monthly,metricField);
   }else{
     const field = data.fields?.get(w.groupBy) ?? builtinDashboardCatalog.get(w.source)?.fields.get(w.groupBy);
-    points=[...groups.entries()].map(([key,records])=>({
+    const entries=[...groups.entries()].map(([key,records])=>({
+      key:customTagLabels.get(key)??key,
       name:!w.groupBy ? 'Todos los registros' : key ? customTagLabels.get(key) ?? displayDashboardValue(field,key) : 'Sin clasificar',value:aggregate(records,w,metricField),
     }));
-    points.sort((a,b)=>a.value===null?(b.value===null?a.name.localeCompare(b.name):1):b.value===null?-1:b.value-a.value||a.name.localeCompare(b.name));
+    entries.sort((a,b)=>a.value===null?(b.value===null?a.name.localeCompare(b.name):1):b.value===null?-1:b.value-a.value||a.name.localeCompare(b.name));
+    points=entries.map(({name,value})=>({name,value}));
+    if(w.groupBy)groupValues=entries.map(entry=>entry.key);
   }
-  return {value:aggregate(relevant,w,metricField),points,previous,complete:data.complete,total:data.total,overlappingGroups};
+  return {value:aggregate(relevant,w,metricField),points,previous,complete:data.complete,total:data.total,overlappingGroups,...(groupValues?{groupValues}:{})};
 }
 export function formatMetric(value:number|null,aggregation:DashboardWidget['aggregation']):string{
   if(value===null||!Number.isFinite(value))return '—';

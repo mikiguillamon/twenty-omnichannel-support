@@ -1,3 +1,6 @@
+import { ExplorationBar, RecordExplorer } from './dashboard-exploration-panel.tsx';
+import { activeViewPeriod, mergeExplorationFilters, withExploration, type ExplorationState, type ViewPeriod } from '../lib/dashboard-exploration.ts';
+import type { DrilldownRequest } from '../lib/dashboard-drilldown.ts';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
 import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
 import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
@@ -77,7 +80,8 @@ const responsiveDashboardStyles = `
 .omni-dashboard__filter-mode { display: flex; gap: 6px; align-items: center; justify-content: center; }
 .omni-dashboard__filter-mode input { margin: 0; }
 .omni-dashboard__filter-mode:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
-.omni-dashboard__filter-editor :is(button, input, select):disabled { cursor: default; opacity: .65; }
+ .omni-dashboard :is(button,input,select,summary):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.omni-dashboard :is(button, input, select):disabled { cursor: default; opacity: .65; }
 @container omni-dashboard (width <= 800px) {
   .omni-dashboard__grid { --omni-dashboard-columns: 2; }
   .omni-dashboard__widget-editor { flex-basis: 100%; }
@@ -123,6 +127,9 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const [linkHelp,setLinkHelp]=useState(false);
   const [addKind,setAddKind]=useState<WidgetKind>('kpi');
   const [addSource,setAddSource]=useState<Source>('supportCases');
+  const [exploration,setExploration]=useState<ExplorationState>({dashboardId:'',filters:[]});
+  const [viewPeriod,setViewPeriod]=useState<ViewPeriod>();
+  const [drilldown,setDrilldown]=useState<DrilldownRequest>();
   const [filterDraft, setFilterDraft] = useState<FilterDraft>(emptyFilter);
   const filterModeName = useId();
 
@@ -144,8 +151,13 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const availableSources = [...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, 'es'));
   const addSourceKey = catalog.has(addSource) ? addSource : availableSources[0]?.key ?? '';
   const nativePlans = new Map<string,NativePlan>();
-  const queryPeriod = dashboard?.period??{key:'30d'};
-  if(catalogState&&!catalogState.fallback)for(const item of dashboard?.widgets??[]){
+  const sessionFilters=!editing&&exploration.dashboardId===dashboard?.id?exploration.filters:[];
+  const temporaryPeriod=activeViewPeriod(dashboard,viewPeriod,editing);
+  const queryPeriod:Period=temporaryPeriod?.period??dashboard?.period??{key:'30d'};
+  const effectiveWidgets=(dashboard?.widgets??[]).map(item=>withExploration(item,sessionFilters));
+  const canExplore=Boolean(catalogState&&!catalogState.fallback&&!editing);
+  const panelTheme={button:btn,field,surface:card,muted};
+  if(catalogState&&!catalogState.fallback)for(const item of effectiveWidgets){
     const source=catalogState.catalog.get(item.source);
     if(!source||widgetDataMessage(item,source))continue;
     const plan=createNativePlan(source,item,queryPeriod as Period);
@@ -153,7 +165,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   }
   const nativeSignature=JSON.stringify([...nativePlans].map(([id,plan])=>[id,plan.signature]));
   const fieldsBySource = new Map<Source, Set<string>>();
-  for (const item of dashboard?.widgets ?? []) {
+  for (const item of effectiveWidgets) {
     if (item.kind === 'text' || item.kind === 'shortcut') continue;
     const plan=nativePlans.get(item.id),result=nativeResults[item.id];
     if(plan&&!(result?.signature===plan.signature&&result.fallback))continue;
@@ -245,8 +257,27 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     return()=>{signal.cancelled=true;};
   },[sourceSignature,catalogState]);
 
+  function clearExploration(){setExploration({dashboardId:dashboard?.id??'',filters:[]});setDrilldown(undefined);}
+  function applyExploration(source:string,filters:DashboardFilter[]):boolean{
+    if(!canExplore||!dashboard)return false;
+    try{const next=mergeExplorationFilters(sessionFilters,source,filters,catalog,dashboard);setExploration({dashboardId:dashboard.id,filters:next});setDrilldown(undefined);setError('');return true;}
+    catch{setError('No se pudo aplicar el filtro. Comprueba los campos disponibles y el máximo de ocho filtros.');return false;}
+  }
+  function openRecords(widget:DashboardWidget,filters:DashboardFilter[]=[]){
+    if(!canExplore||!dashboard||widgetDataMessage(widget,catalog.get(widget.source)))return;
+    const source=catalog.get(widget.source);
+    if(!source||filters.some(filter=>!source.fields.has(filter.field)))return;
+    setDrilldown({dashboardId:dashboard.id,widget:{...widget,filters:[...widget.filters,...filters]},period:queryPeriod,now:new Date()});
+  }
+  function changePeriod(period:Period){
+    if(!dashboard)return;
+    if(editing)mutate(d=>({...d,period}));else setViewPeriod({dashboardId:dashboard.id,period});
+    setDrilldown(undefined);
+  }
+
   function startEdit(){
     if(!dashboard)return;
+    clearExploration();setViewPeriod(undefined);
     setDraft(JSON.parse(JSON.stringify(dashboard)) as Dashboard);
     setEditing(true);setEditingWidget(null);setFeedback('');setError('');
   }
@@ -380,7 +411,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
       .catch(()=>setError('No se pudo copiar el JSON. Comprueba los permisos.'));
   }
   function resetData(){
-    setSourceResults({});setNativeResults({});setCatalogState(null);setReload(n=>n+1);
+    setDrilldown(undefined);setSourceResults({});setNativeResults({});setCatalogState(null);setReload(n=>n+1);
   }
   function addWidget(){
     if(!draft)return;
@@ -391,7 +422,8 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     setFilterDraft(emptyFilter);
     mutate(d=>({...d,widgets:[...d.widgets,next]}));setEditingWidget(next.id);
   }
-  function renderChart(w:DashboardWidget){
+  function renderChart(original:DashboardWidget){
+    const w=effectiveWidgets.find(item=>item.id===original.id)??original;
     const source = catalogState?.catalog.get(w.source);
     const query = queries.find(item => item.source === w.source);
     const result = sourceResults[w.source];
@@ -400,8 +432,9 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     const plan=nativePlans.get(w.id),saved=nativeResults[w.id];
     const native=plan&&saved?.signature===plan.signature?saved:undefined;
     const useRecords=!plan||native?.fallback;
-    return <DashboardVisualization widget={w} period={dashboard?.period??{key:'30d'}}
-      native={native?.result} data={useRecords?current?.data:undefined} sourceError={message??native?.error??(useRecords?current?.error:undefined)} dark={dark}/>;
+    return <DashboardVisualization widget={w} period={queryPeriod}
+      native={native?.result} data={useRecords?current?.data:undefined} sourceError={message??native?.error??(useRecords?current?.error:undefined)} dark={dark}
+      actions={canExplore?{filter:filters=>{applyExploration(w.source,filters);},records:filters=>openRecords(w,filters)}:undefined}/>;
   }
 
   function widgetEditor(w:DashboardWidget){
@@ -575,7 +608,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
       <div style={{display:'flex',gap:7,flexWrap:'wrap'}}>
         <button style={btn} onClick={resetData} disabled={editing}>Actualizar datos</button>
         {!editing&&<button style={btn} onClick={startEdit} disabled={!dashboard}>Editar diseño</button>}
-        {!editing&&draft&&<button style={primary} onClick={()=>void save()} disabled={busy}>Guardar período</button>}
+        {temporaryPeriod&&<button style={btn} onClick={()=>{setViewPeriod(undefined);setDrilldown(undefined);}}>Restablecer período</button>}
         {editing&&<><button style={btn} onClick={cancelEdit} disabled={busy}>Descartar</button><button style={primary} onClick={()=>void save()} disabled={busy}>{busy?'Guardando…':'Guardar cambios'}</button></>}
       </div>
     </header>
@@ -585,7 +618,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     <div style={{display:'flex',alignItems:'center',gap:9,flexWrap:'wrap'}}>
       <label style={{fontSize:12}}>Dashboard
         <select style={{...field,width:'auto',minWidth:170,marginLeft:8}} value={active} disabled={editing||loading}
-          onChange={e=>{setActive(e.target.value);setDraft(null);setFeedback('');}}>
+          onChange={e=>{setActive(e.target.value);setDraft(null);setFeedback('');setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setDrilldown(undefined);}}>
           {stored.map(row=><option key={row.dashboard.id} value={row.dashboard.id}>{row.dashboard.icon} {row.dashboard.title}</option>)}
           {editing&&draft&&!stored.some(row=>row.dashboard.id===draft.id)&&<option value={draft.id}>{draft.title}</option>}
         </select>
@@ -624,21 +657,11 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
     </section>}
     {dashboard&&<section style={{...card,padding:14,display:'flex',flexWrap:'wrap',gap:14,alignItems:'end'}}>
       <label style={{fontSize:12}}>Período
-        <select style={{...field,minWidth:172,marginTop:4}} value={dashboard.period.key} onChange={e=>{
-          const period=periodFrom({key:e.target.value,start:dashboard.period.start,end:dashboard.period.end});
-          if(editing)mutate(d=>({...d,period}));
-          else setDraft({...dashboard,period});
-        }}>{PERIOD_KEYS.map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select>
+        <select style={{...field,minWidth:172,marginTop:4}} value={queryPeriod.key} onChange={e=>changePeriod(periodFrom({key:e.target.value,start:queryPeriod.start,end:queryPeriod.end}))}>{PERIOD_KEYS.map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select>
       </label>
-      {dashboard.period.key==='custom'&&<>
-        <label style={{fontSize:12}}>Desde<input type="date" style={{...field,marginTop:4}} value={dashboard.period.start??''} onChange={e=>{
-          const period:Period={key:'custom',start:e.target.value,end:dashboard.period.end};
-          if(editing)mutate(d=>({...d,period}));else setDraft({...dashboard,period});
-        }}/></label>
-        <label style={{fontSize:12}}>Hasta<input type="date" style={{...field,marginTop:4}} value={dashboard.period.end??''} min={dashboard.period.start} onChange={e=>{
-          const period:Period={key:'custom',start:dashboard.period.start,end:e.target.value};
-          if(editing)mutate(d=>({...d,period}));else setDraft({...dashboard,period});
-        }}/></label>
+      {queryPeriod.key==='custom'&&<>
+        <label style={{fontSize:12}}>Desde<input type="date" style={{...field,marginTop:4}} value={queryPeriod.start??''} onChange={e=>changePeriod({key:'custom',start:e.target.value,end:queryPeriod.end})}/></label>
+        <label style={{fontSize:12}}>Hasta<input type="date" style={{...field,marginTop:4}} value={queryPeriod.end??''} min={queryPeriod.start} onChange={e=>changePeriod({key:'custom',start:queryPeriod.start,end:e.target.value})}/></label>
       </>}
       {editing&&<div style={{display:'flex',gap:8,flexWrap:'wrap',flex:'1 1 420px'}}>
         <label style={{fontSize:12,flex:'1 1 170px'}}>Título<input value={dashboard.title} maxLength={90} style={{...field,marginTop:4}} onChange={e=>mutate(d=>({...d,title:e.target.value}))}/></label>
@@ -646,6 +669,8 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
         <label style={{fontSize:12,display:'flex',alignItems:'center',gap:7}}><input type="checkbox" checked={dashboard.isDefault} onChange={e=>mutate(d=>({...d,isDefault:e.target.checked}))}/>Panel predeterminado</label>
       </div>}
     </section>}
+    {!editing&&dashboard&&<ExplorationBar key={dashboard.id} dashboard={dashboard} catalog={catalog} filters={sessionFilters} theme={panelTheme} disabled={!canExplore} onApply={applyExploration} onRemove={index=>{setExploration({dashboardId:dashboard.id,filters:sessionFilters.filter((_,i)=>i!==index)});setDrilldown(undefined);}} onClear={clearExploration}/>}
+    {canExplore&&drilldown&&drilldown.dashboardId===dashboard?.id&&catalog.has(drilldown.widget.source)&&<RecordExplorer key={JSON.stringify(drilldown)} request={drilldown} source={catalog.get(drilldown.widget.source)!} theme={panelTheme} onClose={()=>setDrilldown(undefined)}/>}
     {editing&&dashboard&&<div role="status" style={{fontSize:12,color:muted,margin:'-4px 0 0'}}>Arrastra las cabeceras para reordenar y la esquina inferior derecha para cambiar ancho y alto. Los tamaños también se ajustan desde Configurar. Guarda al terminar.</div>}
     {dashboard&&<div style={{display:'flex',gap:15,alignItems:'flex-start',flexWrap:'wrap'}}>
       <div style={{flex:'1 1 680px',minWidth:0}}>
@@ -671,6 +696,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
                 onKeyDown={e=>{if(editing&&(e.key==='ArrowLeft'||e.key==='ArrowUp')){e.preventDefault();swapWidget(w.id,-1);}
                   if(editing&&(e.key==='ArrowRight'||e.key==='ArrowDown')){e.preventDefault();swapWidget(w.id,1);}}}
                 style={{fontSize:appearance.titleSize,fontWeight:650,flex:1,minWidth:0,overflowWrap:'anywhere',textAlign:appearance.alignment}}>{(appearance.showTitle||editing)&&w.title}{appearance.subtitle&&<div style={{fontSize:11,fontWeight:400,marginTop:4,color:appearance.foreground||muted}}>{appearance.subtitle}</div>}</div>
+              {canExplore&&w.kind!=='text'&&w.kind!=='shortcut'&&!widgetDataMessage(effectiveWidgets.find(item=>item.id===w.id)??w,catalog.get(w.source))&&<button type="button" style={{...btn,padding:'5px 8px',minHeight:26}} onClick={()=>openRecords(effectiveWidgets.find(item=>item.id===w.id)??w)} aria-label={'Ver registros de '+w.title}>Registros</button>}
               {editing&&<div style={{display:'flex',gap:3,alignItems:'center',flexShrink:0}}>
                 <button style={{...btn,padding:'3px 7px'}} title="Configurar" aria-label={'Configurar '+w.title}
                   onPointerDown={e=>e.stopPropagation()}
@@ -720,6 +746,6 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
       </div>
       {editing&&widget&&<aside className="omni-dashboard__widget-editor">{widgetEditor(widget)}</aside>}
     </div>}
-    {dashboard&&<p style={{fontSize:11,color:muted}}>Períodos calculados en la zona horaria del navegador. Los datos pertenecen al workspace actual. Hasta 3.000 registros por fuente; si se supera el límite, las métricas no se muestran como definitivas.</p>}
+    {dashboard&&<p style={{fontSize:11,color:muted}}>Períodos calculados en la zona horaria del navegador. Los datos pertenecen al workspace actual. Las consultas compatibles se calculan en Twenty; las restantes tienen un límite de 3.000 registros y no se muestran si están incompletas.</p>}
   </div>;
 }
