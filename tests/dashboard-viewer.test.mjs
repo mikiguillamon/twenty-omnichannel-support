@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as links from '../src/lib/dashboard-links.ts';
+import { canManageDashboardDefinitions } from '../src/lib/dashboard-access.ts';
+import { IDS } from '../src/constants/ids.ts';
 import { loadDashboards } from '../src/lib/dashboard-store.ts';
 import { createDashboard, DASHBOARD_PREFIX } from '../src/lib/dashboard-model.ts';
 import { readFileSync } from 'node:fs';
@@ -46,4 +48,24 @@ test('studio previews the draft through the viewer instead of publishing it', ()
   assert.match(ui, /<DashboardViewer[^>]*previewDashboard=/);
   assert.match(ui, /Vista cliente/);
   assert.match(ui, /includeLegacy:\s*isStudio/);
+});
+
+test('Studio requires the native application flag and effective dashboard read and write permissions', async () => {
+  const fields=['dashboardKey','configJson','enabled'].map(name=>({id:name,name,isActive:true}));
+  const query=(flags,write,restrictedFields={},read=true,identifier=IDS.DASHBOARD_OBJECT)=>({
+    async query(){return {
+      currentUser:{currentUserWorkspace:{permissionFlags:flags,objectPermissions:[
+        {objectMetadataId:'installed-dashboard-object',canReadObjectRecords:read,canUpdateObjectRecords:write,restrictedFields}
+      ]}},
+      objects:{edges:[{node:{id:'installed-dashboard-object',universalIdentifier:identifier,isActive:true,fieldsList:fields}}]}
+    };}
+  });
+  assert.equal(await canManageDashboardDefinitions(query(['APPLICATIONS'],true)),true);
+  assert.equal(await canManageDashboardDefinitions(query([],true)),false);
+  assert.equal(await canManageDashboardDefinitions(query(['APPLICATIONS'],false)),false);
+  assert.equal(await canManageDashboardDefinitions(query(['APPLICATIONS'],true,{},false)),false);
+  assert.equal(await canManageDashboardDefinitions(query(['APPLICATIONS'],true,{configJson:{canUpdate:false}})),false);
+  assert.equal(await canManageDashboardDefinitions(query(['APPLICATIONS'],true,{enabled:{canRead:false}})),false);
+  assert.equal(await canManageDashboardDefinitions(query(['APPLICATIONS'],true,{},true,'wrong-object')),false);
+  await assert.rejects(canManageDashboardDefinitions({async query(){throw Error('unavailable');}}),/unavailable/);
 });
