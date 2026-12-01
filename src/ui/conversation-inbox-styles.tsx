@@ -108,6 +108,8 @@ const stylesheet = `
   background: var(--inbox-soft); color: var(--inbox-muted); font-size: 12px; font-weight: 600; white-space: nowrap;
 }
 .omni-inbox__table :where(th, td) { padding: 10px 13px; border-bottom: 1px solid var(--inbox-line); }
+.omni-inbox[data-compact="true"] .omni-inbox__table :where(th, td) { padding: 6px 10px; }
+.omni-inbox[data-compact="true"] .omni-inbox__tags { margin-block: 2px; }
 .omni-inbox__table tr[data-open="true"] td { background: var(--inbox-accent-bg); }
 .omni-inbox__table tbody tr:hover td { background: var(--inbox-hover); }
 .omni-inbox__table tr[data-open="true"]:hover td { background: var(--inbox-accent-bg); }

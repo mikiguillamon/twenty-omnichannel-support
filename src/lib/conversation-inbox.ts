@@ -272,3 +272,9 @@ export async function updateConversationStatus(client: RestApiClient, id: string
   if (!isRecordUuid(id) || !isOption(conversationStatuses, status)) throw new Error('CONVERSATION_STATUS_INVALID');
   await client.patch('/rest/supportCases/' + id, { status });
 }
+
+export function activeConversationFilterKeys(filters:ConversationFilters):(Exclude<keyof ConversationFilters,'sort'>)[]{
+  const normalized=normalizeConversationFilters(filters);
+  const keys=['search','channel','channelInstanceId','caseTypeId','status','categoryId','followUp','tag','customTag'] as const;
+  return keys.filter(key=>Boolean(normalized[key]));
+}

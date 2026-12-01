@@ -4,7 +4,7 @@ import { AppPath, copyToClipboard, navigate, useColorScheme, useLocation } from 
 import {
   CONVERSATION_PAGE_SIZE, CONVERSATION_SEARCH_LIMIT, CONVERSATION_VIEW_NAME_LIMIT,
   conversationChannels, conversationFollowUps, conversationStatuses, conversationTagLabels, isRecordUuid,
-  loadConversationCatalog, loadConversationPage, loadConversationViews, normalizeConversationFilters, saveConversationView,
+  loadConversationCatalog, loadConversationPage, loadConversationViews, normalizeConversationFilters, saveConversationView, activeConversationFilterKeys,
   type ConversationCatalogItem, type ConversationFilters, type ConversationPage, type ConversationRow, type ConversationView,
 } from '../lib/conversation-inbox.ts';
 import {
@@ -46,6 +46,8 @@ export function ConversationInbox() {
   const linkedViewId = readConversationViewId(location?.search ?? '');
   const [filters, setFilters] = useState<ConversationFilters>(blankFilters);
   const [search, setSearch] = useState('');
+  const [advancedFilters,setAdvancedFilters]=useState(false);
+  const [compact,setCompact]=useState(false);
   const [customTagText, setCustomTagText] = useState('');
   const [viewId, setViewId] = useState<string | null>(null);
   const [appliedLink, setAppliedLink] = useState<string | null>(null);
@@ -77,7 +79,13 @@ export function ConversationInbox() {
   const error = !loading && result && 'error' in result ? result.error : '';
   const currentView = views?.find(item => item.id === viewId);
   const hasTagFilters = Boolean(filters.tag || filters.customTag);
-  const hasFilters = Boolean(search.trim() || customTagText.trim() || hasTagFilters || filters.channel || filters.status || filters.followUp || filters.caseTypeId || filters.categoryId || filters.channelInstanceId);
+  const activeKeys=activeConversationFilterKeys({...filters,search,customTag:customTagText});
+  const hasFilters=activeKeys.length>0;
+  const filterLabels:Record<string,string>={search:'Búsqueda',channel:'Canal',status:'Estado',channelInstanceId:'Cuenta',caseTypeId:'Tipo',categoryId:'Categoría',followUp:'Seguimiento',tag:'Etiqueta',customTag:'Etiqueta propia'};
+  function removeFilter(key:typeof activeKeys[number]){
+    if(key==='search')setSearch('');
+    changeFilter(key,undefined);
+  }
 
   useEffect(() => {
     if (selected || !subjectButton.current) return;
@@ -265,7 +273,7 @@ export function ConversationInbox() {
   const pageStart = cursors.length * CONVERSATION_PAGE_SIZE + 1;
   const pageEnd = pageStart + (page?.rows.length ?? 0) - 1;
 
-  return <section className="omni-inbox" data-theme={theme}>
+  return <section className="omni-inbox" data-theme={theme} data-compact={compact}>
     <ConversationInboxStyles />
     <fieldset className="omni-inbox__background" disabled={Boolean(selected)}>
       <header className="omni-inbox__heading">
@@ -321,13 +329,17 @@ export function ConversationInbox() {
           <select className="omni-inbox__select" id="omni-inbox-order" value={filters.sort ?? 'recent'} onChange={event => changeFilter('sort', event.target.value as ConversationFilters['sort'])}>
             <option value="recent">Más recientes</option><option value="oldest">Más antiguas</option>
           </select>
+          <button type="button" className="omni-inbox__control" aria-pressed={compact} onClick={()=>setCompact(v=>!v)}>{compact?'Vista detallada':'Vista compacta'}</button>
           {hasFilters && <button type="button" className="omni-inbox__control" onClick={clearFilters}>Limpiar filtros</button>}
         </div>
         <div className="omni-inbox__filters">
           <InboxSelect label="Canal" value={filters.channel ?? ''} allLabel="Todos" options={channelOptions} onChange={value => changeFilter('channel', value as ConversationFilters['channel'])} />
           <InboxSelect label={accountLabel} value={filters.channelInstanceId ?? ''} allLabel="Todas" options={catalogOptions(availableAccounts, filters.channelInstanceId)} onChange={value => changeFilter('channelInstanceId', value)} />
-          <InboxSelect label="Tipo" value={filters.caseTypeId ?? ''} allLabel="Todos" options={catalogOptions(catalogs.types, filters.caseTypeId)} onChange={value => changeFilter('caseTypeId', value)} />
           <InboxSelect label="Estado" value={filters.status ?? ''} allLabel="Todos" options={statusOptions} onChange={value => changeFilter('status', value as ConversationFilters['status'])} />
+        </div>
+        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:10}}><button type="button" className="omni-inbox__control" aria-expanded={advancedFilters} onClick={()=>setAdvancedFilters(v=>!v)}>{advancedFilters?'Menos filtros':'Más filtros'}</button>{activeKeys.map(key=><button type="button" key={key} className="omni-inbox__pill omni-inbox__tag-action" aria-label={'Quitar filtro: '+filterLabels[key]} onClick={()=>removeFilter(key)}>{filterLabels[key]} <span aria-hidden="true">×</span></button>)}</div>
+        {advancedFilters&&<div className="omni-inbox__filters">
+          <InboxSelect label="Tipo" value={filters.caseTypeId ?? ''} allLabel="Todos" options={catalogOptions(catalogs.types, filters.caseTypeId)} onChange={value => changeFilter('caseTypeId', value)} />
           <InboxSelect label="Categoría" value={filters.categoryId ?? ''} allLabel="Todas" options={catalogOptions(catalogs.categories, filters.categoryId)} onChange={value => changeFilter('categoryId', value)} />
           <InboxSelect label="Seguimiento" value={filters.followUp ?? ''} allLabel="Todos" options={followUpOptions} onChange={value => changeFilter('followUp', value as ConversationFilters['followUp'])} />
           <InboxSelect label="Etiqueta" value={filters.tag ?? ''} allLabel="Todas" options={[...tagOptions]} onChange={value => changeFilter('tag', value)} />
@@ -337,7 +349,7 @@ export function ConversationInbox() {
           </label>
           {visibleCustomTags.length > 0 && <InboxSelect label="Etiquetas propias visibles" value={selectedCustomTag}
             allLabel="Seleccionar etiqueta" options={visibleCustomTags.map(tag => [tag, tag])} onChange={value => changeFilter('customTag', value)} />}
-        </div>
+        </div>}
         {catalogProblem && <p role="status" className="omni-inbox__note" style={{ marginTop: 8 }}>Algunos filtros de catálogo no están disponibles para tu rol.</p>}
       </section>
       <section className="omni-inbox__list" aria-label="Resultados de conversaciones">
