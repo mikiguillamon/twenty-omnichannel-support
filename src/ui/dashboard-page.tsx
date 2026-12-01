@@ -3,6 +3,7 @@ import { activeViewPeriod, mergeExplorationFilters, withExploration, type Explor
 import type { DrilldownRequest } from '../lib/dashboard-drilldown.ts';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
 import { DashboardTemplateReview } from './dashboard-template-review.tsx';
+import { DashboardPublishPanel } from './dashboard-publish-panel.tsx';
 import { exportDashboardTemplate, inspectDashboardTemplate } from '../lib/dashboard-template.ts';
 import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
 import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
@@ -185,6 +186,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const [importJson,setImportJson]=useState('');
   const [importCandidate,setImportCandidate]=useState<Dashboard|null>(null);
   const [linkHelp,setLinkHelp]=useState<{id:string;url:string}|null>(null);
+  const [publishId,setPublishId]=useState<string|null>(null);
   const [addKind,setAddKind]=useState<WidgetKind>('kpi');
   const [addSource,setAddSource]=useState<Source>('supportCases');
   const [exploration,setExploration]=useState<ExplorationState>({dashboardId:'',filters:[]});
@@ -337,7 +339,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
 
   function startEdit(){
     if(!isStudio||!dashboard||busy)return;
-    clearExploration();setViewPeriod(undefined);
+    clearExploration();setViewPeriod(undefined);setPublishId(null);
     setDraft(dashboard);
     setEditing(true);setEditingWidget(null);setLibraryOpen(false);setFeedback('');setError('');
   }
@@ -500,7 +502,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   async function archive(){
     if(!isStudio||editing||!selected?.settingId||busy)return;
     const result=await openCommandConfirmationModal({
-      title:'¿Archivar este dashboard?',subtitle:'Dejará de mostrarse, pero sus datos no se eliminarán.',
+      title:'¿Archivar este dashboard?',subtitle:'Dejará de mostrarse. Retira antes los accesos del menú que ya no necesites: no se eliminan automáticamente. Sus datos se conservan.',
       confirmButtonText:'Archivar',confirmButtonAccent:'danger',
     });
     if(result!=='confirm')return;
@@ -777,7 +779,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     {(isStudio||(!previewDashboard&&request.kind==='list'&&stored.length>1&&!loadError))&&<div style={{display:'flex',alignItems:'center',gap:9,flexWrap:'wrap'}}>
       <label style={{fontSize:12}}>Dashboard
         <select style={{...field,width:'auto',minWidth:170,marginLeft:8}} value={editing&&draft?draft.id:selection??''} disabled={editing||loading||busy}
-          onChange={e=>{setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setDrilldown(undefined);}}>
+          onChange={e=>{setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setPublishId(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setDrilldown(undefined);}}>
           {!stored.length&&!draft&&<option value="">Sin dashboards</option>}
           {stored.map(row=><option key={row.dashboard.id} value={row.dashboard.id}>{row.dashboard.icon} {row.dashboard.title}</option>)}
           {editing&&draft&&!stored.some(row=>row.dashboard.id===draft.id)&&<option value={draft.id}>{draft.title}</option>}
@@ -790,10 +792,12 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         <button style={btn} onClick={downloadConfig} disabled={!dashboard}>Copiar JSON</button>
         <button style={btn} onClick={()=>void copyTemplate()} disabled={!dashboard||busy}>Copiar plantilla</button>
         {enableMigration&&<button style={btn} onClick={()=>void migrateLegacy()} disabled={busy||editing||loading}>Migrar dashboards antiguos</button>}
-        {enableLinks&&<button style={btn} onClick={()=>void copyDashboardLink()} disabled={!dashboard||editing||selected?.storage!=='dedicated'}>Copiar enlace de consulta</button>}
-        <button style={btn} onClick={()=>{setImportCandidate(null);setImportOpen(v=>!v);}} disabled={editing||loading||busy||!!loadError}>Importar</button>
+        {enableLinks&&<button style={primary} type="button" aria-expanded={publishId===dashboard?.id} onClick={()=>{if(dashboard){setLinkHelp(null);setImportOpen(false);setPublishId(current=>current===dashboard.id?null:dashboard.id);}}} disabled={!dashboard||editing||busy||loading||!!loadError||selected?.storage!=='dedicated'}>Publicar en menú</button>}
+        {enableLinks&&<button style={btn} onClick={()=>{setPublishId(null);void copyDashboardLink();}} disabled={!dashboard||editing||busy||selected?.storage!=='dedicated'}>Copiar enlace de consulta</button>}
+        <button style={btn} onClick={()=>{setPublishId(null);setImportCandidate(null);setImportOpen(v=>!v);}} disabled={editing||loading||busy||!!loadError}>Importar</button>
       </>}
     </div>}
+    {isStudio&&enableLinks&&dashboard&&selected?.storage==='dedicated'&&!editing&&!loading&&!loadError&&publishId===dashboard.id&&<DashboardPublishPanel key={dashboard.id} dashboard={dashboard} onClose={()=>setPublishId(null)} styles={{card,field,btn,primary,muted,accent}}/>}
     {isStudio&&enableLinks&&linkHelp&&dashboard?.id===linkHelp.id&&!editing&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label="Acceso directo al dashboard">
       <strong style={{fontSize:13}}>Acceso directo en el menú principal</strong>
       <p style={{fontSize:12,color:muted,margin:0,lineHeight:1.6}}>

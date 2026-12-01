@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
-import { publishDashboardLink, unpublishDashboardLink } from '../lib/dashboard-navigation.ts';
+import { publishDashboardLink, unpublishDashboardLink, updateDashboardLink } from '../lib/dashboard-navigation.ts';
 import {
   createOmnichannelMenuAlias, listOmnichannelMenuEntries, renameOmnichannelMenuEntry,
   type OmnichannelMenuEntry,
 } from '../lib/omnichannel-navigation.ts';
 
+import { NavigationIconPicker, NavigationIconPreview } from './navigation-icon-picker.tsx';
+import { DEFAULT_NAVIGATION_ICON } from '../lib/navigation-icons.ts';
+
+const pickerField={border:'1px solid var(--omni-line)',borderRadius:6,background:'var(--omni-surface)',color:'inherit',padding:8,width:'100%',boxSizing:'border-box' as const};
+const pickerButton={border:'1px solid var(--omni-line)',borderRadius:6,background:'var(--omni-surface)',color:'inherit',padding:7,cursor:'pointer'};
 const entryType = {
   PAGE_LAYOUT: 'Página',
   LINK: 'Enlace',
@@ -12,7 +17,7 @@ const entryType = {
   VIEW: 'Vista nativa',
 } satisfies Record<OmnichannelMenuEntry['type'], string>;
 
-type Edit = { id: string; mode: 'rename' | 'alias'; name: string };
+type Edit = { id: string; mode: 'rename' | 'alias'; name: string; managed?:boolean; icon?:string; originalIcon?:string };
 
 const styles = `
 .omni-menu-manager { display: grid; gap: 1rem; }
@@ -54,6 +59,7 @@ export function DashboardNavigationManager() {
   const [items, setItems] = useState<OmnichannelMenuEntry[] | null>(null);
   const [publishName, setPublishName] = useState('');
   const [publishLink, setPublishLink] = useState('');
+  const [publishIcon,setPublishIcon]=useState<string>(DEFAULT_NAVIGATION_ICON);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,8 +97,9 @@ export function DashboardNavigationManager() {
         await createOmnichannelMenuAlias(edit.id, edit.name);
         setNotice('Acceso con nombre creado.');
       } else {
-        await renameOmnichannelMenuEntry(edit.id, edit.name);
-        setNotice('Nombre del acceso actualizado.');
+        if(edit.managed)await updateDashboardLink(edit.id,{name:edit.name,...(edit.icon&&edit.icon!==edit.originalIcon?{icon:edit.icon}:{})});
+        else await renameOmnichannelMenuEntry(edit.id, edit.name);
+        setNotice('Acceso actualizado.');
       }
       setEdit(null);
       await load();
@@ -101,7 +108,7 @@ export function DashboardNavigationManager() {
 
   function publish() {
     void run(async () => {
-      await publishDashboardLink({ name: publishName, link: publishLink });
+      await publishDashboardLink({ name: publishName, link: publishLink, icon:publishIcon });
       setPublishName('');
       setPublishLink('');
       setNotice('Acceso al dashboard publicado.');
@@ -141,7 +148,7 @@ export function DashboardNavigationManager() {
         const canRename = item.type === 'LINK' || item.type === 'PAGE_LAYOUT';
         return <li key={item.id} className="omni-menu-manager__entry">
           <div className="omni-menu-manager__item">
-            <strong>{item.name}</strong>
+            <div style={{display:'flex',alignItems:'center',gap:8}}><NavigationIconPreview value={item.icon??DEFAULT_NAVIGATION_ICON}/><strong>{item.name}</strong></div>
             <p className="omni-menu-manager__meta">{entryType[item.type]}{item.targetName !== item.name ? ` · ${item.targetName}` : ''}</p>
           </div>
           {edit?.id === item.id ? <form className="omni-menu-manager__editor" onSubmit={event => {
@@ -153,6 +160,7 @@ export function DashboardNavigationManager() {
               <input maxLength={80} value={edit.name} disabled={busy} required
                 onChange={event => setEdit({ ...edit, name: event.target.value })} />
             </label>
+            {edit.managed&&<NavigationIconPicker value={edit.icon??''} onChange={icon=>setEdit({...edit,icon})} disabled={busy} field={pickerField} btn={pickerButton}/>}
             {edit.mode === 'alias' && <p className="omni-menu-manager__note">Se añade un enlace al mismo destino en el menú.</p>}
             <div className="omni-menu-manager__buttons">
               <button className="omni-admin__button omni-admin__button--primary" type="submit" disabled={busy || !edit.name.trim()}>
@@ -168,8 +176,8 @@ export function DashboardNavigationManager() {
               setError('');
               setNotice('');
               setConfirmId(null);
-              setEdit({ id: item.id, mode: canRename ? 'rename' : 'alias', name: canRename ? item.name : '' });
-            }}>{canRename ? 'Renombrar' : 'Crear acceso con nombre'}</button>
+              setEdit({ id: item.id, mode: canRename ? 'rename' : 'alias', name: canRename ? item.name : '',managed:item.canUnpublish,icon:item.icon??'',originalIcon:item.icon??'' });
+            }}>{item.canUnpublish?'Editar acceso':canRename ? 'Renombrar' : 'Crear acceso con nombre'}</button>
             {item.canUnpublish && <button className="omni-admin__button" type="button" disabled={busy} onClick={() => {
               setEdit(null);
               setConfirmId(item.id);
@@ -192,6 +200,7 @@ export function DashboardNavigationManager() {
           Enlace interno del dashboard
           <input disabled={busy} placeholder="/page/…?omniDashboard=…" required value={publishLink} onChange={event => setPublishLink(event.target.value)} />
         </label>
+        <NavigationIconPicker value={publishIcon} onChange={setPublishIcon} disabled={busy} field={pickerField} btn={pickerButton}/>
         <div><button type="submit" className="omni-admin__button" disabled={busy || !publishName.trim() || !publishLink.trim()}>
           Publicar acceso
         </button></div>

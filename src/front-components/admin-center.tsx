@@ -22,6 +22,11 @@ const sections = [
 ] as const;
 
 type Section = typeof sections[number][0];
+const navigationGroups:{label:string;sections:readonly Section[]}[]=[
+  {label:'Análisis',sections:['dashboards']},
+  {label:'Atención y conocimiento',sections:['faqs','channels','policies']},
+  {label:'Workspace',sections:['n8n','shortcuts','catalogs']},
+];
 
 const nativeObjects = [
   { label: 'Conversaciones', plural: 'supportCases', description: 'Casos, estado y seguimiento' },
@@ -94,6 +99,9 @@ const styles = `
   border-bottom: 1px solid var(--omni-line);
   margin-block-end: 1.375rem;
 }
+.omni-admin__nav-group { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem .4rem; padding:.25rem .75rem .4rem 0; }
+.omni-admin__nav-label { width:100%; color:var(--omni-muted); font-size:.6875rem; letter-spacing:.025em; font-weight:600; }
+.omni-admin__tab { border-radius:6px 6px 0 0; }
 .omni-admin__tab, .omni-admin__record, .omni-admin__button {
   font: inherit;
   color: inherit;
@@ -219,14 +227,15 @@ export function AdminWorkspace() {
       </button>
     </header>
     <nav className="omni-admin__tabs" aria-label="Secciones de administración">
-      {sections.map(([key, label]) => <button key={key} className="omni-admin__tab" type="button"
-        aria-current={section === key} onClick={() => { setSection(key); setNavigationError(''); }}>
-        {label}
-      </button>)}
+      {navigationGroups.map(group=><div key={group.label} className="omni-admin__nav-group" role="group" aria-label={group.label}>
+        <span className="omni-admin__nav-label">{group.label}</span>
+        {sections.filter(([key])=>group.sections.includes(key)).map(([key,label])=><button key={key} className="omni-admin__tab" type="button"
+          aria-current={section===key} onClick={()=>{setSection(key);setNavigationError('');}}>{label}</button>)}
+      </div>)}
     </nav>
     {navigationError && <p className="omni-admin__error" role="alert">{navigationError}</p>}
     <div className="omni-admin__content">
-      {section === 'dashboards' && <Dashboards embedded mode="studio" enableLinks enableMigration />}
+      <div hidden={section!=='dashboards'} style={{display:section==='dashboards'?undefined:'none'}}><Dashboards embedded mode="studio" enableLinks enableMigration /></div>
       {section === 'faqs' && <FaqManagerEntry />}
       {section === 'channels' && <ChannelSetup />}
       {section === 'policies' && <ChannelPolicies />}
