@@ -102,3 +102,13 @@ test('stable manifest retires the app-owned technical sidebar after preflight',(
   assert(center.includes('IDS.FRONT_ADMIN_CENTER'));
   assert(read('src/front-components/admin-center.tsx').includes('<NavigationPreflight/>'));
 });
+
+ test('n8n workspace settings remain reachable in both the settings launcher and full admin', () => {
+  const hub=read('src/front-components/admin-center.tsx');
+  assert.match(hub, /\['n8n', 'Integración n8n'\]/);
+  assert.equal((hub.match(/<N8nIntegrationSettings \/>/g) ?? []).length, 2);
+  const settings=read('src/ui/n8n-integration-settings.tsx');
+  assert.match(settings, /canManageApplications\(client\)/);
+  assert.match(settings, /updateOneApplicationVariable/);
+  assert.doesNotMatch(settings, /runAs:|localStorage|console\.log|supportSettings/);
+});

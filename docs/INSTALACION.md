@@ -35,6 +35,7 @@ El esquema se compone de los objetos `supportCases`, `supportMessages`, `support
 
 1. Abre el Marketplace del workspace y localiza Omnichannel Support. Comprueba nombre, versión y compatibilidad.
 2. Instala la app y espera a que Twenty aplique su esquema. Como administrador del workspace con permiso para administrar aplicaciones, abre **Ajustes > Aplicaciones > Omnichannel Support > Administración Omnichannel**. Todas las herramientas técnicas están en ese centro; la app no añade una carpeta al menú principal.
+   Si vas a revisar respuestas de n8n, abre **Integración n8n** en esa pantalla o en la administración a página completa. Sigue los pasos de [emparejamiento de la credencial y Wait](INTEGRACION_N8N.md#autorizar-las-operaciones-de-revisi%C3%B3n). No necesitas variables globales del servidor.
 3. Abre una Persona de prueba para comprobar la pestaña Omnichannel, que muestra Conversaciones e identidades relacionadas.
 4. Comprueba que la página Resumen carga los cuatro contadores REST y permite elegir cuáles se muestran.
 5. Crea una Categoría con `code` estable si vas a clasificar conversaciones. Añade después un Canal desactivado, seleccionando Email, WhatsApp, Instagram, Telegram o PHONE.

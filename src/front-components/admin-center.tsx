@@ -9,12 +9,14 @@ import { ChannelSetup } from '../ui/channel-setup-page.tsx';
 import { ChannelPolicies } from '../ui/channel-policies-page.tsx';
 import { NavigationPreflight } from '../ui/navigation-preflight.tsx';
 import { DashboardNavigationManager } from '../ui/dashboard-navigation-manager.tsx';
+import { N8nIntegrationSettings } from '../ui/n8n-integration-settings.tsx';
 
 const sections = [
   ['dashboards', 'Dashboards'],
   ['faqs', 'FAQs'],
   ['channels', 'Canales'],
   ['policies', 'Políticas por canal'],
+  ['n8n', 'Integración n8n'],
   ['shortcuts', 'Accesos'],
   ['catalogs', 'Datos y ajustes'],
 ] as const;
@@ -228,6 +230,7 @@ export function AdminWorkspace() {
       {section === 'faqs' && <FaqManagerEntry />}
       {section === 'channels' && <ChannelSetup />}
       {section === 'policies' && <ChannelPolicies />}
+      {section === 'n8n' && <N8nIntegrationSettings />}
       {section === 'shortcuts' && <>
         <div className="omni-admin__shortcut-heading">
           <h2 className="omni-admin__subtitle">Accesos del menú</h2>
@@ -275,6 +278,7 @@ export function OmnichannelAdminCenter() {
       </button>
     </section>
     {navigationError && <p className="omni-admin__error" role="alert">{navigationError}</p>}
+    <N8nIntegrationSettings />
   </AdminFrame>;
 }
 
