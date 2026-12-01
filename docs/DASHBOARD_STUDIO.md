@@ -1,0 +1,16 @@
+# Dashboard Studio — fase 1 (en desarrollo)
+
+El widget **Análisis avanzado** incorpora cuatro modos de consulta, independientes del tipo de visualización:
+
+- Comparar métricas/preguntas: hasta ocho cálculos sobre campos diferentes (recuento, media, mínimo, máximo, suma y valores únicos).
+- Agrupar por varios campos: hasta cuatro dimensiones, con una fila por combinación y una columna por métrica.
+- Distribución por campo: frecuencias de las respuestas de cada pregunta, como recuento o porcentaje de registros.
+- Respuestas únicas combinadas: el mismo valor original de la API se cuenta una vez por registro, aunque aparezca en varios campos. Los valores con etiquetas distintas no se fusionan por etiqueta.
+
+Los campos Rating se convierten a números exclusivamente para métricas numéricas; se mantienen sus valores API para agrupación y filtros. Las medias excluyen nulos, incluyen ceros y no representan ausencia de respuesta como cero. Los arrays cuentan cada valor una vez por registro; una fila puede contribuir a varias combinaciones. Los porcentajes se calculan sobre todos los registros filtrados, no sobre la suma de las categorías.
+
+El editor añade pestañas Datos, Estilo y Tamaño, duplicación de widgets y personalización de colores, fondo, borde, tamaño de texto, prefijos, sufijos, decimales, alineación, espaciado y otros ajustes. La visualización avanzada ofrece barras horizontales, columnas y tabla, con valores negativos y vacíos diferenciados. Las consultas multiserie o con operaciones distintas usan tablas hasta que se implemente una escala multiserie validada.
+
+La configuración utiliza propiedades opcionales del JSON existente; los identificadores, enlaces publicados y almacenamiento no cambian. Las lecturas se mantienen en el SDK delegado y los campos se validan contra el catálogo de Twenty. El límite de 3.000 registros por fuente sigue vigente: no se representan datos incompletos como agregados definitivos. Las combinaciones de alta cardinalidad tienen un límite explícito y no se truncan silenciosamente.
+
+Pendientes de las siguientes fases: agregación nativa del servidor (verificar contrato exacto y permisos de Twenty 2.50), más gráficos multiserie, filtros interactivos/globales, drilldown, temas, plantillas, exportaciones y validación visual en una instancia real.

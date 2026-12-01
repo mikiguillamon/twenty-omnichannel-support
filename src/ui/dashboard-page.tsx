@@ -1,3 +1,6 @@
+import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
+import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
+import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { copyToClipboard, openCommandConfirmationModal, useColorScheme, useLocation } from 'twenty-sdk/front-component';
@@ -55,6 +58,7 @@ function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | un
       return widget.kind === 'hour' ? 'Selecciona un campo de fecha y hora.' : 'Selecciona un campo de fecha de referencia.';
     }
   }
+  if (widget.kind === 'analysis') return validateAnalysis(widget.query??defaultAnalysisQuery(),source);
   if (widget.aggregation === 'ratio' && (!widget.ratioField || !widget.ratioValue)) return 'Selecciona el campo y el valor del porcentaje.';
   if (widget.aggregation === 'distinct' && !widget.valueField) return 'Selecciona un campo para contar sus valores únicos.';
   if (NUMERIC.includes(widget.aggregation) && widget.aggregation !== 'distinct' && source.fields.get(widget.valueField)?.kind !== 'number') {
@@ -65,7 +69,7 @@ function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | un
 
 const responsiveDashboardStyles = `
 .omni-dashboard { container-name: omni-dashboard; container-type: inline-size; }
-.omni-dashboard__widget-editor { flex: 0 1 295px; min-width: min(255px, 100%); }
+.omni-dashboard__widget-editor { flex: 0 1 340px; min-width: min(300px, 100%); }
 .omni-dashboard__filter-editor { display: grid; gap: 12px; }
 .omni-dashboard__filter-field { display: grid; gap: 5px; min-width: 0; }
 .omni-dashboard__filter-mode { display: flex; gap: 6px; align-items: center; justify-content: center; }
@@ -100,6 +104,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
   const [draft,setDraft]=useState<Dashboard|null>(null);
   const [editing,setEditing]=useState(false);
   const [editingWidget,setEditingWidget]=useState<string|null>(null);
+  const [editorTab,setEditorTab]=useState<'data'|'appearance'|'layout'>('data');
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -413,21 +418,24 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
         <strong style={{fontSize:14}}>Configurar widget</strong>
         <button type="button" style={btn} onClick={()=>setEditingWidget(null)}>Cerrar ×</button>
       </div>
+      <div role="group" aria-label="Configuración del widget" style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} style={editorTab===tab?primary:btn} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?'Datos':tab==='appearance'?'Estilo':'Tamaño'}</button>)}</div>
+      {editorTab==='appearance'?<AppearanceEditor appearance={w.appearance??defaultAppearance()} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
       <label style={{fontSize:12}}>Título<input style={field} value={w.title} maxLength={90}
         onChange={e=>change('title',e.target.value)}/></label>
       <label style={{fontSize:12}}>Tipo de widget<select style={field} value={w.kind}
-        onChange={e=>change('kind',e.target.value as WidgetKind)}>{KINDS.map(k=><option key={k} value={k}>{WIDGET_LABELS[k]}</option>)}</select></label>
+        onChange={e=>{const kind=e.target.value as WidgetKind;modifyWidget(w.id,{kind,...(kind==='analysis'?{query:w.query??defaultAnalysisQuery()}:{})});}}>{KINDS.map(k=><option key={k} value={k}>{WIDGET_LABELS[k]}</option>)}</select></label>
       {w.kind==='text'?<label style={{fontSize:12}}>Contenido<textarea style={{...field,minHeight:120}} value={w.text} maxLength={4000} onChange={e=>change('text',e.target.value)}/></label>:
       w.kind==='shortcut'?<label style={{fontSize:12}}>URL HTTPS o ruta interna<input style={field} value={w.url} placeholder="/objects/supportCases" onChange={e=>change('url',e.target.value)}/></label>:<>
         <label style={{fontSize:12}}>Objeto de Twenty<select style={field} value={w.source} disabled={!catalogState} onChange={e=>{
           const next = catalog.get(e.target.value);
           if (!next) return;
           setFilterDraft(emptyFilter);
-          changeWidget(w.id,previous=>usingSource({...makeWidget(previous.kind,next.key,previous.title),id:previous.id,width:previous.width,height:previous.height,compare:previous.compare}, next));
+          changeWidget(w.id,previous=>usingSource({...makeWidget(previous.kind,next.key,previous.title),id:previous.id,width:previous.width,height:previous.height,compare:previous.compare,appearance:previous.appearance}, next));
         }}>
           {!source && <option value={w.source} disabled>{w.source} · No disponible</option>}
           {availableSources.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
         </select></label>
+        {w.kind==='analysis'?<AnalysisEditor query={w.query??defaultAnalysisQuery()} fields={fields} onChange={value=>change('query',value)} styles={{field,btn,muted}}/>:<>
         <label style={{fontSize:12}}>Cálculo<select style={field} value={w.aggregation} onChange={e=>change('aggregation',e.target.value as DashboardWidget['aggregation'])}>
           {aggregationOptions.map(value => <option key={value} value={value}>{CALCULATIONS[value]}</option>)}</select></label>
         {NUMERIC.includes(w.aggregation)&&<label style={{fontSize:12}}>Campo del cálculo<select style={field} value={w.valueField}
@@ -440,12 +448,13 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
         </>}
         {['bar','donut','table'].includes(w.kind)&&<label style={{fontSize:12}}>Agrupar por<select style={field} value={w.groupBy} onChange={e=>change('groupBy',e.target.value)}>
           <option value="">Sin grupos</option>{optionsFor(fields,w.groupBy)}</select></label>}
+        </>}
         <label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
           onChange={e=>change('dateField',e.target.value)}><option value="">Sin fecha</option>{optionsFor(dates,w.dateField)}</select></label>
         <label style={{fontSize:12}}>Filtro temporal<select style={field} value={w.periodOverride?.key??'inherit'} onChange={e=>change('periodOverride',e.target.value==='inherit'?null:{key:e.target.value as Period['key']})}>
           <option value="inherit">Heredar del dashboard</option>{PERIOD_KEYS.filter(k=>k!=='custom').map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select></label>
-        <label style={{display:'flex',alignItems:'center',gap:7,fontSize:12}}>
-          <input type="checkbox" checked={w.compare} onChange={e=>change('compare',e.target.checked)}/>Comparar con período anterior</label>
+        {w.kind!=='analysis'&&<label style={{display:'flex',alignItems:'center',gap:7,fontSize:12}}>
+          <input type="checkbox" checked={w.compare} onChange={e=>change('compare',e.target.checked)}/>Comparar con período anterior</label>}
         <section className="omni-dashboard__filter-editor" aria-label="Filtros del widget" style={{ borderBlock: '1px solid ' + border, paddingBlock: 14 }}>
           <header>
             <h3 style={{ margin: 0, fontSize: 14 }}>Filtros del widget</h3>
@@ -501,10 +510,13 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
           </div> : <p style={{ margin: 0, color: muted, fontSize: 12 }}>Puedes aplicar hasta {MAX_WIDGET_FILTERS} filtros.</p>}
         </section>
       </>}
+      </>}
+      {editorTab==='layout'&&<>
       <label style={{fontSize:12}}>Anchura<select style={field} value={w.width} onChange={e=>change('width',Number(e.target.value) as DashboardWidget['width'])}>
         {WIDTHS.map(n=><option key={n} value={n}>{n}/12 columnas</option>)}</select></label>
       <label style={{fontSize:12}}>Altura<select style={field} value={w.height} onChange={e=>change('height',Number(e.target.value))}>
         {Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n} filas</option>)}</select></label>
+      </>}
     </section>;
   }
 
@@ -598,8 +610,8 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
           onPointerMove={e=>moveResize(e.clientX,e.clientY)}
           onPointerUp={()=>{if(resizeSource.current)endResize();else if(pointerSource.current)clearDrag();}}
           onPointerCancel={()=>{endResize();clearDrag();}}>
-          {dashboard.widgets.map(w=><section key={w.id} className="omni-dashboard__widget" data-wide={w.width >= 8} style={{
-            ...card,gridColumn:`span var(--omni-dashboard-responsive-span, ${w.width})`,minWidth:0,
+          {dashboard.widgets.map(w=>{const appearance=normalizeAppearance(w.appearance);return <section key={w.id} className="omni-dashboard__widget" data-wide={w.width >= 8} style={{
+            ...card,background:appearance.background||surface,color:appearance.foreground||fg,borderColor:appearance.borderColor||border,borderRadius:appearance.radius,padding:appearance.padding,gridColumn:`span var(--omni-dashboard-responsive-span, ${w.width})`,minWidth:0,
             minHeight:Math.max(w.height*48,120),position:'relative',overflow:'hidden',
             outline:draggingId&&dropTarget===w.id&&draggingId!==w.id?'2px dashed '+accent:
               editingWidget===w.id&&editing?'2px solid '+accent:'none',
@@ -613,14 +625,15 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
                 aria-label={editing?'Mover '+w.title+'. Utiliza las flechas para ordenar.':undefined}
                 onKeyDown={e=>{if(editing&&(e.key==='ArrowLeft'||e.key==='ArrowUp')){e.preventDefault();swapWidget(w.id,-1);}
                   if(editing&&(e.key==='ArrowRight'||e.key==='ArrowDown')){e.preventDefault();swapWidget(w.id,1);}}}
-                style={{fontSize:12,fontWeight:650,flex:1,minWidth:0,overflowWrap:'anywhere'}}>{w.title}</div>
+                style={{fontSize:appearance.titleSize,fontWeight:650,flex:1,minWidth:0,overflowWrap:'anywhere',textAlign:appearance.alignment}}>{(appearance.showTitle||editing)&&w.title}{appearance.subtitle&&<div style={{fontSize:11,fontWeight:400,marginTop:4,color:appearance.foreground||muted}}>{appearance.subtitle}</div>}</div>
               {editing&&<div style={{display:'flex',gap:3,alignItems:'center',flexShrink:0}}>
                 <button style={{...btn,padding:'3px 7px'}} title="Configurar" aria-label={'Configurar '+w.title}
                   onPointerDown={e=>e.stopPropagation()}
-                  onClick={()=>{setEditingWidget(w.id);setFilterDraft(emptyFilter);}}>
+                  onClick={()=>{setEditingWidget(w.id);setEditorTab('data');setFilterDraft(emptyFilter);}}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4V21H9v-1.6a1.7 1.7 0 0 0-1.88-.34l-.06.06L4.2 16.26l.06-.06A1.7 1.7 0 0 0 4.6 14.3H3v-4.6h1.6a1.7 1.7 0 0 0-.34-1.88L4.2 7.76 7.06 4.9l.06.06A1.7 1.7 0 0 0 9 4.6V3h6v1.6a1.7 1.7 0 0 0 1.88.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 19.4 9.7H21v4.6h-1.6z"/></svg>
                 </button>
+                <button type="button" style={{...btn,padding:'3px 7px'}} title="Duplicar" aria-label={'Duplicar '+w.title} disabled={dashboard.widgets.length>=MAX_WIDGETS} onPointerDown={e=>e.stopPropagation()} onClick={()=>mutate(d=>({...d,widgets:[...d.widgets,{...w,id:newId(),title:(w.title+' (copia)').slice(0,90)}]}))}>⧉</button>
                 <button style={{...btn,padding:'3px 7px'}} title="Eliminar" aria-label={'Eliminar '+w.title}
                   onPointerDown={e=>e.stopPropagation()}
                   onClick={()=>mutate(d=>({...d,widgets:d.widgets.filter(row=>row.id!==w.id)}))}>
@@ -648,7 +661,7 @@ export function Dashboards({ embedded = false, enableLinks = true, enableMigrati
                 <path d="M12 4L4 12M12 8L8 12M12 12h-1"/>
               </svg>
             </div>}
-          </section>)}
+          </section>;})}
           {editing&&<section style={{...card,gridColumn:'1 / -1',background:'transparent',borderStyle:'dashed',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
             <select style={{...field,width:'auto'}} value={addKind} aria-label="Tipo de widget" onChange={e=>setAddKind(e.target.value as WidgetKind)}>
               {KINDS.map(kind=><option key={kind} value={kind}>{WIDGET_LABELS[kind]}</option>)}</select>

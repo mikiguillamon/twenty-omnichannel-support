@@ -2,7 +2,7 @@ import { MetadataApiClient } from 'twenty-client-sdk/metadata';
 import { conversationChannels, conversationFollowUps, conversationStatuses, conversationTagLabels } from './conversation-inbox.ts';
 import { SOURCES, isDashboardField, isSource, type Source } from './dashboard-model.ts';
 
-export type DashboardFieldKind = 'text' | 'select' | 'array' | 'boolean' | 'number' | 'date' | 'dateTime' | 'relation' | 'name' | 'composite';
+export type DashboardFieldKind = 'text' | 'select' | 'array' | 'boolean' | 'number' | 'rating' | 'date' | 'dateTime' | 'relation' | 'name' | 'composite';
 type Option = { value: string; label: string };
 export type DashboardField = {
   key: string;
@@ -81,7 +81,7 @@ function optionsFrom(input: unknown): Option[] | undefined {
 }
 
 const simpleKinds = new Map<string, DashboardFieldKind>([
-  ['TEXT','text'], ['SELECT','select'], ['RATING','select'], ['ARRAY','array'], ['MULTI_SELECT','array'],
+  ['TEXT','text'], ['SELECT','select'], ['RATING','rating'], ['ARRAY','array'], ['MULTI_SELECT','array'],
   ['DATE','date'], ['DATE_TIME','dateTime'], ['BOOLEAN','boolean'], ['NUMBER','number'], ['NUMERIC','number'],
   ['FULL_NAME','name'], ['UUID','text'],
 ]);
