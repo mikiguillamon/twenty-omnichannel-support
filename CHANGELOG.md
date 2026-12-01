@@ -1,3 +1,9 @@
+## 1.6.0 — Motor analítico híbrido
+
+- Agregaciones nativas de Twenty para indicadores, medias de encuestas, agrupaciones escalares y distribuciones compatibles.
+- Validación de integridad de agrupaciones, conservación de valores nulos y deduplicación de consultas.
+- El motor local mantiene su límite de 3.000 registros para operaciones sin equivalencia nativa segura.
+
 ## 1.5.1 — Integración n8n y visualizaciones
 
 - Configuración de n8n desde la administración de cada workspace: huella de credencial, URL de Wait y gestión segura de secretos.
