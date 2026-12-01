@@ -6,8 +6,8 @@ Ejecuta estas comprobaciones en un workspace aislado antes de instalar o actuali
 
 - [ ] Twenty está dentro de la compatibilidad declarada por el paquete.
 - [ ] La app se instala o actualiza sin eliminar registros existentes.
-- [ ] Los nueve objetos personalizados están presentes.
-- [ ] El menú aparece como **Omnichannel → Conversaciones**.
+- [ ] Los objetos del manifiesto instalado están presentes, incluido Dashboards de soporte.
+- [ ] Los accesos operativos compartidos se conservan; no se crea una carpeta técnica Omnichannel para miembros normales.
 - [ ] Se conservan las relaciones, categorías, identificadores únicos y claves de mensajes anteriores.
 - [ ] Una Persona muestra pestaña Omnichannel con sus conversaciones e identidades vinculadas.
 - [ ] El token del workspace puede llamar al endpoint de ingestión y no tiene permisos innecesarios.
@@ -34,13 +34,12 @@ Ejecuta estas comprobaciones en un workspace aislado antes de instalar o actuali
 - [ ] La grabación se enlaza mediante HTTPS con protección de acceso.
 - [ ] Los Canales desactivados o pausados no provocan envíos automáticos desde n8n.
 
-## Resumen y dashboards
+## Dashboards
 
-- [ ] Los contadores REST cargan cifras reales o muestran ausencia de datos cuando hay un error.
-- [ ] Las tarjetas de KPI se pueden mostrar y ocultar por workspace.
-- [ ] La preferencia de visibilidad persiste en `supportSettings`.
-- [ ] Las tablas de atención humana y errores técnicos se abren.
-- [ ] Se pueden crear gráficos en los dashboards nativos de Twenty para ese workspace.
+- [ ] Las métricas se calculan con datos autorizados y distinguen error, ausencia de registros y resultado cero.
+- [ ] El editor guarda, restaura y migra los dashboards sin alterar sus identificadores.
+- [ ] Los accesos publicados abren un visor sin edición, con el rol mínimo.
+- [ ] Se han completado las comprobaciones de [aceptación 2.0](QA_2_0_0.md).
 
 ## Publicación y reversión
 

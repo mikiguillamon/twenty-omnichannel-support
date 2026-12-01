@@ -6,12 +6,12 @@ Un Canal es un buzón, número, bot o cuenta concreta, con su propio `code`, tip
 
 ## Preparación
 
-1. Abrir **Atención al cliente > Canales** en Twenty.
+1. Abrir **Ajustes → Aplicaciones → Omnichannel Support → Abrir administración → Canales**. Usa el buscador y los filtros de estado y tipo para localizar una cuenta; pulsa **Nuevo canal** para crearla.
 2. Crear una instancia con nombre visible, código único (`code`), `channelType` (`EMAIL`, `WHATSAPP`, `INSTAGRAM` o `TELEGRAM`), `provider` e `externalIdentifier`. Evitar tokens y contraseñas en estos campos.
 3. Dejar el Canal inicialmente `DISABLED`. Configurar la conexión del proveedor y el workflow de n8n por separado.
 4. Crear una credencial Twenty específica del workspace y probar lecturas/escrituras con el nodo Twenty compatible con objetos personalizados.
 5. Desde **Canales → Gestión de consultas**, elegir una política de agrupación. Guardarla en el Canal, donde n8n podrá leerla mediante el nodo Twenty CRM. Verificar que el workflow encuentra el Canal por `code` y comprueba `status=ACTIVE` antes de responder. Comprobar también el estado inmediatamente antes de enviar.
-6. Tras las pruebas, activar el Canal desde la interfaz. Pausarlo o desactivarlo para bloquear nuevos envíos automáticos mediante la lógica configurada en n8n.
+6. Tras las pruebas, confirma que has comprobado la integración de ese canal concreto y pulsa **Marcar activo**. La confirmación no sirve para activar otros canales. Pausarlo o desactivarlo para bloquear nuevos envíos automáticos mediante la lógica configurada en n8n.
 
 ## Estado operativo y salud técnica
 

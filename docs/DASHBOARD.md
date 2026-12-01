@@ -56,7 +56,7 @@ Desde **Ajustes → Aplicaciones → Omnichannel Support**, pulsa **Abrir admini
 
 En **Administración Omnichannel → Accesos**, usa **Renombrar** junto a una página o un enlace de Omnichannel para cambiar su nombre en el menú. El cambio conserva el destino y la carpeta. Cuando el nombre viene de una vista o tabla nativa de Twenty, usa **Crear acceso con nombre** para añadir un enlace con el nombre elegido y el mismo destino. La vista original se conserva. La gestión de accesos compartidos requiere el permiso de diseños (`LAYOUTS`) de Twenty.
 
-Para añadir un dashboard concreto, copia su enlace interno y pégalo en **Publicar acceso a un dashboard**. El gestor guarda `omniShortcut=managed-v1` para reconocer los enlaces de dashboard que crea. Retirar un acceso conserva el dashboard y sus registros.
+Para añadir un dashboard concreto, usa **Publicar en menú** desde Studio. También puedes copiar su enlace interno y pegarlo en **Publicar acceso a un dashboard** en Accesos. El selector permite elegir un icono o conservar el actual. El gestor guarda `omniShortcut=managed-v1` para reconocer los enlaces de dashboard que crea. Retirar un acceso conserva el dashboard y sus registros.
 
 Antes de desplegar una actualización, comprueba en una instancia Twenty 2.50 que un administrador puede crear, abrir, renombrar y retirar un acceso, y que un usuario de atención puede abrirlo con sus permisos habituales.
 
@@ -69,11 +69,11 @@ Si no se carga la lista, revisa los permisos de `supportDashboards`. Si un objet
 `corepack yarn check` comprueba esquema, TypeScript y compilación del SDK; `corepack yarn test` verifica el motor de fechas, filtros, ratios, configuraciones e importación. El workflow CI ejecuta ambos comandos antes de la publicación.
 
 
-## Preparación de la versión 1.0.0
+## Compatibilidad del layout y actualización
 
 El layout es compatible con los registros anteriores: las definiciones sin posición se distribuyen en filas de forma determinista; al guardar en Studio se añaden coordenadas opcionales por widget. Se conservan las dimensiones, IDs, fuentes y filtros y la clave `omnichannel.dashboard.v2.<id>`. Las exportaciones sin coordenadas permanecen en esquema 2, las que contienen coordenadas usan esquema 3. La migración de `supportSettings` a `supportDashboards` sigue disponible y no borra los originales.
 
-La aplicación no publica automáticamente accesos en el menú principal: los enlaces de usuario permanecen bajo control del workspace. Un futuro aislamiento administrativo debe preservar esos enlaces y comprobar en Twenty el control de visibilidad por rol, que no está presente en el manifiesto de navegación del SDK 2.50.
+La aplicación no publica automáticamente accesos en el menú principal: los enlaces de usuario permanecen bajo control del workspace. La gestión de accesos respeta el permiso LAYOUTS. Un enlace compartido no es una autorización independiente por dashboard: los permisos sobre los registros y campos de Twenty siguen siendo necesarios.
 
 
 ## Acceso por roles y migración desde la beta

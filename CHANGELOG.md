@@ -1,3 +1,16 @@
+## 2.0.0 — Dashboard Studio y experiencia operativa
+
+- Cuadrícula de 12 columnas con coordenadas persistentes, resolución de colisiones, previsualización del movimiento, inspector de posición e historial de hasta 50 operaciones. La edición y la vista de cliente permanecen separadas.
+- Nuevas opciones gráficas: paletas, escalas, objetivos, barras apiladas, apilado al 100 %, ranking lollipop, donut SVG, mapa de calor por hora y progreso de KPI. Se mantienen los valores exactos y los avisos de consultas incompletas.
+- Publicación directa de dashboards en el menú del workspace, selector de 23 iconos, edición y retirada de enlaces gestionados. Se requieren los permisos correspondientes de Twenty.
+- Plantillas portables con revisión de objetos y campos de destino. La exportación portable omite filtros, valores de porcentaje y enlaces; la exportación completa se mantiene.
+- Administración agrupada por áreas. Dashboard Studio conserva su borrador al cambiar de sección dentro del centro.
+- FAQs con filtro por categoría y vista compacta; bandeja con filtros desplegables y eliminables individualmente; búsqueda y filtros de canales.
+- Confirmación individual al activar un canal, protección frente a operaciones repetidas, detección de cambios pendientes en políticas y ajustes n8n.
+- Compatible con Twenty 2.50. Sin cambios de objetos, UUID, dependencias o API de ingestión desde 1.8.0. Los dashboards anteriores siguen siendo legibles; las exportaciones con coordenadas usan esquema 3.
+
+La comprobación automatizada del código de partida ha superado 295 pruebas. La revisión de la interfaz, el arrastre en el host, los permisos con usuarios reales y la actualización de un workspace piloto deben verificarse antes de extender el despliegue. Consulta [las notas de versión](docs/RELEASE_NOTES_2_0_0.md).
+
 ## 1.8.0 — Visor de cliente y previsualización
 
 - Los accesos publicados abren un visor de consulta independiente, sin controles de administración.

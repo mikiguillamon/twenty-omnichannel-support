@@ -1,6 +1,6 @@
 # Instalar y actualizar Omnichannel Support
 
-La aplicación funciona por workspace dentro de Twenty. Cada instalación mantiene sus propios canales, categorías, conversaciones, identidades y ajustes. La rama de preparación de la 1.0.0 se valida con Twenty 2.50; hasta publicar la versión estable, el Marketplace puede seguir mostrando la última beta.
+La aplicación funciona por workspace dentro de Twenty. Cada instalación mantiene sus propios canales, categorías, conversaciones, identidades y ajustes. La versión 2.0.0 mantiene la compatibilidad con Twenty 2.50.x. Las instrucciones sobre la beta 27 se aplican exclusivamente a instalaciones antiguas que todavía conservan la carpeta técnica de Omnichannel.
 
 ## Preparar la actualización con la beta 27
 
@@ -29,7 +29,7 @@ Haz la migración mediante una actualización de la app instalada. En un entorno
 
 Necesitas una instancia de Twenty compatible, permisos para instalar aplicaciones y una versión distribuida desde el Marketplace o por el mecanismo privado correspondiente. Para registrar eventos, prepara una API key del workspace que vaya a recibirlos.
 
-El esquema se compone de los objetos `supportCases`, `supportMessages`, `supportChannels`, `supportExternalIdentities`, `supportIdentityAliases`, `supportCategories`, `supportFaqs`, `supportEvaluations` y `supportSettings`. Personas y Tareas son objetos nativos de Twenty que la app puede relacionar.
+El esquema se compone de los objetos `supportCases`, `supportMessages`, `supportChannels`, `supportExternalIdentities`, `supportIdentityAliases`, `supportCategories`, `supportFaqs`, `supportEvaluations` y `supportSettings`, además de los objetos dedicados de dashboards y los que figuren en el manifiesto instalado. Personas y Tareas son objetos nativos de Twenty que la app puede relacionar.
 
 ## Instalar desde Twenty
 
@@ -37,7 +37,7 @@ El esquema se compone de los objetos `supportCases`, `supportMessages`, `support
 2. Instala la app y espera a que Twenty aplique su esquema. Como administrador del workspace con permiso para administrar aplicaciones, abre **Ajustes > Aplicaciones > Omnichannel Support > Administración Omnichannel**. Todas las herramientas técnicas están en ese centro; la app no añade una carpeta al menú principal.
    Si vas a revisar respuestas de n8n, abre **Integración n8n** en esa pantalla o en la administración a página completa. Sigue los pasos de [emparejamiento de la credencial y Wait](INTEGRACION_N8N.md#autorizar-las-operaciones-de-revisi%C3%B3n). No necesitas variables globales del servidor.
 3. Abre una Persona de prueba para comprobar la pestaña Omnichannel, que muestra Conversaciones e identidades relacionadas.
-4. Comprueba que la página Resumen carga los cuatro contadores REST y permite elegir cuáles se muestran.
+4. Abre Dashboards en Administración Omnichannel, crea un panel y comprueba la Vista cliente y un acceso publicado.
 5. Crea una Categoría con `code` estable si vas a clasificar conversaciones. Añade después un Canal desactivado, seleccionando Email, WhatsApp, Instagram, Telegram o PHONE.
 6. Configura la política de conversación del Canal. Para correo puedes usar agrupación por hilo. Para chats, revisa los modos de actividad y los casos ambiguos.
 
@@ -64,7 +64,7 @@ Antes de activar un Canal, prueba la creación de un mensaje, un reintento con l
 1. Haz copia de seguridad de la base de datos y confirma qué versión de la app tiene instalada cada workspace.
 2. Revisa [CHANGELOG](../CHANGELOG.md), compatibilidad y campos añadidos. No cambies los identificadores universales de objetos ni campos existentes.
 3. Actualiza primero un workspace de prueba con datos representativos. La actualización debe conservar los objetos y sus registros; **no desinstales la app** para actualizarla.
-4. Comprueba las opciones nuevas de `status`, `followUp`, el canal `PHONE`, los campos de llamadas, la ficha de Persona y el Resumen.
+4. Comprueba la bandeja, FAQs, canales, políticas, integración n8n y los dashboards existentes. Usa la [lista de aceptación 2.0](QA_2_0_0.md) y una sesión de un rol no administrador.
 5. Ejecuta [CHECKLIST_PILOTO.md](CHECKLIST_PILOTO.md) y valida un envío real al endpoint con una credencial de pruebas.
 6. Sincroniza el Marketplace cuando sea necesario y actualiza los demás workspaces de forma controlada. La publicación npm y el catálogo de Twenty son procesos distintos.
 
