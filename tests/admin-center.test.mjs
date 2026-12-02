@@ -89,6 +89,13 @@ test('dashboard editing retains configure and remove actions, with dedicated mov
   assert(!ui.includes('title="Ampliar anchura"'));
 });
 
+test('the Twenty grid keeps its host children mounted when reading order changes', () => {
+  const ui = read('src/ui/dashboard-page.tsx');
+  assert.match(ui, /<Fragment key=\{slot\}><section className="omni-dashboard__widget"/);
+  assert.match(ui, /<Fragment key=\{w.id\}>\{renderChart\(w\)\}<\/Fragment>/);
+  assert.match(ui, /<div hidden=\{!controls\}/);
+});
+
 test('embedded dashboards fit the administration frame and reflow when their container narrows', () => {
   const hub = read('src/front-components/admin-center.tsx');
   const dashboards = read('src/ui/dashboard-page.tsx');
