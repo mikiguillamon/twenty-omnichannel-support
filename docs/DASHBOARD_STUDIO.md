@@ -2,19 +2,25 @@
 
 ## Crear y editar
 
-Abre **Ajustes → Aplicaciones → Omnichannel Support → Abrir administración → Dashboards**. Pulsa **Editar diseño** y **Añadir widget**. La biblioteca sugiere un objeto del dashboard actual. Puedes cambiarlo antes de pulsar el tipo de gráfico. El widget aparece en el lienzo y su inspector se abre con los datos ya configurados.
+Abre **Ajustes → Aplicaciones → Omnichannel Support → Abrir administración → Dashboards**. Selecciona un dashboard y pulsa **Editar diseño**, o elige **Opciones → Nuevo dashboard**.
 
-- En **Datos** puedes cambiar el título, objeto, cálculo y agrupación. Despliega **Período y comparación** o **Filtros del widget** para limitar la consulta.
-- En **Estilo** se muestran los controles correspondientes al gráfico. Puedes personalizar la paleta, los colores y el formato de los valores.
-- En escritorio, arrastra el asa para mover una tarjeta y su esquina inferior para cambiar el tamaño. Las flechas actúan sobre el asa que tenga el foco. En móvil, pulsa el asa y elige **Antes** o **Después**. La esquina ofrece cuatro anchos y controles de altura. **Ajuste preciso** abre la pestaña **Posición**.
-- **Vista cliente** permite consultar el borrador con los permisos de la sesión. **Volver a Studio** recupera la edición. Pulsa **Guardar cambios** para compartir el resultado. **Salir** permite descartar el borrador.
-- Desde **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar su configuración e importar una plantilla. El JSON contiene la definición del dashboard.
+1. Pulsa **Añadir widget**. Selecciona un objeto de Twenty y una visualización en la biblioteca.
+2. En **Datos**, ajusta el título, el cálculo y la agrupación. La vista previa se actualiza con los datos que puede consultar tu usuario. En pantallas estrechas puedes alternar entre **Configurar** y **Vista previa**. Las series temporales y por hora muestran el campo de fecha en el formulario principal.
+3. En **Estilo**, puedes elegir la paleta y el formato de los valores. En **Posición**, puedes definir el tamaño y, para un widget existente, su posición exacta.
+4. Pulsa **Añadir al dashboard** o **Aplicar al dashboard** para llevar el widget al lienzo. **Cancelar** cierra el editor del widget y descarta sus cambios. Desde el lienzo puedes **Deshacer** o **Rehacer** la operación completa.
+5. Pulsa **Guardar cambios** en el lienzo. **Vista cliente** permite consultar el borrador con los permisos de tu sesión.
+
+En el lienzo, arrastra el asa para mover una tarjeta o su esquina inferior para cambiar el tamaño. Mientras arrastras, el lienzo muestra dónde quedarán las demás tarjetas. Las flechas desplazan el control enfocado. En una pantalla estrecha, pulsa el asa para **Subir** o **Bajar** la tarjeta. Pulsa la esquina para usar un tamaño predefinido. **Ajuste preciso** abre **Posición**.
+
+En **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar su configuración e importar una plantilla. El JSON contiene la definición del dashboard.
 
 ## Leer los gráficos
 
-Las barras permiten comparar categorías, las líneas y las áreas muestran la evolución por fecha y el anillo representa partes de un total. En el anillo puedes desplegar las categorías agrupadas en «Otros». **Consultar punto** permite leer valores exactos en las series temporales y las columnas horarias. Las clasificaciones largas se pueden recorrer por páginas. Los widgets guardados como tabla se presentan como barras.
+- Las series de línea y área muestran el valor exacto al recorrer el gráfico o usar las flechas del control **Consultar valor por fecha**. Un dato ausente se muestra como un hueco.
+- El anillo resalta una categoría al pasar el puntero o tocar un segmento. **Más categorías** abre el desglose de los grupos restantes.
+- En actividad por hora puedes seleccionar una columna. Las clasificaciones largas se recorren por páginas. Los widgets guardados como tabla se presentan como barras.
 
-El período y los **Filtros** del visor afectan a la sesión actual. Pulsa una categoría de una gráfica compatible para filtrar los demás widgets del mismo objeto. Puedes quitar el filtro desde su etiqueta o usar **Limpiar filtros**.
+El período y los **Filtros** del visor afectan a la sesión actual. Pulsa la fila de un ranking o la leyenda de un gráfico compatible para filtrar los demás widgets del mismo objeto. Puedes quitar el filtro desde su etiqueta o usar **Limpiar filtros**.
 
 ## Análisis avanzado
 
@@ -24,8 +30,6 @@ Las comparaciones de métricas de campos diferentes pueden mostrarse en gráfico
 
 Twenty ejecuta las agregaciones nativas compatibles con los permisos del usuario. La alternativa local requiere un conjunto completo de hasta 3.000 registros por fuente. Si los datos superan ese límite, el widget muestra el motivo y permite cambiar el cálculo o los filtros. Consulta la [guía de permisos, migración y datos](DASHBOARD.md).
 
-## Decisiones de diseño
+## Referencias
 
-En la 2.0.0, al abrir el inspector en una ventana de 1440 px, el lienzo pasaba a dos columnas y perdía el ajuste de tamaño por puntero. Studio conserva la cuadrícula durante la edición de escritorio. Los controles de administración se agrupan en **Opciones** y los del widget aparecen al seleccionarlo. La edición directa y la configuración contextual siguen patrones de [Metabase](https://www.metabase.com/docs/latest/dashboards/introduction) y [Grafana](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/panel-editor-overview/).
-
-El diseño responde al ancho disponible dentro de Twenty. En una pantalla estrecha se conserva el orden de lectura, con tarjetas de una columna y controles de posición y tamaño accesibles por toque. El criterio de diseñar una composición específica para el teléfono se recoge también en la [guía de Tableau](https://help.tableau.com/current/pro/desktop/en-us/dashboards_dsd_create.htm).
+La edición de un gráfico con vista previa y la gestión del espacio en el lienzo se basan en patrones de Grafana y Metabase. D3 calcula las formas y las marcas de los ejes. Twenty dibuja los gráficos mediante React en el mismo entorno que los demás componentes. [Editor de Grafana](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/panel-editor-overview/) · [Dashboards de Metabase](https://www.metabase.com/docs/latest/dashboards/introduction) · [D3 Shape](https://d3js.org/d3-shape).

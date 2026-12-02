@@ -1,3 +1,5 @@
+import { DashboardIcon } from './dashboard-icon.tsx';
+import { dashboardStyles } from './dashboard-styles.ts';
 import { ExplorationBar } from './dashboard-exploration-panel.tsx';
 import { activeViewPeriod, mergeExplorationFilters, withExploration, type ExplorationState, type ViewPeriod } from '../lib/dashboard-exploration.ts';
 import { changeWidgetGrouping, changeWidgetSource, createWidgetDraft, referenceDates } from '../lib/dashboard-widget-draft.ts';
@@ -19,7 +21,7 @@ import { IDS } from '../constants/ids.ts';
 import {
   WIDGET_LABELS, PERIOD_LABELS, MAX_DASHBOARDS, MAX_WIDGETS, MAX_WIDGET_FILTERS,
   createDashboard, defaultDashboard, newId, normalizeDashboard, periodFrom,
-  layoutDashboard, moveDashboardWidgetTo, resizePositionedWidget, createDraftHistory, applyDraftChange, undoDraft, redoDraft, GRID_COLUMNS, MAX_LAYOUT_ROWS,
+  layoutDashboard, resizePositionedWidget, createDraftHistory, applyDraftChange, undoDraft, redoDraft, GRID_COLUMNS, MAX_LAYOUT_ROWS,
   type Source, type WidgetKind, type Dashboard, type DashboardWidget, type DashboardFilter, type Period, type StoredDashboard,
 } from '../lib/dashboard-model.ts';
 import { loadDashboards, persistDashboard, previousDefaultDashboards, saveDashboardWithDefaults, removeDashboard, migrateLegacyDashboards, importDashboard, exportDashboard, MAX_DASHBOARD_IMPORT_LENGTH } from '../lib/dashboard-store.ts';
@@ -80,63 +82,6 @@ function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | un
   return undefined;
 }
 
-const responsiveDashboardStyles = `
-.omni-dashboard { container-name: omni-dashboard; container-type: inline-size; }
-.omni-dashboard__canvas { flex: 1 1 560px; min-width: 0; container-name: omni-dashboard-canvas; container-type: inline-size; }
-.omni-dashboard__toolbar, .omni-dashboard__context, .omni-dashboard__tools { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.omni-dashboard__toolbar { justify-content: space-between; gap: 10px 16px; }
-.omni-dashboard__context { padding-bottom: 10px; border-bottom: 1px solid var(--omni-rule); }
-.omni-dashboard__mobile-sizing { display: none; }
-.omni-dashboard__history { display: flex; gap: 2px; }
-.omni-dashboard__history button { padding: 3px 8px !important; font-size: 19px !important; }
-.omni-dashboard__workbench { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
-.omni-dashboard__inspector-slot:not([hidden]) { flex: 0 0 280px; min-width: 0; position: sticky; top: 8px; }
-.omni-dashboard__widget-editor { max-height: calc(100vh - 135px); overflow: auto; }
-.omni-dashboard__widget-editor label { display: grid; gap: 4px; min-width: 0; }
-.omni-dashboard__widget-editor summary { font-size: 13px; font-weight: 550; cursor: pointer; padding: 6px 0; }
-.omni-dashboard__widget-editor details > div { margin-block: 8px; }
-.omni-dashboard__editor-tabs { display: flex; border-bottom: 1px solid var(--omni-rule); gap: 14px; }
-.omni-dashboard__editor-tabs button { font: inherit; font-size: 13px; cursor: pointer; color: inherit; background: transparent; padding: 6px 0; border: 0; border-bottom: 2px solid transparent; }
-.omni-dashboard__editor-tabs button[aria-pressed='true'] { color: var(--omni-accent); border-color: currentColor; }
-.omni-dashboard__tools button:hover:enabled, .omni-dashboard__library button:hover:enabled { filter: brightness(.94); }
-.omni-dashboard__widget { min-height: 0; }
-.omni-dashboard__widget-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between; }
-.omni-dashboard__handle { touch-action: none; user-select: none; }
-.omni-dashboard__grid { min-width: 0; }
-.omni-dashboard__library { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
-.omni-dashboard__library svg { flex: 0 0 22px; }
-@container omni-dashboard (width <= 520px) {
-  .omni-dashboard__library { grid-template-columns: repeat(2,minmax(0,1fr)); }
-}
-@media (prefers-reduced-motion: reduce) { .omni-dashboard__widget { transition: none !important; } }
-.omni-dashboard__filter-editor { display: grid; gap: 12px; }
-.omni-dashboard__filter-field { display: grid; gap: 5px; min-width: 0; }
-.omni-dashboard__filter-mode { display: flex; gap: 6px; align-items: center; justify-content: center; }
-.omni-dashboard__filter-mode input { margin: 0; }
-.omni-dashboard__filter-mode:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
-.omni-dashboard :is(button,input,select,summary):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.omni-dashboard :is(button, input, select):disabled { cursor: default; opacity: .65; }
-@container omni-dashboard (width <= 760px) {
-  .omni-dashboard__workbench { flex-direction: column; align-items: stretch; }
-  .omni-dashboard__canvas { flex-basis: auto; }
-  .omni-dashboard__inspector-slot:not([hidden]) { flex: none; position: static; order: -1; }
-  .omni-dashboard__widget-editor { max-height: none; }
-}
-@container omni-dashboard-canvas (width <= 800px) {
-  .omni-dashboard__grid:not([data-editing='true']) { --omni-dashboard-columns: 2; --omni-dashboard-auto-rows: auto; }
-  .omni-dashboard__grid:not([data-editing='true']) > .omni-dashboard__widget { --omni-dashboard-column: span 1; --omni-dashboard-row: auto; --omni-dashboard-min-height: var(--omni-dashboard-widget-height); }
-  .omni-dashboard__grid:not([data-editing='true']) > .omni-dashboard__widget[data-wide='true'] { --omni-dashboard-column: span 2; }
-}
-@container omni-dashboard-canvas (width <= 520px) {
-  .omni-dashboard__grid[data-editing] { --omni-dashboard-columns: 1; --omni-dashboard-auto-rows: auto; }
-  .omni-dashboard__grid[data-editing] > .omni-dashboard__widget[data-wide] { --omni-dashboard-column: span 1; --omni-dashboard-row: auto; --omni-dashboard-min-height: var(--omni-dashboard-widget-height); }
-  .omni-dashboard__grid .omni-dashboard__canvas-controls { --omni-control-row: auto; }
-  .omni-dashboard__mobile-sizing { display: block; margin-top: 6px; }
-  .omni-dashboard__handle { touch-action: manipulation; }
-  .omni-dashboard__ghost { display: none; }
-}
-`;
-
 type DashboardPageProps = {
   embedded?: boolean;
   mode?: 'viewer'|'studio';
@@ -190,7 +135,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const gesture=useRef<GridGesture|null>(null);
   const pendingGesture=useRef<GesturePreview|null>(null);
   const [gesturePreview,setGesturePreview]=useState<GesturePreview|null>(null);
-  const [gestureId,setGestureId]=useState<string|null>(null);
   const [libraryOpen,setLibraryOpen]=useState(false);
   const [stored,setStored]=useState<StoredDashboard[]>([]);
   const [active,setActive]=useState('');
@@ -198,7 +142,8 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const draft=history.present;
   function setDraft(value:Dashboard|null){setHistory(createDraftHistory(value));}
   const [editing,setEditing]=useState(false);
-  const [editingWidget,setEditingWidget]=useState<string|null>(null);
+  const [widgetSession,setWidgetSession]=useState<{widget:DashboardWidget;adding:boolean}|null>(null);
+  const editingWidget=widgetSession?.widget.id??null;
   const widgetTitleRefs=useRef(new Map<string,HTMLButtonElement>());
   const handleRefs=useRef(new Map<string,HTMLButtonElement>());
   const keyboardHandle=useRef<string|null>(null);
@@ -217,10 +162,20 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     if(editingWidget)inspectorHeading.current?.focus?.();
   },[editingWidget]);
   function closeInspector(){
-    if(editingWidget)widgetTitleRefs.current.get(editingWidget)?.focus?.();
-    setEditingWidget(null);
+    returnWidgetFocus.current=editingWidget;
+    setWidgetSession(null);
+    setError('');
   }
+  const returnWidgetFocus=useRef<string|null>(null);
+  const addButton=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(editingWidget||!returnWidgetFocus.current)return;
+    const target=widgetTitleRefs.current.get(returnWidgetFocus.current)??addButton.current;
+    returnWidgetFocus.current=null;
+    target?.focus?.({preventScroll:true});
+  },[editingWidget]);
   const [editorTab,setEditorTab]=useState<'data'|'appearance'|'layout'>('data');
+  const [mobilePanel,setMobilePanel]=useState<'fields'|'preview'>('fields');
   const [loading,setLoading]=useState(!previewDashboard);
   const [loadError,setLoadError]=useState('');
   const [previewing,setPreviewing]=useState(false);
@@ -236,14 +191,14 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   useEffect(()=>{
     const node=gridRef.current;
     observedGridWidth.current=0;
-    if(!editing||previewing||confirmation||!node||typeof ResizeObserver==='undefined')return;
+    if(!editing||previewing||confirmation||editingWidget||libraryOpen||!node||typeof ResizeObserver==='undefined')return;
     let active=true;
     const observer=new ResizeObserver(entries=>{
       if(active&&entries[0])observedGridWidth.current=entries[0].contentRect.width;
     });
     observer.observe(node);
     return ()=>{active=false;observer.disconnect();};
-  },[editing,previewing,confirmation]);
+  },[editing,previewing,confirmation,editingWidget,libraryOpen]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [feedback,setFeedback]=useState('');
@@ -269,9 +224,9 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const fg=dark?'#F4F6FA':'#20252D';
   const muted=dark?'#AAB6C6':'#657385';
   const border=dark?'#455164':'#E1E6ED';
-  const accent='#5363E9';
+  const accent='#5046CF';
   const basic={fontFamily:'inherit',color:fg};
-  const btn={...basic,background:surface,border:'1px solid '+border,borderRadius:7,padding:'8px 11px',fontSize:12,cursor:'pointer'};
+  const btn={...basic,background:surface,border:'1px solid '+border,borderRadius:7,padding:'8px 11px',minHeight:34,fontSize:12,fontWeight:550,cursor:'pointer',boxSizing:'border-box' as const};
   const primary={...btn,background:accent,borderColor:accent,color:'#FFFFFF'};
   const field={...btn,width:'100%',boxSizing:'border-box' as const,fontSize:13,padding:'9px 10px',cursor:'auto'};
   const card={background:surface,border:'1px solid '+border,borderRadius:10,padding:16,boxSizing:'border-box' as const};
@@ -280,12 +235,13 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const dashboard=previewDashboard??(isStudio?draft??selected?.dashboard??null:loading||loadError?null:selected?.dashboard??null);
   const showPublication=Boolean(isStudio&&enableLinks&&dashboard&&selected?.storage==='dedicated'&&!editing&&!loading&&!loadError&&publishId===dashboard.id);
   const linkedUnavailable=!isStudio&&!previewDashboard&&request.kind!=='list'&&!dashboard&&!loading&&!loadError;
-  const widget=draft?.widgets.find(w=>w.id===editingWidget)??null;
+  const widget=widgetSession?.widget??null;
   const canvas=useMemo(()=>dashboard?layoutDashboard(dashboard):null,[dashboard]);
   const canvasWidgets=useMemo(()=>canvas?canvasOrder(canvas.widgets):[],[canvas]);
   const canvasBottom=canvasWidgets.reduce((bottom,w)=>Math.max(bottom,w.position!.y+w.height),0);
   const dirty=Boolean(editing&&draft&&(history.initial!==draft||!stored.some(row=>row.dashboard.id===draft.id)||previousDefaultDashboards(draft,stored).length>0));
-  const ghost=gesturePreview?.layout.widgets.find(w=>w.id===gesturePreview.id);
+  const pendingPositions=gesturePreview?new Map(gesturePreview.layout.widgets.map(item=>[item.id,item])):undefined;
+  const positionTool=canvasWidgets.find(item=>item.id===canvasControls?.id);
   const catalog = catalogState?.catalog ?? builtinDashboardCatalog;
   const availableSources = useMemo(()=>[...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, 'es')),[catalog]);
   const dashboardSource = dashboard?.widgets.find(item => item.kind !== 'text' && item.kind !== 'shortcut' && catalog.has(item.source))?.source;
@@ -293,7 +249,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const sessionFilters=!editing&&exploration.dashboardId===dashboard?.id?exploration.filters:NO_FILTERS;
   const temporaryPeriod=activeViewPeriod(dashboard,viewPeriod,editing);
   const queryPeriod:Period=temporaryPeriod?.period??dashboard?.period??DEFAULT_PERIOD;
-  const effectiveWidgets=useMemo(()=>(previewing?[]:dashboard?.widgets??[]).map(item=>withExploration(item,sessionFilters)),[previewing,dashboard?.widgets,sessionFilters]);
+  const effectiveWidgets=useMemo(()=>(previewing?[]:widget?[widget]:dashboard?.widgets??[]).map(item=>withExploration(item,sessionFilters)),[previewing,widget,dashboard?.widgets,sessionFilters]);
   const canExplore=Boolean(catalogState&&!catalogState.fallback&&!editing);
   const panelTheme={button:btn,field,muted};
   const chartActions=useMemo(()=>{
@@ -417,11 +373,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     if(!isStudio||!dashboard||busy)return;
     clearExploration();setViewPeriod(undefined);setPublishId(null);
     setToolsOpen(false);setAddSource('');setDraft(dashboard);
-    setEditing(true);setEditingWidget(null);setLibraryOpen(false);setFeedback('');setError('');
+    setEditing(true);setWidgetSession(null);setLibraryOpen(false);setFeedback('');setError('');
   }
   function closeDraft(){
     clearGesture();
-    setToolsOpen(false);setDraft(null);setEditing(false);setEditingWidget(null);setLibraryOpen(false);setError('');
+    setToolsOpen(false);setDraft(null);setEditing(false);setWidgetSession(null);setLibraryOpen(false);setError('');
   }
   function cancelEdit(){
     if(!isStudio||!draft||busy)return;
@@ -449,20 +405,30 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     clearGesture();setFilterDraft(emptyFilter);
     setHistory(previous=>direction==='undo'?undoDraft(previous):redoDraft(previous));
   }
-  function selectWidget(id:string,tab?:'data'|'appearance'|'layout'){
-    if(!editing||busy)return;
-    setToolsOpen(false);setLibraryOpen(false);setCanvasControls(null);
-    if(id!==editingWidget){setEditingWidget(id);setFilterDraft(emptyFilter);setEditorTab(tab??'data');}
-    else if(tab)setEditorTab(tab);
+  function selectWidget(id:string,tab:'data'|'appearance'|'layout'='data'){
+    const selected=draft?.widgets.find(item=>item.id===id);
+    if(!editing||busy||!selected)return;
+    clearGesture();setToolsOpen(false);setLibraryOpen(false);setFilterDraft(emptyFilter);setEditorTab(tab);setMobilePanel('fields');
+    setWidgetSession({widget:selected,adding:false});
   }
   function changeWidget(id:string,update:(w:DashboardWidget)=>DashboardWidget){
-    mutate(d=>({...d,widgets:d.widgets.map(w=>w.id===id?update(w):w)}));
+    setWidgetSession(session=>session?.widget.id===id?{...session,widget:update(session.widget)}:session);
   }
   function modifyWidget(id:string,partial:Partial<DashboardWidget>){
     changeWidget(id,w=>({...w,...partial}));
   }
+  function applyWidget(){
+    if(!widgetSession||!widget||!widget.title.trim()||busy)return;
+    const placed={...widget,title:widget.title.trim()};
+    if(widgetSession.adding){
+      mutate(d=>d.widgets.length>=MAX_WIDGETS?d:{...d,widgets:[...d.widgets,placed]});
+    }else{
+      mutate(d=>layoutDashboard({...d,widgets:d.widgets.map(item=>item.id===placed.id?placed:item)},placed.id));
+    }
+    closeInspector();
+  }
   function clearGesture(){
-    gesture.current=null;pendingGesture.current=null;setGesturePreview(null);setGestureId(null);setCanvasControls(null);
+    gesture.current=null;pendingGesture.current=null;setGesturePreview(null);setCanvasControls(null);
   }
   function startGesture(event:ReactPointerEvent<HTMLButtonElement>,id:string,mode:CanvasAction){
     if(!isStudio||!editing||!draft||busy||gesture.current||event.button!==0||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return;
@@ -487,13 +453,13 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const layout=previewCanvasDrag(current.base,current.id,current.mode,x-current.startX,y-current.startY,current.width);
     const previous=pendingGesture.current;
     if(layout===current.base){
-      if(previous){pendingGesture.current=null;setGesturePreview(null);setGestureId(null);}
+      if(previous){pendingGesture.current=null;setGesturePreview(null);}
       return;
     }
     const before=previous?.layout.widgets.find(w=>w.id===current.id),after=layout.widgets.find(w=>w.id===current.id);
     if(before&&after&&before.position?.x===after.position?.x&&before.position?.y===after.position?.y&&before.width===after.width&&before.height===after.height)return;
     const next={id:current.id,layout};
-    pendingGesture.current=next;setGesturePreview(next);setGestureId(current.id);
+    pendingGesture.current=next;setGesturePreview(next);
   }
   function finishGesture(pointerId:number){
     const current=gesture.current;
@@ -556,7 +522,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     finally{setBusy(false);}
   }
   async function save(){
-    if(!isStudio||!editing||!draft||busy)return;
+    if(!isStudio||!editing||!draft||busy||widgetSession)return;
     clearGesture();
     const invalidLink=draft.widgets.find(item=>item.kind==='shortcut'&&item.url.trim()&&!safeDashboardUrl(item.url));
     if(invalidLink){
@@ -573,7 +539,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         if(entry.dashboard.id===updated.id)primarySaved=true;
         setStored(current=>[...current.filter(row=>row.dashboard.id!==entry.dashboard.id),entry]);
       });
-      setActive(updated.id);setToolsOpen(false);setDraft(null);setEditing(false);setEditingWidget(null);setLibraryOpen(false);
+      setActive(updated.id);setToolsOpen(false);setDraft(null);setEditing(false);setWidgetSession(null);setLibraryOpen(false);
       setFeedback('Dashboard guardado en este workspace.');
     }catch(cause){
       const status=cause&&typeof cause==='object'&&'status' in cause?cause.status:undefined;
@@ -595,7 +561,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     if(stored.length>=MAX_DASHBOARDS)return setError('Máximo de 30 dashboards por workspace.');
     const next=copy&&dashboard?{...dashboard,id:newId(),title:dashboard.title+' (copia)',isDefault:false,
       widgets:dashboard.widgets.map(w=>({...w,id:newId()}))}:createDashboard();
-    setToolsOpen(false);setAddSource('');setActive(next.id);setDraft(next);setEditing(true);setEditingWidget(null);setLibraryOpen(true);setError('');setFeedback('');
+    setToolsOpen(false);setAddSource('');setActive(next.id);setDraft(next);setEditing(true);setWidgetSession(null);setLibraryOpen(true);setError('');setFeedback('');
   }
   async function archive(){
     if(!isStudio||editing||!selected?.settingId||busy)return;
@@ -625,7 +591,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   function confirmImport(){
     if(!isStudio||editing||busy||!importCandidate||!catalogState||catalogState.fallback||stored.length>=MAX_DASHBOARDS)return;
     if(inspectDashboardTemplate(importCandidate,catalogState.catalog).some(isDashboardTemplateBlocker))return;
-    setDraft(importCandidate);setActive(importCandidate.id);setEditing(true);setEditingWidget(null);setLibraryOpen(false);
+    setDraft(importCandidate);setActive(importCandidate.id);setEditing(true);setWidgetSession(null);setLibraryOpen(false);
     setImportCandidate(null);setImportOpen(false);setImportJson('');setError('');
   }
   async function copyTemplate(){
@@ -653,7 +619,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const source = catalog.get(addSourceKey);
     const next=createWidgetDraft(kind,source);
     setFilterDraft(emptyFilter);
-    mutate(d=>({...d,widgets:[...d.widgets,next]}));setEditingWidget(next.id);setEditorTab('data');setLibraryOpen(false);
+    setWidgetSession({widget:next,adding:true});setEditorTab('data');setMobilePanel('fields');setLibraryOpen(false);
   }
   function renderChart(original:DashboardWidget){
     const w=effectiveWidgets.find(item=>item.id===original.id)??original;
@@ -683,6 +649,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const filterLabel = { fontSize: 12, fontWeight: 550 };
     const numeric = fields.filter(field => (field.kind === 'number'||field.kind === 'rating'));
     const dates = referenceDates(fields, w.kind);
+    const timeChart=['line','area','hour'].includes(w.kind);
     const aggregationOptions: DashboardWidget['aggregation'][] = ['count', 'ratio', 'distinct'];
     if (numeric.length) aggregationOptions.push('sum', 'avg', 'min', 'max');
     if (!aggregationOptions.includes(w.aggregation)) aggregationOptions.push(w.aggregation);
@@ -726,11 +693,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         </select>}
       </>;
     }
-    return <section style={{...card,display:'flex',flexDirection:'column',gap:11}} aria-label="Configurar widget">
-      <div style={{display:'flex',justifyContent:'space-between',gap:8}}>
-        <div style={{minWidth:0}}><h2 ref={inspectorHeading} tabIndex={-1} style={{fontSize:15,margin:0,overflowWrap:'anywhere'}}>{w.title||WIDGET_LABELS[w.kind]}</h2></div>
-        <button type="button" style={btn} onClick={closeInspector} aria-label="Cerrar inspector">Listo</button>
-      </div>
+    return <section className="omni-dashboard__config-fieldset" style={card} aria-label="Configurar widget">
       <div className="omni-dashboard__editor-tabs" role="group" aria-label="Configuración del widget">{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?'Datos':tab==='appearance'?'Estilo':'Posición'}</button>)}</div>
       {editorTab==='appearance'?<AppearanceEditor kind={w.kind} appearance={w.appearance??defaultAppearance()} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
       <label style={{fontSize:12}}>Título del widget<input style={field} value={w.title} maxLength={90}
@@ -765,9 +728,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         }}>
           <option value="">Sin grupos</option>{optionsFor(fields,w.groupBy)}</select></label>}
         </>}
+        {timeChart&&<label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
+          onChange={e=>change('dateField',e.target.value)}><option value="">Selecciona un campo</option>{optionsFor(dates,w.dateField)}</select></label>}
         <details key={'period-'+w.id}><summary>Período y comparación</summary><div style={{display:'grid',gap:10}}>
-        <label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
-          onChange={e=>change('dateField',e.target.value)}><option value="">Sin fecha</option>{optionsFor(dates,w.dateField)}</select></label>
+        {!timeChart&&<label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
+          onChange={e=>change('dateField',e.target.value)}><option value="">Sin fecha</option>{optionsFor(dates,w.dateField)}</select></label>}
         <label style={{fontSize:12}}>Filtro temporal<select style={field} value={w.periodOverride?.key??'inherit'} onChange={e=>change('periodOverride',e.target.value==='inherit'?null:{key:e.target.value as Period['key']})}>
           <option value="inherit">Heredar del dashboard</option>{PERIOD_KEYS.filter(k=>k!=='custom').map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select></label>
         {w.kind!=='analysis'&&<label style={{display:'flex',alignItems:'center',gap:7,fontSize:12}}>
@@ -831,29 +796,50 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       </>}
       </>}
       {editorTab==='layout'&&<>
-      <p style={{margin:0,fontSize:12,lineHeight:1.6,color:muted}}>Cuadrícula de escritorio · 12 columnas. En pantallas estrechas los widgets se adaptan automáticamente.</p>
+      {widgetSession?.adding&&<p style={{margin:0,fontSize:12,color:muted}}>El widget ocupará la primera posición libre.</p>}
       <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
-        <label style={{fontSize:12}}>Columna inicial<select style={field} value={(w.position?.x??0)+1} onChange={e=>mutate(d=>moveDashboardWidgetTo(d,w.id,Number(e.target.value)-1,w.position?.y??0))}>
-          {Array.from({length:GRID_COLUMNS-w.width+1},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>
-        <label style={{fontSize:12}}>Fila inicial<select style={field} value={(w.position?.y??0)+1} onChange={e=>mutate(d=>moveDashboardWidgetTo(d,w.id,w.position?.x??0,Number(e.target.value)-1))}>
-          {Array.from({length:Math.min(MAX_LAYOUT_ROWS-w.height+1,canvasBottom+12)},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>
-        <label style={{fontSize:12}}>Anchura<select style={field} value={w.width} onChange={e=>mutate(d=>resizePositionedWidget(d,w.id,Number(e.target.value),w.height))}>
+        {!widgetSession?.adding&&<label style={{fontSize:12}}>Columna inicial<select style={field} value={(w.position?.x??0)+1} onChange={e=>change('position',{x:Number(e.target.value)-1,y:w.position?.y??0})}>
+          {Array.from({length:GRID_COLUMNS-w.width+1},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>}
+        {!widgetSession?.adding&&<label style={{fontSize:12}}>Fila inicial<select style={field} value={(w.position?.y??0)+1} onChange={e=>change('position',{x:w.position?.x??0,y:Number(e.target.value)-1})}>
+          {Array.from({length:Math.min(MAX_LAYOUT_ROWS-w.height+1,canvasBottom+12)},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>}
+        <label style={{fontSize:12}}>Anchura<select style={field} value={w.width} onChange={e=>{
+          const width=Number(e.target.value);
+          modifyWidget(w.id,{width,position:w.position?{...w.position,x:Math.min(w.position.x,GRID_COLUMNS-width)}:undefined});
+        }}>
           {WIDTHS.map(n=><option key={n} value={n}>{n}/12</option>)}</select></label>
-        <label style={{fontSize:12}}>Altura<select style={field} value={w.height} onChange={e=>mutate(d=>resizePositionedWidget(d,w.id,w.width,Number(e.target.value)))}>
+        <label style={{fontSize:12}}>Altura<select style={field} value={w.height} onChange={e=>{
+          const height=Number(e.target.value);
+          modifyWidget(w.id,{height,position:w.position?{...w.position,y:Math.min(w.position.y,MAX_LAYOUT_ROWS-height)}:undefined});
+        }}>
           {Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n} filas</option>)}</select></label>
       </div>
       <p style={{margin:0,fontSize:12,color:muted}}>Los widgets que se solapen se desplazan a una posición libre. Puedes deshacer cualquier cambio.</p>
       </>}
-      <div style={{display:'flex',gap:6,borderTop:'1px solid '+border,paddingTop:10}}>
+      {!widgetSession?.adding&&<div style={{display:'flex',gap:6,borderTop:'1px solid '+border,paddingTop:10}}>
         <button type="button" style={btn} aria-label={'Duplicar '+w.title} disabled={busy||!draft||draft.widgets.length>=MAX_WIDGETS} onClick={()=>{
           const copy={...w,id:newId(),position:undefined,title:(w.title+' (copia)').slice(0,90)};
-          mutate(d=>({...d,widgets:[...d.widgets,copy]}));selectWidget(copy.id);
+          setWidgetSession({widget:copy,adding:true});setEditorTab('data');setMobilePanel('fields');setFilterDraft(emptyFilter);
         }}>Duplicar</button>
         <button type="button" style={btn} aria-label={'Eliminar '+w.title} disabled={busy} onClick={()=>{
-          mutate(d=>({...d,widgets:d.widgets.filter(item=>item.id!==w.id)}));setEditingWidget(null);
+          mutate(d=>({...d,widgets:d.widgets.filter(item=>item.id!==w.id)}));closeInspector();
         }}>Eliminar</button>
-      </div>
+      </div>}
     </section>;
+  }
+
+  function tileStyle(w:DashboardWidget){
+    const appearance=normalizeAppearance(w.appearance);
+    return {...card,background:appearance.background||surface,color:appearance.foreground||fg,borderColor:appearance.borderColor||border,
+      borderRadius:appearance.radius,padding:appearance.padding,display:'flex',flexDirection:'column' as const,
+      minWidth:0,position:'relative' as const,overflow:'hidden'};
+  }
+  function renderWidgetTitle(w:DashboardWidget){
+    const appearance=normalizeAppearance(w.appearance);
+    return <div style={{fontSize:appearance.titleSize+1,fontWeight:650,flex:'0 1 auto',minWidth:0,
+      overflowWrap:'anywhere',textAlign:appearance.alignment}}>
+      {appearance.showTitle&&w.title}
+      {appearance.subtitle&&<div style={{fontSize:11,fontWeight:400,marginTop:4,color:appearance.foreground||muted}}>{appearance.subtitle}</div>}
+    </div>;
   }
 
   const pendingCommand=isStudio&&dashboard&&confirmation?.id===dashboard.id?confirmation:null;
@@ -865,12 +851,13 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     <DashboardViewer previewDashboard={dashboard} embedded={embedded}/>
   </div>;
 
-  return <div className="omni-dashboard" style={{ ...basic, ['--omni-rule' as string]:border,['--omni-accent' as string]:dark?'#A8B1FF':accent, background: bg, padding: embedded ? 0 : 'clamp(12px, 2vw, 26px)', minHeight: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-    <style>{responsiveDashboardStyles}</style>
+  return <div className="omni-dashboard" style={{ ...basic, ['--omni-rule' as string]:border,['--omni-accent' as string]:dark?'#B3AAFF':accent,['--omni-muted' as string]:muted,['--omni-panel' as string]:surface,['--omni-bg' as string]:bg, background: bg, padding: embedded ? 0 : 'clamp(12px, 2vw, 26px)', minHeight: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <style>{dashboardStyles}</style>
     <div hidden={!pendingCommand} style={{display:pendingCommand?'block':'none'}}>
       {pendingCommand&&<DashboardConfirmation {...confirmationCopy[pendingCommand.action]} styles={{card,btn,primary,muted}} onConfirm={confirmCommand} onCancel={cancelConfirmation}/>}
     </div>
     <div hidden={Boolean(pendingCommand)} style={{display:pendingCommand?'none':'contents'}}>
+    <div hidden={Boolean(widget)} style={{display:widget?'none':'contents'}}>
     <header className="omni-dashboard__toolbar">
       <div style={{minWidth:0}}>
         <h1 style={{fontSize:'clamp(20px, 2.2vw, 25px)',lineHeight:1.2,margin:0,fontWeight:650,overflowWrap:'anywhere'}}>{dashboard?.title||'Dashboards'}</h1>
@@ -878,11 +865,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       </div>
       <div className="omni-dashboard__tools">
         {editing&&draft?<>
-          <button type="button" style={btn} disabled={busy||draft.widgets.length>=MAX_WIDGETS} aria-expanded={libraryOpen}
-            onClick={()=>{clearGesture();setToolsOpen(false);setEditingWidget(null);setLibraryOpen(v=>!v);}}>Añadir widget</button>
+          <button type="button" ref={addButton} style={btn} disabled={busy||draft.widgets.length>=MAX_WIDGETS} aria-expanded={libraryOpen}
+            onClick={()=>{clearGesture();setToolsOpen(false);setLibraryOpen(v=>!v);}}>Añadir widget</button>
           <div className="omni-dashboard__history" role="group" aria-label="Historial">
-            <button type="button" style={btn} aria-label="Deshacer" title="Deshacer" disabled={busy||!history.past.length} onClick={()=>changeHistory('undo')}>↶</button>
-            <button type="button" style={btn} aria-label="Rehacer" title="Rehacer" disabled={busy||!history.future.length} onClick={()=>changeHistory('redo')}>↷</button>
+            <button type="button" style={btn} aria-label="Deshacer" title="Deshacer" disabled={busy||!history.past.length} onClick={()=>changeHistory('undo')}><DashboardIcon name="undo"/></button>
+            <button type="button" style={btn} aria-label="Rehacer" title="Rehacer" disabled={busy||!history.future.length} onClick={()=>changeHistory('redo')}><DashboardIcon name="redo"/></button>
           </div>
           <button type="button" style={btn} aria-label="Ajustes del dashboard" title="Ajustes del dashboard" aria-expanded={toolsOpen} onClick={()=>{setToolsOpen(v=>!v);setLibraryOpen(false);}}>Ajustes</button>
           <button type="button" ref={commandButton} style={btn} onClick={cancelEdit} disabled={busy}>Salir</button>
@@ -978,66 +965,108 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         onClose={()=>setLibraryOpen(false)} ready={Boolean(catalogState&&!catalogState.fallback&&availableSources.length)} disabled={busy||!dashboard||dashboard.widgets.length>=MAX_WIDGETS}
         field={field} btn={btn} card={card} accent={accent}/>}
     </div>
-    {dashboard&&<div className="omni-dashboard__workbench">
-      <div className="omni-dashboard__canvas" style={{overflowX:editing?'auto':undefined,padding:2,boxSizing:'border-box'}}>
-        <div ref={gridRef} className="omni-dashboard__grid" data-editing={editing?'true':'false'}
-          style={{display:'grid',position:'relative',gridTemplateColumns:'repeat(var(--omni-dashboard-columns, 12), minmax(0, 1fr))',gridAutoRows:'var(--omni-dashboard-auto-rows, 48px)',gap:GRID_GAP,alignItems:'stretch'}}
+    <div hidden={!dashboard||libraryOpen||Boolean(widget)} style={{display:dashboard&&!libraryOpen&&!widget?'block':'none'}}>
+      {dashboard&&!libraryOpen&&!widget&&<div className="omni-dashboard__canvas">
+        {editing&&canvasWidgets.length>0&&<div className="omni-dashboard__layout-helper"><span className="omni-dashboard__layout-desktop">Arrastra el asa para mover. Usa la esquina para cambiar el tamaño.</span><span className="omni-dashboard__layout-mobile">Toca el asa para reordenar o la esquina para ajustar el tamaño.</span></div>}
+        <div hidden={!positionTool} style={{display:positionTool?'block':'none',position:'sticky',top:0,zIndex:4}}>
+          {positionTool&&canvasControls&&<DashboardCanvasControls widget={positionTool} mode={canvasControls.mode} accent={accent} surface={surface} border={border}
+            first={positionTool.id===canvasWidgets[0].id} last={positionTool.id===canvasWidgets[canvasWidgets.length-1].id}
+            onStep={direction=>mutate(d=>stepCanvasWidget(d,positionTool.id,direction))}
+            onResize={(width,height)=>mutate(d=>resizePositionedWidget(d,positionTool.id,width,height))}
+            onInspect={()=>selectWidget(positionTool.id,'layout')} onClose={()=>setCanvasControls(null)}/>}
+        </div>
+        <div ref={gridRef} className="omni-dashboard__grid" data-editing={editing?'true':'false'} data-dragging={gesturePreview?'true':'false'}
+          style={{display:'grid',position:'relative',gridTemplateColumns:'repeat(var(--omni-dashboard-columns, 12), minmax(0, 1fr))',gridAutoRows:`var(--omni-dashboard-auto-rows, ${GRID_ROW_HEIGHT}px)`,gap:GRID_GAP,alignItems:'stretch'}}
           onPointerLeave={()=>{if(gesture.current&&!gesture.current.captured)clearGesture();}}
           onPointerMove={e=>trackGesture(e.clientX,e.clientY,e.pointerId)}
           onPointerUp={e=>{trackGesture(e.clientX,e.clientY,e.pointerId);finishGesture(e.pointerId);}}
           onPointerCancel={e=>{if(gesture.current?.pointerId===e.pointerId)clearGesture();}}
           onLostPointerCapture={e=>{if(gesture.current?.pointerId===e.pointerId)clearGesture();}}
           onKeyDown={e=>{if(e.key==='Escape'&&(gesture.current||canvasControls)){e.preventDefault();clearGesture();}}}>
-          {/* Keep the direct children of the remote grid stable as the reading order changes.
-              Only the chart's own state belongs to the widget occupying a slot. */}
-          {canvasWidgets.map((w,slot)=>{const appearance=normalizeAppearance(w.appearance);const controls=editing&&canvasControls?.id===w.id?canvasControls:null;return <Fragment key={slot}><section className="omni-dashboard__widget" data-wide={w.width>=8}
-            style={{...card,background:appearance.background||surface,color:appearance.foreground||fg,borderColor:appearance.borderColor||border,borderRadius:appearance.radius,padding:appearance.padding,
-              gridColumn:'var(--omni-dashboard-column, '+(w.position!.x+1)+' / span '+w.width+')',gridRow:'var(--omni-dashboard-row, '+(w.position!.y+1)+' / span '+w.height+')',
-              ['--omni-dashboard-widget-height' as string]:Math.max(76,w.height*32)+'px',
-              display:'flex',flexDirection:'column',minWidth:0,minHeight:'var(--omni-dashboard-min-height, 0px)',position:'relative',overflow:'hidden',
-              outline:editingWidget===w.id&&editing?'2px solid '+accent:'none',
-              opacity:gestureId===w.id?.65:1,
-            }}>
-            <div className="omni-dashboard__widget-header" style={{marginBottom:6,flexShrink:0}}>
-              {editing&&<button type="button" className="omni-dashboard__handle" ref={node=>bindHandle(w.id,'move',node)} style={{...btn,padding:3,minWidth:26,minHeight:26,cursor:'grab',borderColor:'transparent',color:muted}} disabled={busy}
-                aria-label={'Mover '+w.title+'. Usa las flechas para posicionarlo.'} title="Mover widget"
-                onPointerDown={e=>startGesture(e,w.id,'move')}
-                onClick={()=>openCanvasControls(w.id,'move')}
-                onKeyDown={e=>{if(changeByKeyboard(w.id,e.key,'move'))e.preventDefault();}}>
-                <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true">{[3,8,13].flatMap(y=>[3,9].map(x=><circle key={x+'-'+y} cx={x} cy={y} r="1.5"/>))}</svg>
+          {/* Remote DOM keeps an existing host tile at each slot while layout positions change. */}
+          {canvasWidgets.map((w,slot)=>{
+            const box=pendingPositions?.get(w.id)??w;
+            const appearance=normalizeAppearance(w.appearance);
+            const compact=['kpi','text','shortcut'].includes(w.kind);
+            const height=Math.max(compact?116:278,box.height*(compact?32:44));
+            return <section key={slot} className="omni-dashboard__widget" data-wide={w.width>=8?'true':'false'}
+              data-selected={canvasControls?.id===w.id||gesturePreview?.id===w.id?'true':'false'} data-gesture={gesturePreview?.id===w.id?'true':'false'}
+              style={{...tileStyle(w),
+                gridColumn:'var(--omni-dashboard-column, '+(box.position!.x+1)+' / span '+box.width+')',
+                gridRow:'var(--omni-dashboard-row, '+(box.position!.y+1)+' / span '+box.height+')',
+                ['--omni-dashboard-widget-height' as string]:height+'px',minHeight:'var(--omni-dashboard-min-height, 0px)',
+              }}>
+              <div className="omni-dashboard__widget-header" style={{marginBottom:editing?7:10,flexShrink:0}}>
+                {editing&&<button type="button" className="omni-dashboard__handle" ref={node=>bindHandle(w.id,'move',node)}
+                  style={{...btn,padding:3,minWidth:28,minHeight:28,cursor:'grab',borderColor:'transparent',color:muted}}
+                  disabled={busy} aria-label={'Mover '+w.title+'. Usa las flechas para posicionarlo.'} title="Mover widget"
+                  onPointerDown={e=>startGesture(e,w.id,'move')} onClick={()=>openCanvasControls(w.id,'move')}
+                  onKeyDown={e=>{if(changeByKeyboard(w.id,e.key,'move'))e.preventDefault();}}>
+                  <DashboardIcon name="grip"/>
+                </button>}
+                {editing?<button type="button" className="omni-dashboard__widget-title" title={'Configurar '+w.title}
+                  aria-label={'Configurar '+w.title} ref={node=>{if(node)widgetTitleRefs.current.set(w.id,node);else widgetTitleRefs.current.delete(w.id);}}
+                  style={{padding:0,background:'transparent',color:'inherit',border:0,cursor:'pointer',fontSize:appearance.titleSize+1,fontWeight:650}}
+                  onClick={()=>selectWidget(w.id)}>{w.title}</button>
+                  :renderWidgetTitle(w)}
+                {editing&&<button title="Editar widget" aria-label={'Editar widget '+w.title} type="button"
+                  className="omni-dashboard__widget-gear" style={{...btn,padding:4,minWidth:26,minHeight:26,borderColor:'transparent'}}
+                  onClick={()=>selectWidget(w.id)}><DashboardIcon name="edit"/></button>}
+              </div>
+              <div className="omni-dashboard__widget-space omni-chart-slot" style={{paddingBottom:editing?12:0}}>
+                <Fragment key={w.id}>{renderChart(w)}</Fragment>
+              </div>
+              {editing&&<button type="button" title="Cambiar tamaño"
+                aria-label={'Redimensionar '+w.title+'. Usa las flechas o elige un tamaño.'} className="omni-dashboard__handle"
+                ref={node=>bindHandle(w.id,'resize',node)} disabled={busy}
+                style={{...btn,position:'absolute',right:1,bottom:1,minWidth:27,minHeight:27,padding:3,borderColor:'transparent',cursor:'nwse-resize',color:muted}}
+                onPointerDown={e=>startGesture(e,w.id,'resize')} onClick={()=>openCanvasControls(w.id,'resize')}
+                onKeyDown={e=>{if(changeByKeyboard(w.id,e.key,'resize'))e.preventDefault();}}>
+                <DashboardIcon name="resize"/>
               </button>}
-              {editing?<button type="button" title={'Configurar '+w.title} aria-label={'Configurar '+w.title} ref={node=>{if(node)widgetTitleRefs.current.set(w.id,node);else widgetTitleRefs.current.delete(w.id);}} aria-pressed={editingWidget===w.id} style={{padding:0,background:'transparent',color:'inherit',border:0,cursor:'pointer',fontSize:appearance.titleSize,fontWeight:650,flex:'1 1 36px',minWidth:0,textAlign:'start',overflowWrap:'anywhere'}} onClick={()=>selectWidget(w.id,'data')}>{w.title}</button>
-                :<div style={{fontSize:appearance.titleSize,fontWeight:650,flex:'1 1 70px',minWidth:0,overflowWrap:'anywhere',textAlign:appearance.alignment}}>{appearance.showTitle&&w.title}{appearance.subtitle&&<div style={{fontSize:11,fontWeight:400,marginTop:4,color:appearance.foreground||muted}}>{appearance.subtitle}</div>}</div>}
-            </div>
-            <div style={{flex:'1 1 auto',minHeight:0,overflow:'auto',paddingBottom:editing?8:0}}><Fragment key={w.id}>{renderChart(w)}</Fragment></div>
-            {editing&&<button type="button" title="Cambiar tamaño" aria-label={'Redimensionar '+w.title+'. Usa las flechas o elige un tamaño.'}
-              className="omni-dashboard__handle" ref={node=>bindHandle(w.id,'resize',node)} disabled={busy}
-              style={{...btn,position:'absolute',right:1,bottom:1,minWidth:26,minHeight:26,padding:2,borderColor:'transparent',cursor:'nwse-resize',color:muted}}
-              onPointerDown={e=>startGesture(e,w.id,'resize')} onClick={()=>openCanvasControls(w.id,'resize')}
-              onKeyDown={e=>{if(changeByKeyboard(w.id,e.key,'resize'))e.preventDefault();}}>
-              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
-                <path d="M12 4L4 12M12 8L8 12M12 12h-1"/>
-              </svg>
-            </button>}
-          </section>
-          <div hidden={!controls} style={{display:controls?'contents':'none'}}>
-          {controls&&<DashboardCanvasControls widget={w} mode={controls.mode} accent={accent} surface={surface} border={border}
-            first={w.id===canvasWidgets[0].id} last={w.id===canvasWidgets[canvasWidgets.length-1].id}
-            onStep={direction=>mutate(d=>stepCanvasWidget(d,w.id,direction))} onResize={(width,height)=>mutate(d=>resizePositionedWidget(d,w.id,width,height))}
-            onInspect={()=>{setCanvasControls(null);selectWidget(w.id,'layout');}} onClose={()=>setCanvasControls(null)}/>}
-          </div>
-          </Fragment>;})}
-          {editing&&ghost?.position&&<div className="omni-dashboard__ghost" aria-hidden="true" style={{
-            gridColumn:(ghost.position.x+1)+' / span '+ghost.width,gridRow:(ghost.position.y+1)+' / span '+ghost.height,
-            minHeight:0,border:'2px dashed '+accent,borderRadius:10,background:accent+'18',pointerEvents:'none',zIndex:2,
-          }}/>}
+            </section>;
+          })}
+          {!canvasWidgets.length&&<div style={{...card,gridColumn:'1 / -1',gridRow:'span 3',padding:24,textAlign:'center'}}>
+            <h2 style={{fontSize:17,margin:'0 0 8px'}}>{editing?'Añade el primer widget':'Este dashboard todavía no tiene contenido'}</h2>
+            {editing&&<button type="button" style={btn} onClick={()=>setLibraryOpen(true)}>Abrir biblioteca de widgets</button>}
+          </div>}
         </div>
-      </div>
-      <div className="omni-dashboard__inspector-slot" hidden={!editing||!widget}>
-        {editing&&widget&&<aside className="omni-dashboard__widget-editor" aria-label="Inspector de widgets" key={widget.id}>{widgetEditor(widget)}</aside>}
-      </div>
-    </div>}
-    {dashboard&&!dashboard.widgets.length&&!libraryOpen&&<p role="status" style={{fontSize:13,color:muted}}>{isStudio?'Añade widgets para configurar este dashboard.':'Este dashboard todavía no tiene contenido.'}</p>}
+      </div>}
+    </div>
+    </div>
+    <div hidden={!widget} style={{display:widget?'block':'none'}}>
+      {widget&&widgetSession&&<section aria-label="Editor de widget" style={{display:'grid',gap:16}}>
+        <header className="omni-dashboard__config-bar">
+          <div style={{minWidth:0}}>
+            <button type="button" style={{...btn,background:'transparent',borderColor:'transparent',paddingLeft:0,color:muted}}
+              onClick={closeInspector}>Volver al lienzo</button>
+            <h2 ref={inspectorHeading} tabIndex={-1} style={{fontSize:22,margin:'2px 0 0'}}>{widgetSession.adding?'Nuevo widget':'Editar widget'}</h2>
+          </div>
+          <div className="omni-dashboard__tools">
+            <button type="button" style={btn} onClick={closeInspector}>Cancelar</button>
+            <button type="button" style={primary} disabled={!widget.title.trim()||Boolean(widget.url.trim()&&widget.kind==='shortcut'&&!safeDashboardUrl(widget.url))}
+              onClick={applyWidget}>{widgetSession.adding?'Añadir al dashboard':'Aplicar al dashboard'}</button>
+          </div>
+          <div className="omni-dashboard__mobile-panels" role="group" aria-label="Panel del editor">
+            <button type="button" style={btn} aria-pressed={mobilePanel==='fields'} onClick={()=>setMobilePanel('fields')}>Configurar</button>
+            <button type="button" style={btn} aria-pressed={mobilePanel==='preview'} onClick={()=>setMobilePanel('preview')}>Vista previa</button>
+          </div>
+        </header>
+        {error&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>{error}</p>}
+        {widget.kind==='shortcut'&&widget.url.trim()&&!safeDashboardUrl(widget.url)&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>Usa una URL HTTPS o una ruta interna de Twenty.</p>}
+        <div className="omni-dashboard__config" data-panel={mobilePanel}>
+          <div className="omni-dashboard__config-preview">
+            <div className="omni-dashboard__preview-meta"><h3>Vista previa</h3><span>{PERIOD_LABELS[(widget.periodOverride??queryPeriod).key]}</span></div>
+            <div className="omni-dashboard__preview-plot" style={{...tileStyle(widget),
+              minHeight:['kpi','text','shortcut'].includes(widget.kind)?140:300}}>
+              {renderWidgetTitle(widget)}
+              <div className="omni-dashboard__widget-space omni-chart-slot" style={{marginTop:12}}><Fragment key={widget.id}>{renderChart(widget)}</Fragment></div>
+            </div>
+          </div>
+          {widgetEditor(widget)}
+        </div>
+      </section>}
+    </div>
     </div>
   </div>;
 }

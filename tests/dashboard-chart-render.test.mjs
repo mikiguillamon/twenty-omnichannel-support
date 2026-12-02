@@ -70,7 +70,7 @@ test('a high-cardinality ranking and an all-zero donut keep the individual categ
   const points=Array.from({length:11},(_,i)=>({name:'Grupo '+i,value:0}));
   for(const kind of ['table','donut']){
     const html=render(makeWidget(kind,'companies'),summary(points));
-    assert.match(html,/1–8 de 11/);
+    assert.match(html,/1–5 de 11/);
     assert.match(html,/Siguiente/);
     noGrid(html);
   }
@@ -105,12 +105,11 @@ test('Twenty can draw each donut sector once, including a complete circle, witho
   assert.doesNotMatch(html,/pathLength|stroke-dasharray|stroke-dashoffset/);
   const arcs=[...html.matchAll(/<path[^>]*\bd="([^"]+)"/g)].map(match=>match[1]);
   assert.equal(arcs.length,4);
-  assert(arcs.every(d=>(d.match(/A61 61/g)??[]).length===1));
-  assert.match(arcs[0],/^M80 19 A61 61 0 0 1 123\.13\d* 123\.13/);
-  assert.match(arcs[3],/80 19$/);
+  assert(arcs.every(d=>d.startsWith('M')&&d.endsWith('Z')&&!/NaN|Infinity/.test(d)));
+  assert.equal(new Set(arcs).size,4);
   const whole=render(widget,summary([{name:'Único',value:1}]));
   const circle=whole.match(/<path[^>]*\bd="([^"]+)"/)?.[1];
-  assert.equal(circle,'M80 19 A61 61 0 0 1 80 141 A61 61 0 0 1 80 19');
+  assert.match(circle,/^M0,-72A72,72,.*M0,-56A56,56,.*Z$/);
   assert.doesNotMatch(whole,/<text\b/);
 });
 
@@ -118,4 +117,16 @@ test('responsive timeline strokes are set in CSS and markers use fixed pixel siz
   const html=render(makeWidget('line','companies'),summary([{name:'A',value:0},{name:'B',value:4}]));
   assert.match(html,/<path[^>]*style="[^"]*vector-effect:non-scaling-stroke/);
   assert.doesNotMatch(html,/<circle\b/);
+});
+
+
+test('time series interpolate valid runs independently and expose direct inspection',()=>{
+  const widget=makeWidget('area','companies');
+  const data=summary([1,4,3,null,5,7,6].map((value,index)=>({name:'Período '+index,value})));
+  const html=render(widget,data);
+  assert.equal((html.match(/stroke-width="2.25"/g)??[]).length,2);
+  assert.match(html, /d="M[\d.]+,[\d.]+C/);
+  assert.match(html, /aria-label="Consultar valor por fecha"/);
+  assert.match(html, /Período 3 · Sin valor/);
+  assert.doesNotMatch(html, /NaN|Infinity/);
 });

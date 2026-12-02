@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ticks } from 'd3-array';
 import type { CSSProperties, ReactNode } from 'react';
 import type { DashboardFilter } from '../lib/dashboard-model.ts';
 import type { ChartValue } from '../lib/dashboard-chart-scale.ts';
@@ -10,7 +11,7 @@ export type ChartSeries = { label: string; color: string };
 export type ChartRow = { key: string; label: string; values: ChartValue[]; filters?: DashboardFilter[] };
 export type ChartFormat = (value: ChartValue, column: number, row: number) => string;
 
-const LIGHT = ['#4359C9','#087D83','#A04D17','#963D78','#536F28','#6B50A1','#397294','#A13C3C'];
+const LIGHT = ['#5148CD','#007D81','#A65B0B','#933B70','#4B772A','#8848B8','#326C9C','#A43F4D'];
 const DARK = ['#9DAAFF','#63C7C5','#F2B374','#EAA7D4','#B4CF74','#B9A3F4','#85C4E8','#F2A5A5'];
 const PALETTES={
   ocean:{light:['#2166A5','#087D83','#4976C5','#427B92','#4056A0','#2D7178','#3869AA','#426A8E'],dark:['#82BCF4','#63C7C5','#9DAAFF','#86D1E6','#A5B6FF','#78DBDC','#91C1F5','#AAD3EA']},
@@ -22,15 +23,21 @@ export function chartColor(index: number, dark: boolean, theme:ChartPresentation
   const palette = theme==='auto'?(dark?DARK:LIGHT):PALETTES[theme][dark?'dark':'light'];
   return palette[index % palette.length];
 }
-const axisLabel = (value:number) => new Intl.NumberFormat('es-ES',{notation:'compact',maximumFractionDigits:2}).format(value);
+const axisFormat = new Intl.NumberFormat('es-ES',{notation:'compact',maximumFractionDigits:3});
+export const axisLabel = (value:number) => axisFormat.format(value);
+export function chartTicks(scale: ReturnType<typeof chartScale>, count: number, wholeValues = false): number[] {
+  const density=wholeValues?Math.min(count,Math.max(1,Math.floor(scale.max-scale.min))):count;
+  const values = ticks(scale.min, scale.max, density);
+  return values.length >= 2 ? values : [scale.min, scale.max];
+}
 const neutral = (dark:boolean) => dark ? '#AEBAD1' : '#59687D';
 const border = (dark:boolean) => dark ? '#46536A' : '#DCE3ED';
 
-export function CategoryLabel({row,actions}:{row:ChartRow;actions?:ChartActions}){
+export function CategoryLabel({row,actions,onHighlight}:{row:ChartRow;actions?:ChartActions;onHighlight?:(active:boolean)=>void}){
   if(!actions||!row.filters?.length)return <span style={{overflowWrap:'anywhere'}}>{row.label}</span>;
   const filters=row.filters;
   return <button type="button" aria-label={'Filtrar por '+row.label} title="Filtrar por esta categoría"
-    onClick={()=>actions.filter(filters)}
+    onClick={()=>actions.filter(filters)} onFocus={()=>onHighlight?.(true)} onBlur={()=>onHighlight?.(false)}
     style={{font:'inherit',color:'inherit',border:0,background:'transparent',padding:'2px 0',minHeight:24,
       textAlign:'inherit',cursor:'pointer',textDecoration:'underline',textDecorationColor:'currentColor',
       textUnderlineOffset:3,overflowWrap:'anywhere'}}>{row.label}</button>;
@@ -39,7 +46,7 @@ export function CategoryLabel({row,actions}:{row:ChartRow;actions?:ChartActions}
 const hiddenText:CSSProperties={position:'absolute',height:1,width:1,overflow:'hidden',clipPath:'inset(50%)',whiteSpace:'nowrap'};
 const buttonStyle:CSSProperties={font:'inherit',color:'inherit',background:'transparent',border:'1px solid currentColor',
   borderRadius:5,minHeight:26,padding:'2px 8px',cursor:'pointer'};
-const rankPageSize=8;
+const rankPageSize=5;
 
 function useRowPage(rows:ChartRow[],pageSize:number){
   const [requestedPage,setPage]=useState(0);
@@ -80,48 +87,44 @@ export function PointDetails({label,value,dark,children}:{label:string;value:str
   </details>;
 }
 
-function ScaleLabels({min,max,zero,dark}:{min:number;max:number;zero:number;dark:boolean}){
-  return <div aria-hidden="true" style={{position:'relative',height:18,color:neutral(dark),fontSize:10,fontVariantNumeric:'tabular-nums'}}>
-    <span style={{position:'absolute',left:0}}>{axisLabel(min)}</span>
-    {zero>12&&zero<88&&<span style={{position:'absolute',left:zero+'%',transform:'translateX(-50%)'}}>0</span>}
-    <span style={{position:'absolute',right:0}}>{axisLabel(max)}</span>
-  </div>;
-}
 export function HorizontalChart({rows,series,format,dark,showLegend=true,muted:customMuted,actions,presentation}:{
   rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;showLegend?:boolean;muted?:string;actions?:ChartActions;presentation?:ChartPresentation;
 }){
   const chart=normalizeChartPresentation(presentation);
   const scale=chartScale(rows.flatMap(row=>row.values),chart);
-  const {page,pageCount,first,visibleRows,setPage}=useRowPage(rows,rankPageSize);
+  const {page,pageCount,first,visibleRows,setPage}=useRowPage(rows,series.length>1?3:rankPageSize);
   const muted=customMuted||neutral(dark),line=border(dark);
-  return <div role="group" aria-label="Gráfico de barras" style={{display:'grid',gap:10,minWidth:0}}>
+  return <div role="group" aria-label="Gráfico de barras" className="omni-chart-ranking">
     {series.length>1&&showLegend&&<ChartLegend series={series}/>}
-    <ScaleLabels min={scale.min} max={scale.max} zero={scale.zero} dark={dark}/>
-    {chart.target!==null&&<span style={{fontSize:12,color:muted}}>Objetivo {axisLabel(chart.target)}</span>}
-    {visibleRows.map((row,index)=><div key={row.key} style={{display:'grid',gap:4,minWidth:0}}>
-      <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'baseline',fontSize:13,minWidth:0}}>
-        <CategoryLabel row={row} actions={actions}/>
-        {series.length===1&&<ValueLabel value={row.values[0]} text={format(row.values[0],0,first+index)} visible={chart.values||row.values[0]===null}/>}
-      </div>
-      {row.values.map((value,column)=>{
-        const geometry=barGeometry(value,scale);
-        return <div key={column} style={{display:'grid',gap:3}}>
-          {series.length>1&&<div style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:12,color:muted}}>
-            <span>{series[column].label}</span>
+    {chart.target!==null&&<span className="omni-chart-target">Objetivo {axisLabel(chart.target)}</span>}
+    {visibleRows.map((row,index)=>{
+      const filters=row.filters;
+      const interact=Boolean(actions&&filters?.length);
+      const label=series.length>1?row.label:row.label+' · '+format(row.values[0],0,first+index);
+      const content=<>
+        <span className="omni-chart-ranking__name" title={row.label}>{row.label}</span>
+        <span className="omni-chart-ranking__tracks">{row.values.map((value,column)=>{
+          const geometry=barGeometry(value,scale);
+          return <span key={column} className="omni-chart-ranking__track-group">
+            {series.length>1&&<span style={{color:muted}}>{series[column].label}</span>}
+            <span className="omni-chart-ranking__track" aria-hidden="true"
+              style={{background:chart.grid?(dark?'#35394A':'#EBEDF3'):undefined}}>
+              {scale.min<0&&<span style={{position:'absolute',insetBlock:0,left:scale.zero+'%',width:1,background:line}}/>}
+              {geometry&&geometry.size>0&&<span className="omni-chart-ranking__bar"
+                style={{left:geometry.start+'%',width:geometry.size+'%',background:series[column].color,
+                  height:chart.barStyle==='lollipop'?2:undefined}}/>}
+              {geometry&&(chart.barStyle==='lollipop'||value===0)&&<span className="omni-chart-ranking__mark"
+                style={{left:'clamp(3px,'+scale.position(value!)+'%,calc(100% - 3px))',background:series[column].color}}/>}
+              {chart.target!==null&&<span style={{position:'absolute',left:scale.position(chart.target)+'%',insetBlock:-3,borderLeft:'1px dashed '+muted}}/>}
+            </span>
             <ValueLabel value={value} text={format(value,column,first+index)} visible={chart.values||value===null}/>
-          </div>}
-          <div aria-hidden="true" style={{height:8,position:'relative',background:chart.grid?(dark?'#2B3544':'#F0F2F6'):undefined,borderRadius:2}}>
-            <span style={{position:'absolute',top:-2,bottom:-2,left:scale.zero+'%',width:1,background:line}}/>
-            {geometry&&geometry.size>0&&<span style={{position:'absolute',left:geometry.start+'%',width:geometry.size+'%',
-              top:chart.barStyle==='lollipop'?3:0,height:chart.barStyle==='lollipop'?2:8,background:series[column].color,borderRadius:2}}/>}
-            {geometry&&(chart.barStyle==='lollipop'||value===0)&&<span style={{position:'absolute',
-              top:1,left:'clamp(3px,'+scale.position(value!)+'%,calc(100% - 3px))',transform:'translateX(-50%)',
-              width:6,height:6,borderRadius:'50%',background:series[column].color}}/>}
-            {chart.target!==null&&<span style={{position:'absolute',left:scale.position(chart.target)+'%',top:-2,bottom:-2,borderLeft:'2px dashed '+muted}}/>}
-          </div>
-        </div>;
-      })}
-    </div>)}
+          </span>;
+        })}</span>
+      </>;
+      return interact?<button type="button" className="omni-chart-ranking__row omni-chart-ranking__row--action"
+        key={row.key} title={label} aria-label={'Filtrar por '+row.label} onClick={()=>actions?.filter(filters!)}>{content}</button>
+        :<div className="omni-chart-ranking__row" key={row.key} title={label}>{content}</div>;
+    })}
     <ChartPager page={page} count={pageCount} first={first} shown={visibleRows.length} total={rows.length} setPage={setPage} dark={dark}/>
   </div>;
 }
@@ -132,8 +135,8 @@ export function ChartLegend({series}:{series:ChartSeries[]}){
     </span>)}
   </div>;
 }
-export function ColumnChart({rows,series,format,dark,showLegend=true,actions,presentation}:{
-  rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;showLegend?:boolean;actions?:ChartActions;presentation?:ChartPresentation;
+export function ColumnChart({rows,series,format,dark,showLegend=true,actions,presentation,wholeValues=false}:{
+  rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;showLegend?:boolean;actions?:ChartActions;presentation?:ChartPresentation;wholeValues?:boolean;
 }){
   const chart=normalizeChartPresentation(presentation);
   const scale=chartScale(rows.flatMap(row=>row.values),chart);
@@ -142,37 +145,38 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
   const [hour,setHour]=useState('');
   const chosenHour=rows.findIndex(row=>row.key===hour);
   const selectedHour=chosenHour>=0?chosenHour:Math.max(0,rows.findIndex(row=>row.values[0]!==null));
-  return <div style={{display:'grid',gap:9,minWidth:0}}>
+  const marks=chartTicks(scale,4,wholeValues);
+  return <div className="omni-chart-columns">
     {series.length>1&&showLegend&&<ChartLegend series={series}/>}
-    {chart.target!==null&&<span style={{fontSize:12,color:neutral(dark)}}>Objetivo {axisLabel(chart.target)}</span>}
-    <div style={{display:'grid',gridTemplateColumns:'auto minmax(0,1fr)',gap:7,minWidth:0}}>
-      <div aria-hidden="true" style={{height:132,position:'relative',minWidth:24,color:neutral(dark),fontSize:11,textAlign:'end',fontVariantNumeric:'tabular-nums'}}>
-        <span>{axisLabel(scale.max)}</span>
-        {scale.zero>10&&scale.zero<90&&<span style={{position:'absolute',bottom:scale.zero+'%',right:0,transform:'translateY(50%)'}}>0</span>}
-        <span style={{position:'absolute',bottom:0,right:0}}>{axisLabel(scale.min)}</span>
+    {chart.target!==null&&<span className="omni-chart-target">Objetivo {axisLabel(chart.target)}</span>}
+    <div className="omni-chart-columns__grid">
+      <div className="omni-chart-columns__axis" aria-hidden="true">
+        {marks.map(tick=><span key={tick} style={{bottom:scale.position(tick)+'%'}}>{axisLabel(tick)}</span>)}
       </div>
-      <div role="group" aria-label="Gráfico de columnas" style={{minWidth:0,display:'grid',
-        gridTemplateColumns:'repeat('+Math.max(1,visibleRows.length)+',minmax(0,1fr))',gap:hourly?1:4}}>
-        {visibleRows.map((row,index)=><div key={row.key} style={{display:'grid',alignContent:'start',gap:6,minWidth:0}}>
-          <div style={{height:132,display:'flex',gap:1,position:'relative'}}>
-            {chart.grid&&[0,50,100].map(tick=><span key={tick} aria-hidden="true" style={{position:'absolute',bottom:tick+'%',left:0,right:0,borderTop:'1px solid '+border(dark)}}/>)}
-            <span aria-hidden="true" style={{position:'absolute',bottom:scale.zero+'%',left:0,right:0,height:1,background:neutral(dark)}}/>
-            {chart.target!==null&&<span aria-hidden="true" style={{position:'absolute',bottom:scale.position(chart.target)+'%',left:0,right:0,borderTop:'2px dashed '+neutral(dark),zIndex:2}}/>}
-            {row.values.map((value,column)=>{
-              const geometry=barGeometry(value,scale),text=value===null?'Sin valor':format(value,column,first+index);
-              return <div key={column} role="img" title={series[column].label+' · '+text} aria-label={row.label+' · '+series[column].label+' · '+text}
-                style={{flex:1,position:'relative',minWidth:0}}>
-                {geometry&&<span aria-hidden="true" style={{position:'absolute',bottom:geometry.start+'%',height:geometry.size===0?2:geometry.size+'%',
-                  left:'10%',right:'10%',background:series[column].color,borderRadius:2}}/>}
-              </div>;
-            })}
-          </div>
-          {hourly?<span aria-hidden="true" style={{fontSize:10,color:neutral(dark)}}>{index%6===0?row.label.slice(0,2):''}</span>
-            :<div style={{display:'grid',textAlign:'center',gap:2,fontSize:11}}>
-              <CategoryLabel row={row} actions={actions}/>
-              {series.length===1&&<ValueLabel value={row.values[0]} text={format(row.values[0],0,first+index)} visible={chart.values||row.values[0]===null}/>}
-            </div>}
-        </div>)}
+      <div className="omni-chart-columns__plot" role="group" aria-label="Gráfico de columnas"
+        style={{gridTemplateColumns:'repeat('+Math.max(1,visibleRows.length)+',minmax(0,1fr))',gap:hourly?2:5}}>
+        {chart.grid&&marks.map(tick=><span key={tick} className="omni-chart-columns__rule" aria-hidden="true"
+          style={{bottom:scale.position(tick)+'%',borderColor:border(dark)}}/>)}
+        {chart.target!==null&&<span className="omni-chart-columns__rule" aria-hidden="true"
+          style={{bottom:scale.position(chart.target)+'%',borderColor:neutral(dark),borderTopStyle:'dashed'}}/>}
+        {visibleRows.map((row,index)=>{
+          const filters=row.filters;
+          const choose=hourly?()=>setHour(row.key):actions&&filters?.length?()=>actions.filter(filters):undefined;
+          const label=row.label+' · '+row.values.map((value,column)=>series.length>1?series[column].label+' '+format(value,column,first+index):format(value,column,first+index)).join(' · ');
+          const bars=row.values.map((value,column)=>{
+            const geometry=barGeometry(value,scale);
+            return <span key={column} style={{flex:1,position:'relative',minWidth:0}}>
+              {geometry&&<span aria-hidden="true" style={{position:'absolute',bottom:geometry.start+'%',height:geometry.size===0?2:geometry.size+'%',
+                left:'8%',right:'8%',background:series[column].color,borderRadius:'3px 3px 1px 1px'}}/>}
+            </span>;
+          });
+          return choose?<button key={row.key} type="button" className="omni-chart-columns__bars" aria-label={hourly?label:'Filtrar por '+label}
+            title={label} aria-pressed={hourly?index===selectedHour:undefined} onClick={choose}>{bars}</button>
+            :<div key={row.key} className="omni-chart-columns__bars" role="img" aria-label={label} title={label}>{bars}</div>;
+        })}
+      </div>
+      <div className="omni-chart-columns__labels" aria-hidden="true" style={{gridTemplateColumns:'repeat('+visibleRows.length+',minmax(0,1fr))'}}>
+        {visibleRows.map((row,index)=><span key={row.key} title={row.label}>{hourly?(index%6===0?row.label.slice(0,2):''):row.label}</span>)}
       </div>
     </div>
     {hourly&&<PointDetails label={rows[selectedHour].label} value={rows[selectedHour].values[0]===null?'Sin valor':format(rows[selectedHour].values[0],0,selectedHour)} dark={dark}>
@@ -186,17 +190,19 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
 }
 
 export function StackedChart({rows,series,format,dark,percent,showLegend=true,actions}:{rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;percent:boolean;showLegend?:boolean;actions?:ChartActions}){
+  const {page,pageCount,first,visibleRows,setPage}=useRowPage(rows,4);
   const stacks=stackChartValues(rows.map(row=>row.values),percent);
   if(!stacks)return <HorizontalChart rows={rows} series={series} format={format} dark={dark} showLegend={showLegend} actions={actions}/>;
   const scale=chartScale(stacks.flatMap(row=>row.map(segment=>segment.end)),percent?{maximum:100}:{});
   return <div role="group" aria-label={percent?'Barras apiladas al 100 %':'Barras apiladas'} style={{display:'grid',gap:12,minWidth:0}}>
     {showLegend&&<ChartLegend series={series}/>}
     <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:neutral(dark)}}><span>0</span><span>{percent?'100 %':axisLabel(scale.max)}</span></div>
-    {rows.map((row,index)=><div key={row.key} style={{display:'grid',gap:5}}>
+    {visibleRows.map((row,offset)=>{const index=first+offset;return <div key={row.key} style={{display:'grid',gap:5}}>
       <div style={{fontSize:12}}><CategoryLabel row={row} actions={actions}/></div>
       <div style={{position:'relative',height:22,background:dark?'#303B4B':'#EFF2F6',borderRadius:4,overflow:'hidden'}}>{stacks[index].map((segment,column)=><span key={column} title={series[column].label+': '+format(row.values[column],column,index)+(percent?' · '+(segment.end-segment.start).toFixed(1)+' %':'')} style={{position:'absolute',left:scale.position(segment.start)+'%',width:(scale.position(segment.end)-scale.position(segment.start))+'%',height:'100%',background:series[column].color,borderRight:segment.end>segment.start?'1px solid '+(dark?'#252D38':'#FFFFFF'):undefined}}/>)}</div>
       <div style={{display:'flex',gap:'4px 12px',flexWrap:'wrap',fontSize:11,color:neutral(dark)}}>{row.values.map((value,column)=><span key={column}>{series[column].label}: {format(value,column,index)}</span>)}</div>
-    </div>)}
+    </div>;})}
+    <ChartPager page={page} count={pageCount} first={first} shown={visibleRows.length} total={rows.length} setPage={setPage} dark={dark}/>
   </div>;
 }
 
@@ -205,15 +211,15 @@ export function HourHeatmap({rows,series,format,dark,presentation}:{rows:ChartRo
   const scale=chartScale(rows.flatMap(row=>row.values),chart);
   const color=series[0]?.color||chartColor(0,dark,chart.palette);
   return <div role="group" aria-label="Actividad por hora" style={{display:'grid',gap:8}}>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(54px,1fr))',gap:5}}>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:5}}>
       {rows.map((row,index)=>{
         const value=row.values[0],geometry=barGeometry(value,scale);
-        return <div key={row.key} title={row.label+': '+format(value,0,index)} style={{position:'relative',minHeight:46,display:'grid',placeItems:'center',alignContent:'center',gap:2,border:'1px solid '+border(dark),borderRadius:5,overflow:'hidden'}}>
-          {geometry&&<span aria-hidden="true" style={{position:'absolute',inset:0,background:color,opacity:.07+.26*geometry.size/100}}/>}
+        return <div key={row.key} title={row.label+': '+format(value,0,index)} style={{position:'relative',minHeight:34,display:'grid',placeItems:'center',alignContent:'center',gap:2,border:'1px solid '+border(dark),borderRadius:5,overflow:'hidden'}}>
+          {geometry&&<span aria-hidden="true" style={{position:'absolute',inset:0,background:color,opacity:.06+.44*geometry.size/100}}/>}
           <span style={{position:'relative',fontSize:11}}>{row.label}</span><strong style={{position:'relative',fontSize:12,fontVariantNumeric:'tabular-nums'}}>{value===null?'Sin valor':format(value,0,index)}</strong>
         </div>;
       })}
     </div>
-    <div style={{display:'flex',alignItems:'center',gap:6,fontSize:11,color:neutral(dark)}}><span>Magnitud baja</span>{[.07,.15,.23,.33].map(opacity=><span key={opacity} style={{width:15,height:12,background:color,opacity,border:'1px solid '+border(dark)}}/>)}<span>Alta</span></div>
+    <div style={{display:'flex',alignItems:'center',gap:6,fontSize:11,color:neutral(dark)}}><span>Magnitud baja</span>{[.06,.20,.34,.50].map(opacity=><span key={opacity} style={{width:15,height:12,background:color,opacity,border:'1px solid '+border(dark)}}/>)}<span>Alta</span></div>
   </div>;
 }
