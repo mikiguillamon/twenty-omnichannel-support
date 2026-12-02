@@ -26,8 +26,8 @@ Client roles need read access to dashboard definitions and the business objects 
 
 ## Verification and limitations
 
-The base implementation at commit `70075a664a648955a03d08ac977c99a78bebfab0` passed [295 automated tests, TypeScript, schema validation, Twenty SDK build and license packaging](https://github.com/mikiguillamon/twenty-omnichannel-support/actions/runs/46714157616). The release workflow repeats the build and tests with the release version.
+The release candidate passed 303 automated tests, TypeScript, schema validation, the Twenty SDK build and license packaging. [Release PR checks](https://github.com/mikiguillamon/twenty-omnichannel-support/pull/38/checks)
 
-Real Twenty host verification remains necessary: pointer dragging/resizing, responsive layouts, actual role restrictions, menu synchronization and two-workspace template import. If the host does not expose synchronous grid geometry, use card-target moves, keyboard arrows and the inspector. Per-dashboard individual/team sharing and a third-party chart runtime are not part of this version. No WCAG conformance claim is made.
+On local Twenty 2.50.0 hosts, the upgrade from 1.8.0 preserved the installed application's identifiers and a saved dashboard. A Member opened a published dashboard from the shared menu and saw the same company count as the administrator. The template checks also validated a field mapping between two workspaces with different schemas. Pointer dragging and resizing, field-level role restrictions and assistive technology still need acceptance testing. Keyboard positioning, undo and redo were verified in Studio.
 
 Use the [2.0 acceptance checklist](QA_2_0_0.md) before rolling out to customer workspaces. Check the installed version after Marketplace synchronization.
