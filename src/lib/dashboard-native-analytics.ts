@@ -66,15 +66,6 @@ function datePredicates(source:DashboardSource,widget:DashboardWidget,range:Rang
   }
   return [field.key+'[gte]:'+range.from.toISOString(),field.key+'[lt]:'+range.to.toISOString()];
 }
-/** null means the native grammar cannot represent the exact local predicate. */
-export function nativeRecordFilter(source:DashboardSource,widget:DashboardWidget,period:Period,now=new Date()):string|null{
-  if(source.key!==widget.source||!isSource(source.key)||workspaceWidgetFields(widget).some(key=>!source.fields.has(key)))return null;
-  const filters=widget.filters.map(filter=>filterPredicate(source,filter));
-  const dates=datePredicates(source,widget,getRange(widget.periodOverride??period,now));
-  if(dates===null||filters.some(value=>value===null))return null;
-  const parts=[...(filters as string[]),...dates];
-  return parts.length?'and('+parts.join(',')+')':'';
-}
 function numberValue(value:unknown):number|null{
   if(value===null)return null;
   if(typeof value==='number'&&Number.isFinite(value))return value;

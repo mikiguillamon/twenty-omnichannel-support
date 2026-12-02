@@ -54,6 +54,46 @@ test('resize and out-of-bounds moves cannot overlap or create unbounded rows',()
   assert.equal(model.moveDashboardWidgetTo(d,'widget-a',NaN,0),d);
 });
 
+test('drag resizing accepts intermediate grid columns and preserves them after reload',()=>{
+  const start=model.layoutDashboard(fixture());
+  const five=model.resizePositionedWidget(start,'widget-a',5,4);
+  assert.equal(five.widgets[0].width,5);
+  assert.equal(model.normalizeDashboard(five).widgets[0].width,5);
+  assertLayout(five);
+});
+
+test('desktop, tablet and narrow canvas deltas snap to the observed track pitch',async()=>{
+  const {previewCanvasDrag,canvasActionAtCell}=await import('../src/lib/dashboard-canvas.ts');
+  const start=model.layoutDashboard(fixture());
+  for(const width of [1272,672,480]){
+    const dx=(width+12)/12*2;
+    const moved=previewCanvasDrag(start,'widget-c','move',dx,60,width);
+    assert.deepEqual(moved.widgets[2].position,{x:2,y:6});
+    const resized=previewCanvasDrag(start,'widget-a','resize',-dx/2,120,width);
+    assert.deepEqual(rect(resized.widgets[0]),{x:0,y:0,w:5,h:5});
+    assertLayout(moved);assertLayout(resized);
+  }
+  assert.equal(previewCanvasDrag(start,'widget-a','move',4,0,0),start);
+  assert.equal(previewCanvasDrag(start,'widget-a','move',1,1,672),start);
+  const chosen=canvasActionAtCell(start,'widget-c','move',3,9);
+  assert.deepEqual(chosen.widgets[2].position,{x:3,y:9});
+  const corner=canvasActionAtCell(start,'widget-c','resize',4,10);
+  assert.deepEqual(rect(corner.widgets[2]),{x:0,y:5,w:5,h:6});
+  const history=model.applyDraftChange(model.createDraftHistory(start),()=>chosen);
+  assert.deepEqual(model.undoDraft(history).present,start);
+});
+
+test('mobile before/after exchanges adjacent widgets in the order shown by the viewer',async()=>{
+  const {stepCanvasWidget}=await import('../src/lib/dashboard-canvas.ts');
+  const start=model.layoutDashboard(fixture());
+  const sorted=d=>[...d.widgets].sort((a,b)=>a.position.y-b.position.y||a.position.x-b.position.x).map(w=>w.id);
+  const moved=stepCanvasWidget(start,'widget-a',1);
+  assert.deepEqual(sorted(moved),['widget-b','widget-a','widget-c']);
+  assert.deepEqual(sorted(stepCanvasWidget(moved,'widget-a',-1)),sorted(start));
+  assert.equal(stepCanvasWidget(start,'widget-a',-1),start);
+  assertLayout(moved);
+});
+
 test('mixed layouts preserve valid explicit positions; new widgets get a free position',()=>{
   const d=model.layoutDashboard(fixture());
   const appended=model.layoutDashboard({...d,widgets:[...d.widgets,{...model.makeWidget('kpi'),id:'widget-d'}]});

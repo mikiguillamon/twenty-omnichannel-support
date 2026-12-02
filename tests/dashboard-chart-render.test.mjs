@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ts from 'typescript';
+import { makeWidget } from '../src/lib/dashboard-model.ts';
+import { defaultAnalysisQuery } from '../src/lib/dashboard-advanced-config.ts';
+
+const loader=registerHooks({load(url,context,next){
+  if(!url.endsWith('.tsx'))return next(url,context);
+  const source=ts.transpileModule(readFileSync(new URL(url),'utf8'),{compilerOptions:{
+    jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,
+  }}).outputText;
+  return {format:'module',source,shortCircuit:true};
+}});
+const { DashboardVisualization }=await import('../src/front-components/dashboard-visualization.tsx');
+loader.deregister();
+const render=(widget,native)=>renderToStaticMarkup(createElement(DashboardVisualization,{
+  widget,native,period:{key:'all'},dark:false,actions:{filter(){}},
+}));
+const summary=(points)=>({kind:'summary',summary:{points,value:9,previous:null,complete:true,total:4,
+  overlappingGroups:false,groupValues:points.map(p=>p.name)}});
+const noGrid=html=>assert.doesNotMatch(html,/<table\b|\bCSV\b|en tabla|Ver registros/i);
+
+test('a saved table renders a signed ranking, with category filters, null and zero preserved',()=>{
+  const widget={...makeWidget('table','companies'),aggregation:'sum',valueField:'score',groupBy:'city'};
+  const html=render(widget,summary([{name:'Norte',value:8},{name:'Sur',value:-3},{name:'Este',value:0},{name:'Oeste',value:null}]));
+  noGrid(html);
+  for(const label of ['Norte','Sur','Este','Oeste','Filtrar por Norte','Sin valor','-3'])assert(html.includes(label),label);
+  assert.match(html,/Gráfico de barras|Ranking/);
+});
+
+test('legacy grouped analyses retain every series on independent scales, including an incompatible stack',()=>{
+  const query={...defaultAnalysisQuery(),mode:'grouped',dimensions:['city'],metrics:[
+    {field:'amount',aggregation:'sum',label:'Ventas (€)'},{field:'hours',aggregation:'avg',label:'Duración (h)'}]};
+  const data={kind:'analysis',analysis:{recordCount:5,overlap:false,columns:query.metrics,rows:[
+    {key:'["Norte"]',label:'Norte',values:[10000,2.5]},{key:'["Sur"]',label:'Sur',values:[-20,null]},
+  ]}};
+  for(const visual of ['table','stackedPercent']){
+    const html=render({...makeWidget('analysis','companies'),query:{...query,visual}},data);
+    noGrid(html);
+    assert.match(html,/Ventas \(€\)/);assert.match(html,/Duración \(h\)/);
+    assert.match(html,/10[.  ]?000/);assert.match(html,/2,5/);assert.match(html,/Sin valor/);
+    assert.equal((html.match(/aria-label="Gráfico de barras"/g)??[]).length,2);
+  }
+});
+
+test('timelines and donuts expose exact values without a table',()=>{
+  const points=[{name:'2026-01-01',value:3},{name:'2026-01-02',value:null},{name:'2026-01-03',value:6}];
+  for(const kind of ['line','area','donut']){
+    const html=render(makeWidget(kind,'companies'),summary(points));
+    noGrid(html);
+    assert(html.includes('2026-01-01'));assert(html.includes('2026-01-03'));
+  }
+});
+
+test('all 24 hours fit one column plot and offer exact values by hour',()=>{
+  const points=Array.from({length:24},(_,i)=>({name:String(i).padStart(2,'0')+':00',value:i===0?null:i}));
+  const html=render(makeWidget('hour','companies'),summary(points));
+  assert.match(html,/repeat\(24,minmax\(0,1fr\)\)/);
+  assert.match(html,/Consultar valor por hora/);
+  assert.match(html,/00:00 · Sin valor/);
+  assert.match(html,/23:00 · 23/);
+  noGrid(html);
+});
+
+test('a high-cardinality ranking and an all-zero donut keep the individual categories reachable',()=>{
+  const points=Array.from({length:11},(_,i)=>({name:'Grupo '+i,value:0}));
+  for(const kind of ['table','donut']){
+    const html=render(makeWidget(kind,'companies'),summary(points));
+    assert.match(html,/1–8 de 11/);
+    assert.match(html,/Siguiente/);
+    noGrid(html);
+  }
+});
+
+test('all-time KPIs omit previous-period feedback and null stays distinct from a measured zero',()=>{
+  const html=render({...makeWidget('kpi'),compare:true},summary([]));
+  assert.doesNotMatch(html,/período anterior|comparación disponible/);
+  const data=summary([]);
+  data.summary.value=null;
+  assert.match(render(makeWidget('kpi'),data),/Sin valor/);
+  data.summary.value=0;
+  assert.doesNotMatch(render(makeWidget('kpi'),data),/Sin valor/);
+});
+
+test('moving a widget skips its chart, while data, query, appearance and filter actions invalidate it',()=>{
+  const widget=makeWidget('bar','companies');
+  const props={widget,period:{key:'7d'},dark:false,native:summary([{name:'Norte',value:1}]),actions:{filter(){}}};
+  const moved={...props,widget:{...widget,position:{x:4,y:3},width:8,height:5},period:{key:'7d'}};
+  assert.equal(DashboardVisualization.compare(props,moved),true);
+  for(const changed of [
+    {...moved,native:summary([{name:'Norte',value:2}])},
+    {...moved,widget:{...widget,groupBy:'category'}},
+    {...moved,widget:{...widget,appearance:{accent:'#112233'}}},
+    {...moved,actions:{filter(){}}},{...moved,period:{key:'30d'}},
+  ])assert.equal(DashboardVisualization.compare(props,changed),false);
+});
+
+test('Twenty can draw each donut sector once, including a complete circle, without pathLength normalization',()=>{
+  const widget=makeWidget('donut','companies');
+  const html=render(widget,summary([3,2,2,1].map((value,index)=>({name:'Grupo '+index,value}))));
+  assert.doesNotMatch(html,/pathLength|stroke-dasharray|stroke-dashoffset/);
+  const arcs=[...html.matchAll(/<path[^>]*\bd="([^"]+)"/g)].map(match=>match[1]);
+  assert.equal(arcs.length,4);
+  assert(arcs.every(d=>(d.match(/A61 61/g)??[]).length===1));
+  assert.match(arcs[0],/^M80 19 A61 61 0 0 1 123\.13\d* 123\.13/);
+  assert.match(arcs[3],/80 19$/);
+  const whole=render(widget,summary([{name:'Único',value:1}]));
+  const circle=whole.match(/<path[^>]*\bd="([^"]+)"/)?.[1];
+  assert.equal(circle,'M80 19 A61 61 0 0 1 80 141 A61 61 0 0 1 80 19');
+  assert.doesNotMatch(whole,/<text\b/);
+});
+
+test('responsive timeline strokes are set in CSS and markers use fixed pixel sizes',()=>{
+  const html=render(makeWidget('line','companies'),summary([{name:'A',value:0},{name:'B',value:4}]));
+  assert.match(html,/<path[^>]*style="[^"]*vector-effect:non-scaling-stroke/);
+  assert.doesNotMatch(html,/<circle\b/);
+});

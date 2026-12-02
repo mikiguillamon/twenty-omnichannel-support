@@ -71,14 +71,40 @@ export async function persistDashboard(client:RestApiClient,dashboard:Dashboard,
     await client.patch('/rest/supportDashboards/'+encodeURIComponent(recordId),{configJson});
     return recordId;
   }
-  const response:unknown=await client.post('/rest/supportDashboards',{
-    dashboardKey:keyFor(normalized.id),configJson,enabled:true,
-  });
-  const root=response&&typeof response==='object'?response as Record<string,unknown>:{};
-  const data=root.data&&typeof root.data==='object'?root.data as Record<string,unknown>:root;
-  const row=data.createSupportDashboard as {id?:unknown}|undefined;
-  if(typeof row?.id!=='string')throw Error('DASHBOARD_SAVE_RESPONSE');
-  return row.id;
+  const dashboardKey=keyFor(normalized.id);
+  try {
+    const response:unknown=await client.post('/rest/supportDashboards',{dashboardKey,configJson,enabled:true});
+    const root=response&&typeof response==='object'?response as Record<string,unknown>:{};
+    const data=root.data&&typeof root.data==='object'?root.data as Record<string,unknown>:root;
+    const row=data.createSupportDashboard as {id?:unknown}|undefined;
+    if(typeof row?.id!=='string')throw Error('DASHBOARD_SAVE_RESPONSE');
+    return row.id;
+  } catch (error) {
+    const status=error&&typeof error==='object'&&'status' in error?error.status:undefined;
+    if(typeof status==='number'&&status<500&&status!==408)throw error;
+    // A disconnected request can already have committed. Confirm the exact submitted
+    // bytes, including its timestamp, through the same client's object permissions.
+    const records=await fetchAllRestRecords<DashboardRecord>(client,'supportDashboards','id,dashboardKey,configJson,enabled',
+      'dashboardKey[eq]:'+JSON.stringify(dashboardKey)).catch(()=>[]);
+    const [row]=records;
+    if(records.length===1&&row.dashboardKey===dashboardKey&&row.enabled===true&&row.configJson===configJson&&typeof row.id==='string')return row.id;
+    throw error;
+  }
+}
+
+export function previousDefaultDashboards(dashboard:Dashboard, stored:readonly StoredDashboard[]):StoredDashboard[] {
+  if(!dashboard.isDefault)return [];
+  return stored.filter(row=>row.dashboard.id!==dashboard.id&&row.dashboard.isDefault&&row.settingId);
+}
+
+export async function saveDashboardWithDefaults(client:RestApiClient, dashboard:Dashboard, stored:readonly StoredDashboard[],
+  onConfirmed:(entry:StoredDashboard)=>void):Promise<void> {
+  async function write(next:Dashboard,previous:StoredDashboard|undefined) {
+    const id=await persistDashboard(client,next,previous?.storage==='dedicated'?previous.settingId:null);
+    onConfirmed({settingId:id,storage:'dedicated',dashboard:next});
+  }
+  await write(dashboard,stored.find(row=>row.dashboard.id===dashboard.id));
+  for(const row of previousDefaultDashboards(dashboard,stored))await write({...row.dashboard,isDefault:false},row);
 }
 
 export async function removeDashboard(client:RestApiClient,recordId:string):Promise<void>{

@@ -12,7 +12,6 @@ export function activeViewPeriod(dashboard:Dashboard|null,override:ViewPeriod|un
 }
 export type ChartActions={
   filter:(filters:DashboardFilter[])=>void;
-  records:(filters:DashboardFilter[])=>void;
 };
 
 export function categoryFilter(field:string,value:unknown):DashboardFilter[]|undefined {
@@ -59,15 +58,4 @@ export function withExploration(widget:DashboardWidget,filters:readonly Explorat
   if(!matching.length)return widget;
   return {...widget,filters:[...widget.filters,...matching.map(({field,operator,value})=>({field,operator,value}))]
     .filter((f,index,all)=>all.findIndex(other=>other.field===f.field&&other.operator===f.operator&&other.value===f.value)===index)};
-}
-
-function csvCell(value:string|number|null):string{
-  if(value===null)return '';
-  if(typeof value==='number')return Number.isFinite(value)?String(value):'';
-  // Spreadsheet formula injection is possible even in quoted CSV cells.
-  const text=/^[\s\u0000-\u001f]*[=+\-@]|^[\t\r\n]/u.test(value)?"'"+value:value;
-  return '"'+text.replace(/"/g,'""')+'"';
-}
-export function dashboardCsv(headers:string[],rows:(string|number|null)[][]):string{
-  return '\uFEFF'+[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
 }
