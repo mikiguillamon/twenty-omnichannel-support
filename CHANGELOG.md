@@ -1,3 +1,10 @@
+## 2.1.0 — Rediseño de Dashboard Studio
+
+- La galería crea widgets con un objeto, campos compatibles y un título sugerido. El inspector permite cambiar sus datos, presentación y posición.
+- El lienzo conserva las 12 columnas al abrir el inspector en escritorio. Las tarjetas se pueden arrastrar, redimensionar y ordenar con el teclado. En móvil se muestran en una columna con controles de orden y tamaño.
+- Se retiran las tablas de detalle, el explorador de registros y la copia de CSV. Los widgets de tabla ya guardados se presentan como gráficos de barras.
+- Las series y los anillos se adaptan al espacio de la tarjeta. El editor conserva el foco del teclado al reordenar un widget y permite recuperar el borrador o descartarlo desde una pantalla táctil.
+
 ## 2.0.0 — Dashboard Studio y experiencia operativa
 
 - Cuadrícula de 12 columnas con coordenadas persistentes, resolución de colisiones, previsualización del movimiento, inspector de posición e historial de hasta 50 operaciones. La edición y la vista de cliente permanecen separadas.
