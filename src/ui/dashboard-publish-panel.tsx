@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { copyToClipboard, openCommandConfirmationModal } from 'twenty-sdk/front-component';
+import { copyToClipboard } from 'twenty-sdk/front-component';
 import { getDashboardPublication, publishDashboardLink, updateDashboardLink, unpublishDashboardLink } from '../lib/dashboard-navigation.ts';
 import { DEFAULT_NAVIGATION_ICON } from '../lib/navigation-icons.ts';
 import { NavigationIconPicker, NavigationIconPreview } from './navigation-icon-picker.tsx';
+import { DashboardConfirmation } from './dashboard-confirmation.tsx';
 
 type Publication=Awaited<ReturnType<typeof getDashboardPublication>>;
 type Props={dashboard:{id:string;title:string};onClose:()=>void;styles:{card:CSSProperties;field:CSSProperties;btn:CSSProperties;primary:CSSProperties;muted:string;accent:string}};
@@ -24,6 +25,9 @@ export function DashboardPublishPanel({dashboard,onClose,styles}:Props){
   const [notice,setNotice]=useState('');
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
+  const [removalId,setRemovalId]=useState<string|null>(null);
+  const removeButton=useRef<HTMLButtonElement>(null);
+  const restoreRemoveFocus=useRef(false);
   const live=useRef(false);
   const request=useRef(0);
   const lock=useRef(false);
@@ -42,6 +46,11 @@ export function DashboardPublishPanel({dashboard,onClose,styles}:Props){
     finally{if(live.current&&seq===request.current)setLoading(false);}
   }
   useEffect(()=>{live.current=true;void load();return()=>{live.current=false;request.current++;};},[dashboard.id]);
+  useEffect(()=>{
+    if(!removalId&&restoreRemoveFocus.current){
+      restoreRemoveFocus.current=false;removeButton.current?.focus?.();
+    }
+  },[removalId]);
   const entry=status?.managed.find(item=>item.id===selected);
   const canWrite=Boolean(status?.canManage&&!loading&&!busy);
   async function save(){
@@ -59,16 +68,23 @@ export function DashboardPublishPanel({dashboard,onClose,styles}:Props){
     finally{lock.current=false;if(live.current)setBusy(false);}
   }
   async function remove(){
-    if(!entry||!canWrite||lock.current)return;
+    if(!entry||entry.id!==removalId||!canWrite||lock.current||!live.current)return;
     lock.current=true;setBusy(true);setNotice('');setError('');
+    setRemovalId(null);
     try{
-      const confirm=await openCommandConfirmationModal({title:'¿Retirar este acceso?',subtitle:'Se elimina únicamente el enlace compartido; el dashboard y sus datos se conservan.',confirmButtonText:'Retirar',confirmButtonAccent:'danger'});
-      if(confirm!=='confirm'||!live.current)return;
+      const current=await getDashboardPublication(dashboard.id);
+      if(!live.current)return;
+      if(!current.canManage)throw Error('LAYOUTS_REQUIRED');
+      if(!current.managed.some(row=>row.id===entry.id))throw Error('LINK_NOT_MANAGED');
       await unpublishDashboardLink(entry.id);
       if(live.current){setNotice('Acceso retirado.');await load();}
     }catch(cause){if(live.current){setStatus(null);setError(message(cause));}}
     finally{lock.current=false;if(live.current)setBusy(false);}
   }
+  if(removalId&&entry?.id===removalId)return <DashboardConfirmation title="¿Retirar este acceso?"
+    description={'El enlace «'+entry.name+'» se retirará del menú compartido. El dashboard y sus datos se conservarán.'}
+    confirmLabel="Retirar" styles={styles} onConfirm={()=>void remove()}
+    onCancel={()=>{restoreRemoveFocus.current=true;setRemovalId(null);}}/>;
   return <section aria-label="Publicar dashboard" aria-busy={loading||busy} style={{...card,display:'grid',gap:13}}>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',justifyContent:'space-between',alignItems:'start'}}>
       <div><strong style={{fontSize:15}}>Publicar en el menú de Twenty</strong><p style={{fontSize:12,color:muted,margin:'4px 0 0'}}>Acceso compartido en la raíz del workspace · modo consulta</p></div>
@@ -92,7 +108,8 @@ export function DashboardPublishPanel({dashboard,onClose,styles}:Props){
             <p style={{fontSize:12,lineHeight:1.55,margin:0}}>El enlace no concede permisos adicionales. Cada usuario verá los datos autorizados por su rol de Twenty.</p>
           </div>
         </div>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={primary} disabled={!canWrite||!name.trim()} onClick={()=>void save()}>{busy?'Aplicando…':entry?'Guardar acceso':'Publicar acceso'}</button>{entry&&<button type="button" style={btn} disabled={!canWrite} onClick={()=>void remove()}>Retirar acceso</button>}</div>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={primary} disabled={!canWrite||!name.trim()} onClick={()=>void save()}>{busy?'Aplicando…':entry?'Guardar acceso':'Publicar acceso'}</button>{entry&&<button ref={removeButton} type="button" style={btn} disabled={!canWrite}
+          onClick={()=>{if(canWrite&&!lock.current)setRemovalId(entry.id);}}>Retirar acceso</button>}</div>
       </>}
       <label style={{fontSize:12}}>Enlace de consulta<input readOnly style={field} value={status.link}/></label>
       <div><button type="button" style={btn} disabled={busy} onClick={()=>void copyToClipboard(status.link).then(()=>setNotice('Enlace copiado.')).catch(()=>setError('No se pudo copiar. Selecciona el campo del enlace.'))}>Copiar enlace</button></div>

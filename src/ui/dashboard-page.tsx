@@ -4,6 +4,7 @@ import { changeWidgetGrouping, changeWidgetSource, createWidgetDraft, referenceD
 import { WidgetGallery, widgetTypes } from './dashboard-widget-gallery.tsx';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
 import { DashboardTemplateReview } from './dashboard-template-review.tsx';
+import { DashboardConfirmation } from './dashboard-confirmation.tsx';
 import { DashboardPublishPanel } from './dashboard-publish-panel.tsx';
 import { DashboardCanvasControls } from './dashboard-canvas-controls.tsx';
 import { canvasOrder, stepCanvasWidget, canvasActionAtCell, previewCanvasDrag, GRID_ROW_HEIGHT, GRID_GAP, type CanvasAction } from '../lib/dashboard-canvas.ts';
@@ -13,7 +14,7 @@ import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
 import { createNativePlan, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { copyToClipboard, openCommandConfirmationModal, useColorScheme, useLocation, useUserId } from 'twenty-sdk/front-component';
+import { copyToClipboard, useColorScheme, useLocation, useUserId } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import {
   WIDGET_LABELS, PERIOD_LABELS, MAX_DASHBOARDS, MAX_WIDGETS, MAX_WIDGET_FILTERS,
@@ -44,6 +45,12 @@ const CALCULATIONS: Record<DashboardWidget['aggregation'], string> = {
 const WIDTHS=Array.from({length:10},(_,i)=>i+3);
 type GridGesture={id:string;pointerId:number;mode:CanvasAction;base:Dashboard;startX:number;startY:number;width:number;captured:boolean};
 type GesturePreview={id:string;layout:Dashboard};
+const confirmationCopy = {
+  discard: {title:'¿Descartar cambios?',description:'Se perderán los cambios del borrador que todavía no has guardado.',confirmLabel:'Descartar',cancelLabel:'Seguir editando'},
+  archive: {title:'¿Archivar este dashboard?',description:'El dashboard dejará de mostrarse. Sus datos se conservarán. Retira antes los accesos del menú que ya no necesites.',confirmLabel:'Archivar',cancelLabel:'Cancelar'},
+  template: {title:'¿Copiar plantilla portable?',description:'La copia incluye títulos, etiquetas y textos. Revisa su contenido antes de compartirla. Los filtros, valores de porcentaje y enlaces se omiten.',confirmLabel:'Copiar plantilla',cancelLabel:'Cancelar'},
+} as const;
+type DashboardConfirmationAction = keyof typeof confirmationCopy;
 type SourceResult = { signature: string; data?: Dataset; error?: string };
 type NativeResult = { signature: string; result?: NativeDashboardResult; fallback?: boolean; error?: string };
 type FilterDraft = DashboardFilter & { index?: number };
@@ -205,17 +212,26 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const [loading,setLoading]=useState(!previewDashboard);
   const [loadError,setLoadError]=useState('');
   const [previewing,setPreviewing]=useState(false);
+  const [confirmation,setConfirmation]=useState<{action:DashboardConfirmationAction;id:string}|null>(null);
+  const commandButton=useRef<HTMLButtonElement>(null);
+  const restoreCommandFocus=useRef(false);
+  useEffect(()=>{
+    if(!confirmation&&restoreCommandFocus.current){
+      restoreCommandFocus.current=false;
+      commandButton.current?.focus?.();
+    }
+  },[confirmation]);
   useEffect(()=>{
     const node=gridRef.current;
     observedGridWidth.current=0;
-    if(!editing||previewing||!node||typeof ResizeObserver==='undefined')return;
+    if(!editing||previewing||confirmation||!node||typeof ResizeObserver==='undefined')return;
     let active=true;
     const observer=new ResizeObserver(entries=>{
       if(active&&entries[0])observedGridWidth.current=entries[0].contentRect.width;
     });
     observer.observe(node);
     return ()=>{active=false;observer.disconnect();};
-  },[editing,previewing]);
+  },[editing,previewing,confirmation]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [feedback,setFeedback]=useState('');
@@ -391,17 +407,26 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     setToolsOpen(false);setAddSource('');setDraft(dashboard);
     setEditing(true);setEditingWidget(null);setLibraryOpen(false);setFeedback('');setError('');
   }
-  async function cancelEdit(){
-    if(!isStudio||busy)return;
+  function closeDraft(){
     clearGesture();
-    if(dirty){
-      const result=await openCommandConfirmationModal({
-        title:'¿Descartar cambios?',subtitle:'Se perderán los cambios del borrador que no se han guardado.',
-        confirmButtonText:'Descartar',confirmButtonAccent:'danger',
-      });
-      if(result!=='confirm')return;
-    }
     setToolsOpen(false);setDraft(null);setEditing(false);setEditingWidget(null);setLibraryOpen(false);setError('');
+  }
+  function cancelEdit(){
+    if(!isStudio||!draft||busy)return;
+    if(dirty)setConfirmation({action:'discard',id:draft.id});
+    else closeDraft();
+  }
+  function cancelConfirmation(){
+    restoreCommandFocus.current=true;
+    setConfirmation(null);
+  }
+  function confirmCommand(){
+    if(!isStudio||!confirmation||dashboard?.id!==confirmation.id||busy)return;
+    const {action}=confirmation;
+    setConfirmation(null);
+    if(action==='discard')closeDraft();
+    else if(action==='archive')void archive();
+    else void copyTemplate();
   }
   function mutate(updater:(d:Dashboard)=>Dashboard){
     if(!isStudio||!editing||busy)return;
@@ -554,11 +579,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   }
   async function archive(){
     if(!isStudio||editing||!selected?.settingId||busy)return;
-    const result=await openCommandConfirmationModal({
-      title:'¿Archivar este dashboard?',subtitle:'Dejará de mostrarse. Retira antes los accesos del menú que ya no necesites: no se eliminan automáticamente. Sus datos se conservan.',
-      confirmButtonText:'Archivar',confirmButtonAccent:'danger',
-    });
-    if(result!=='confirm')return;
     setBusy(true);setError('');
     try{
       const api=new RestApiClient();
@@ -590,8 +610,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   }
   async function copyTemplate(){
     if(!isStudio||!dashboard)return;
-    const result=await openCommandConfirmationModal({title:'¿Copiar plantilla portable?',subtitle:'Se omiten los filtros, valores de porcentaje y enlaces. Revisa los títulos, etiquetas y textos antes de compartir la configuración.',confirmButtonText:'Copiar plantilla'});
-    if(result!=='confirm')return;
     try{await copyToClipboard(exportDashboardTemplate(dashboard));setFeedback('Plantilla copiada. Importa el JSON en el workspace de destino.');}
     catch{setError('No se pudo copiar la plantilla. Comprueba el tamaño y los permisos del portapapeles.');}
   }
@@ -818,6 +836,10 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     </section>;
   }
 
+  if(isStudio&&dashboard&&confirmation?.id===dashboard.id)return <div key="dashboard-confirmation" style={{...basic,minWidth:0}}>
+    <DashboardConfirmation {...confirmationCopy[confirmation.action]} styles={{card,btn,primary,muted}} onConfirm={confirmCommand} onCancel={cancelConfirmation}/>
+  </div>;
+
   if(isStudio&&previewing&&dashboard)return <div style={{...basic,minWidth:0}}>
     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap',padding:12,borderBottom:'1px solid '+border}}>
       <div><strong style={{fontSize:13}}>Vista cliente</strong><p style={{fontSize:12,color:muted,margin:'4px 0 0'}}>Vista previa con los permisos de tu sesión actual. No guarda ni publica cambios.</p></div>
@@ -842,10 +864,10 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
             <button type="button" style={btn} aria-label="Rehacer" title="Rehacer" disabled={busy||!history.future.length} onClick={()=>changeHistory('redo')}>↷</button>
           </div>
           <button type="button" style={btn} aria-label="Ajustes del dashboard" title="Ajustes del dashboard" aria-expanded={toolsOpen} onClick={()=>{setToolsOpen(v=>!v);setLibraryOpen(false);}}>Ajustes</button>
-          <button type="button" style={btn} onClick={()=>void cancelEdit()} disabled={busy}>Salir</button>
+          <button type="button" ref={commandButton} style={btn} onClick={cancelEdit} disabled={busy}>Salir</button>
           <button type="button" style={primary} onClick={()=>void save()} disabled={busy||!dirty}>{busy?'Guardando…':'Guardar cambios'}</button>
         </>:<>
-          {(isStudio||(!previewDashboard&&request.kind==='list'&&stored.length>1))&&<button type="button" style={btn} aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}>{isStudio?'Opciones':'Cambiar dashboard'}</button>}
+          {(isStudio||(!previewDashboard&&request.kind==='list'&&stored.length>1))&&<button type="button" ref={commandButton} style={btn} aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}>{isStudio?'Opciones':'Cambiar dashboard'}</button>}
           {isStudio&&<button type="button" style={primary} onClick={dashboard?startEdit:()=>void createNew()} disabled={loading||busy||!!loadError}>{dashboard?'Editar diseño':'Crear dashboard'}</button>}
         </>}
       </div>
@@ -871,9 +893,9 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           {isStudio&&<>
             <button style={btn} onClick={()=>void createNew()} disabled={editing||loading||busy||!!loadError}>Nuevo dashboard</button>
             <button style={btn} onClick={()=>void createNew(true)} disabled={editing||!dashboard||busy||loading||!!loadError}>Duplicar</button>
-            <button style={btn} onClick={()=>void archive()} disabled={editing||!selected||!selected.settingId||busy||loading||!!loadError}>Archivar</button>
+            <button style={btn} onClick={()=>dashboard&&setConfirmation({action:'archive',id:dashboard.id})} disabled={editing||!selected||!selected.settingId||busy||loading||!!loadError}>Archivar</button>
             <button style={btn} onClick={copyConfig} disabled={!dashboard}>Copiar JSON</button>
-            <button style={btn} onClick={()=>void copyTemplate()} disabled={!dashboard||busy}>Copiar plantilla</button>
+            <button style={btn} onClick={()=>dashboard&&setConfirmation({action:'template',id:dashboard.id})} disabled={!dashboard||busy}>Copiar plantilla</button>
             {enableMigration&&<button style={btn} onClick={()=>void migrateLegacy()} disabled={busy||editing||loading}>Migrar dashboards antiguos</button>}
             {enableLinks&&<button style={primary} type="button" aria-expanded={publishId===dashboard?.id} onClick={()=>{if(dashboard){setLinkHelp(null);setImportOpen(false);setPublishId(current=>current===dashboard.id?null:dashboard.id);}}} disabled={!dashboard||editing||busy||loading||!!loadError||selected?.storage!=='dedicated'}>Publicar en menú</button>}
             {enableLinks&&<button style={btn} onClick={()=>{setPublishId(null);void copyDashboardLink();}} disabled={!dashboard||editing||busy||selected?.storage!=='dedicated'}>Copiar enlace de consulta</button>}
