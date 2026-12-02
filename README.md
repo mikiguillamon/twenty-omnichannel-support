@@ -13,8 +13,9 @@ Omnichannel Support gives your team a place to follow support cases, read messag
 - **Update conversations through the API.** Set the title, type, category, status, standard/custom tags, follow-up and other metadata whenever a new message arrives; preserve call recordings and transcriptions.
 - **Open history from People.** Find related conversations and channel identities in the Omnichannel tab on a Person.
 - **Choose how conversations become cases.** Keep email replies in the same thread, or group chat messages by activity and topic. Each channel has its own settings.
-- **Manage FAQs visually.** Browse grouped cards, filters and a native Twenty side-panel editor. Activate or deactivate an FAQ immediately without reloading the list; failed updates revert that card. The original Twenty records view stays available. Scope tags (GENERAL, VERANO, etc.) let bots retrieve only the relevant published answers.
-- **Build custom dashboards.** Configure KPIs, charts, date ranges, comparisons and filters. Compare multiple metrics, group by several fields, analyze survey responses, and customize widget appearance. [Dashboard Studio guide](docs/DASHBOARD_STUDIO.md). Rearrange widgets by dragging them, adjust sizes, and copy an internal link for each dashboard to add it anywhere in Twenty's sidebar. Clear charts and honest empty/error states make the data easier to read. Analytics warns when a dataset exceeds its safe query limit.
+- **Manage FAQs visually.** Browse categories, switch between compact and detailed cards, combine filters and use the native Twenty side-panel editor. Activate or deactivate an FAQ immediately without reloading the list; failed updates revert that card. The original Twenty records view stays available. Scope tags (GENERAL, VERANO, etc.) let bots retrieve only the relevant published answers.
+- **Build custom dashboards.** Arrange widgets on a persistent grid, undo or redo changes, and configure KPIs, charts, date ranges, filters and comparisons. Analyze surveys and group metrics by custom object fields. Customize palettes, targets, text, dimensions and chart styles. [Dashboard Studio guide](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/DASHBOARD_STUDIO.md).
+- **Publish dashboards for clients.** Preview the read-only viewer before saving, publish a shared menu link with an icon, and reuse templates in other workspaces. Data access remains governed by Twenty roles.
 
 WhatsApp integrations can associate number-based JIDs and LIDs with the same customer identity when the provider supplies reliable matching information.
 
@@ -31,11 +32,15 @@ Omnichannel Support does not include a messaging gateway or an AI service. If yo
 3. In **Políticas por canal**, choose how messages should be grouped into cases.
 4. Connect your provider to n8n and call the app's authenticated ingestion API. Test an incoming message, a retry and a reply before enabling the channel.
 
-## Upgrade safely from a beta to 1.0.0
+## Upgrade to 2.0
+
+Update the installed app without uninstalling it. Twenty 2.50.x remains the supported host. Back up your dashboard JSON and workspace data, and verify a pilot installation before updating customer workspaces. [Release notes](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/RELEASE_NOTES_2_0_0.md) · [Acceptance checklist](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/QA_2_0_0.md).
+
+## Historical migration from beta to 1.0.0
 
 **Important:** Twenty 2.50 deletes workspace and personal links that remain nested inside an app-owned folder when that folder is retired. First install the transitional **0.3.0-beta.27** and, in **Settings > Applications > Omnichannel Support > Administración Omnichannel > Datos y ajustes**, run **Inspeccionar menú** followed by **Proteger accesos compartidos** for any workspace-created links. Each user must check their own personal links separately. Then back up, check the independent operational shortcuts, and install stable 1.0.0.
 
-The stable release removes the original Omnichannel technical sidebar folder. Its admin center is accessible only through Twenty's native Applications settings permissions. User-created workspace shortcuts are not app-owned and remain independently manageable. See [migration guide](docs/RELEASE_NOTES_1_0_0.md).
+The stable release removes the original Omnichannel technical sidebar folder. Its admin center is accessible only through Twenty's native Applications settings permissions. User-created workspace shortcuts are not app-owned and remain independently manageable. See [migration guide](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/RELEASE_NOTES_1_0_0.md).
 
 ## Workspace navigation and permissions
 
@@ -43,7 +48,7 @@ Omnichannel keeps its administrative tools in **Settings > Applications > Omnich
 
 Dashboards now use a dedicated `supportDashboards` object with independent permissions. On an upgrade, an administrator uses **Migrar dashboards antiguos** in the Settings center to copy legacy configurations without deleting their previous records. Members need read access to `supportDashboards`, not to administrative `supportSettings`.
 
-Users see only the workspace shortcuts that an administrator chooses to create outside the application, such as a published FAQ view, a dashboard deep link or the conversations table. The app does not manage those workspace-owned shortcuts, which survive application updates once moved out of the retired technical folder.
+Users see only the workspace shortcuts that an administrator chooses to create outside the application, such as a published FAQ view, a dashboard deep link or the conversations table. Workspace-owned shortcuts survive application updates once moved out of the retired technical folder. Studio can create and manage explicitly published dashboard links; manual and personal links are not taken over.
 
 Workspace roles determine actual record and API permissions. Removing the technical sidebar is an information-architecture change, not a substitute for permissions. Grant workspace application administration only to trusted admins, and grant normal members the specific object access needed for their job.
 
@@ -63,7 +68,7 @@ FAQs have an independent multi-value **Scope** field. For example, a summer bot 
 
 Your bot can ask the authenticated `POST /s/omnichannel/v1/faqs/search` endpoint a natural-language question and receive a short list of relevant approved answers. The search is deterministic and works across Spanish and Catalan, including FAQ variants, accented query spellings and common equivalents. It uses no LLM, embedding provider or separate database.
 
-Each request can specify `scopeTags` (for example `["VERANO"]`) alongside the question. `GENERAL` is always included; if omitted, the scope filter is restricted to `GENERAL` alone. The endpoint reuses Twenty's workspace Bearer authentication and has no bot secrets or bot registry. Scope tags are query filters, not authorization boundaries: a valid client can request other scopes. See [API reference](docs/API_REFERENCE.md) and [n8n integration](docs/INTEGRACION_N8N.md).
+Each request can specify `scopeTags` (for example `["VERANO"]`) alongside the question. `GENERAL` is always included; if omitted, the scope filter is restricted to `GENERAL` alone. The endpoint reuses Twenty's workspace Bearer authentication and has no bot secrets or bot registry. Scope tags are query filters, not authorization boundaries: a valid client can request other scopes. See [API reference](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/API_REFERENCE.md) and [n8n integration](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/INTEGRACION_N8N.md).
 
 ## Ingestion API
 
@@ -89,4 +94,4 @@ Free and open source under the [MIT license](https://github.com/mikiguillamon/tw
 
 La API de ingestión admite `contact.firstName` y `contact.lastName`. Se guardan en el nombre nativo de la Persona de Twenty y, cuando se identifica de forma segura una Persona existente, se completan los campos vacíos sin sobrescribir los datos que ya tenga.
 
-Los canales `PHONE` registran llamadas y sus transcripciones. Una `message.callRecordingUrl` HTTPS se muestra con reproductor de audio en el historial de la conversación; no hace falta adjuntar el archivo a Twenty. Para mantener los audios protegidos, almacénalos en un servicio con control de acceso y revisa la caducidad de sus enlaces. Consulta [API reference](docs/API_REFERENCE.md) para el contrato completo.
+Los canales `PHONE` registran llamadas y sus transcripciones. Una `message.callRecordingUrl` HTTPS se muestra con reproductor de audio en el historial de la conversación; no hace falta adjuntar el archivo a Twenty. Para mantener los audios protegidos, almacénalos en un servicio con control de acceso y revisa la caducidad de sus enlaces. Consulta [API reference](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/API_REFERENCE.md) para el contrato completo.

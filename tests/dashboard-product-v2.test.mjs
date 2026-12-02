@@ -66,9 +66,9 @@ test('template preflight reports missing sources/fields and incompatible numeric
   assert(templates.inspectDashboardTemplate(d,catalog).some(issue=>issue.code==='source'));
   const remapped=templates.remapTemplateSource(d,'widget-a','forms');
   assert(templates.inspectDashboardTemplate(remapped,catalog).some(issue=>issue.field==='score'));
-  const bad=templates.remapTemplateField(remapped,'widget-a','score','wrong');
+  const bad=templates.remapTemplateField(remapped,d.widgets[0],'score','wrong');
   assert(templates.inspectDashboardTemplate(bad,catalog).some(issue=>issue.code==='type'));
-  const valid=templates.remapTemplateField(templates.remapTemplateField(remapped,'widget-a','score','rating'),'widget-a','branch','location');
+  const valid=templates.remapTemplateField(templates.remapTemplateField(remapped,d.widgets[0],'score','rating'),d.widgets[0],'branch','location');
   assert.equal(templates.inspectDashboardTemplate(valid,catalog).filter(issue=>issue.code!=='link').length,0);
   assert.equal(valid.widgets[0].filters[0].field,'location');
   assert.deepEqual(valid.widgets[0].position,d.widgets[0].position);
@@ -98,10 +98,52 @@ test('mapping refuses duplicate dimensions and portable copies preserve the orig
   const base=createDashboard('Analysis');
   const w={...makeWidget('analysis','forms'),id:'widget-test',query:{mode:'grouped',dimensions:['branch','location'],metrics:[{field:'score',aggregation:'avg',label:'Score'}],visual:'horizontal',includeEmpty:false,distributionValue:'count',maxRows:20}};
   const original={...base,widgets:[w]};
-  assert.throws(()=>templates.remapTemplateField(original,w.id,'branch','location'),/DASHBOARD_TEMPLATE_DUPLICATE_DIMENSION/);
-  const mapped=templates.remapTemplateField(original,w.id,'score','rating');
+  const conflict=templates.remapTemplateField(original,w,'branch','location');
+  assert(templates.inspectDashboardTemplate(conflict,catalog).some(issue=>issue.message.includes('Dos dimensiones')&&templates.isDashboardTemplateBlocker(issue)));
+  const mapped=templates.remapTemplateField(original,w,'score','rating');
   assert.equal(mapped.widgets[0].query.metrics[0].field,'rating');
   assert.equal(original.widgets[0].query.metrics[0].field,'score');
   const unsafe=templates.remapTemplateLink(dashboard(),'widget-b','javascript:alert(1)');
   assert(templates.inspectDashboardTemplate(unsafe,catalog).some(issue=>issue.code==='link'));
+});
+
+test('successive assignments use the original fields, including repeated uses of one field',()=>{
+  const widget={...makeWidget('analysis','forms'),id:'widget-map',dateField:'',
+    filters:[{field:'oldCost',operator:'eq',value:'10'}],
+    query:{...config.defaultAnalysisQuery(),metrics:[
+      {field:'oldCost',aggregation:'sum',label:'Coste'},
+      {field:'amountA',aggregation:'sum',label:'Ventas'},
+      {field:'oldCost',aggregation:'avg',label:'Coste medio'},
+    ]}};
+  const original={...createDashboard('Import'),widgets:[widget]};
+  let draft=templates.remapTemplateField(original,widget,'oldCost','amountA');
+  const inputs=templates.dashboardTemplateFields(draft.widgets[0],widget);
+  assert.deepEqual([...new Set(inputs.map(use=>use.originalField))],['oldCost','amountA']);
+  draft=templates.remapTemplateField(draft,widget,'amountA','amountB');
+  assert.deepEqual(draft.widgets[0].query.metrics.map(metric=>metric.field),['amountA','amountB','amountA']);
+  assert.equal(draft.widgets[0].filters[0].field,'amountA');
+  draft=templates.remapTemplateField(draft,widget,'oldCost','oldCost');
+  assert.deepEqual(draft.widgets[0].query.metrics.map(metric=>metric.field),['oldCost','amountB','oldCost']);
+});
+
+test('preflight permits a two-step dimension swap and blocks incomplete collisions',()=>{
+  const widget={...makeWidget('analysis','forms'),dateField:'',query:{
+    ...config.defaultAnalysisQuery(),mode:'grouped',dimensions:['location','wrong'],
+  }};
+  const original={...createDashboard('Swap'),widgets:[widget]};
+  const intermediate=templates.remapTemplateField(original,widget,'location','wrong');
+  assert(templates.inspectDashboardTemplate(intermediate,catalog).some(templates.isDashboardTemplateBlocker));
+  const result=templates.remapTemplateField(intermediate,widget,'wrong','location');
+  assert.deepEqual(result.widgets[0].query.dimensions,['wrong','location']);
+  assert.deepEqual(templates.inspectDashboardTemplate(result,catalog),[]);
+});
+
+test('preflight flags an imported ratio option that the destination does not offer',()=>{
+  const widget={...makeWidget('kpi','forms'),dateField:'',aggregation:'ratio',ratioField:'status',ratioValue:'ACCEPTED'};
+  const dashboard={...createDashboard('Ratio'),widgets:[widget]};
+  const status={...field('status','select'),options:[{label:'Sí',value:'APPROVED'}]};
+  const destination=new Map([['forms',{key:'forms',label:'Forms',fields:new Map([['status',status]])}]]);
+  assert(templates.inspectDashboardTemplate(dashboard,destination).some(issue=>issue.field==='status'&&issue.message.includes('porcentaje')&&templates.isDashboardTemplateBlocker(issue)));
+  const corrected=templates.remapTemplateRatioValue(dashboard,widget.id,'APPROVED');
+  assert.deepEqual(templates.inspectDashboardTemplate(corrected,destination),[]);
 });

@@ -1,5 +1,5 @@
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { DASHBOARD_PREFIX, defaultDashboard, normalizeDashboard, type Dashboard, type StoredDashboard } from './dashboard-model.ts';
+import { DASHBOARD_PREFIX, newId, normalizeDashboard, type Dashboard, type StoredDashboard } from './dashboard-model.ts';
 import { fetchAllRestRecords } from './rest-collections.ts';
 
 // Keep old settings untouched for rollback, but do not grant their administrative
@@ -8,6 +8,16 @@ type LegacySetting = {id:string;key:string;valueText:string|null;enabled?:boolea
 type DashboardRecord = {id:string;dashboardKey:string;configJson:string|null;enabled?:boolean};
 
 const keyFor=(id:string)=>DASHBOARD_PREFIX+id;
+
+const MAX_STORED_CONFIG_LENGTH = 45_000;
+// Includes the version envelope and indentation in historical clipboard exports.
+export const MAX_DASHBOARD_IMPORT_LENGTH = 256 * 1024;
+
+function storedConfigJson(dashboard: Dashboard): string {
+  const json = JSON.stringify(dashboard);
+  if (json.length > MAX_STORED_CONFIG_LENGTH) throw Error('DASHBOARD_CONFIG_TOO_LARGE');
+  return json;
+}
 
 function readDedicated(client: RestApiClient): Promise<DashboardRecord[]> {
   return fetchAllRestRecords<DashboardRecord>(client, 'supportDashboards', 'id,dashboardKey,configJson,enabled',
@@ -56,8 +66,7 @@ export async function loadDashboards(client:RestApiClient=new RestApiClient(), {
 
 export async function persistDashboard(client:RestApiClient,dashboard:Dashboard,recordId:string|null):Promise<string>{
   const normalized=normalizeDashboard({...dashboard,updatedAt:new Date().toISOString()});
-  const configJson=JSON.stringify(normalized);
-  if(configJson.length>45000)throw Error('DASHBOARD_CONFIG_TOO_LARGE');
+  const configJson=storedConfigJson(normalized);
   if(recordId){
     await client.patch('/rest/supportDashboards/'+encodeURIComponent(recordId),{configJson});
     return recordId;
@@ -100,12 +109,17 @@ export async function migrateLegacyDashboards(client:RestApiClient=new RestApiCl
 }
 
 export function importDashboard(json:string):Dashboard{
-  if(json.length>45000)throw Error('DASHBOARD_CONFIG_TOO_LARGE');
+  if(json.length>MAX_DASHBOARD_IMPORT_LENGTH)throw Error('DASHBOARD_IMPORT_TOO_LARGE');
   const raw:unknown=JSON.parse(json);
   const entry=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
   if(entry.schemaVersion!==2&&entry.schemaVersion!==3)throw Error('DASHBOARD_IMPORT_VERSION');
   const dashboard=normalizeDashboard(entry.dashboard);
-  return {...dashboard,id:defaultDashboard().id,isDefault:false,title:dashboard.title+' (importado)'};
+  storedConfigJson(dashboard);
+  return {...dashboard,id:newId(),isDefault:false,title:dashboard.title+' (importado)'};
 }
-export const exportDashboard=(dashboard:Dashboard):string=>
-  JSON.stringify({schemaVersion:dashboard.widgets.some(widget=>widget.position)?3:2,dashboard:normalizeDashboard(dashboard)},null,2);
+export function exportDashboard(dashboard:Dashboard, {compact=false} = {}):string {
+  const normalized=normalizeDashboard(dashboard);
+  storedConfigJson(normalized);
+  const schemaVersion=normalized.widgets.some(widget=>widget.position)?3:2;
+  return JSON.stringify({schemaVersion,dashboard:normalized},null,compact?undefined:2);
+}

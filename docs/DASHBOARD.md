@@ -28,9 +28,13 @@ El selector principal dispone de Hoy, Ayer, últimos 7/30/90 días, mes actual, 
 
 ## Arquitectura y datos
 
+Al importar, cada campo de origen conserva su asignación aunque su nombre coincida con el de otro campo en destino. Si dos dimensiones acaban en el mismo campo, Studio permite corregir la correspondencia antes de continuar. Para un porcentaje basado en una lista de opciones, elige el valor equivalente cuando el código de origen falte en el destino.
+
+El límite de guardado es de 45.000 caracteres para la definición compacta. Studio también admite las copias con sangría de versiones anteriores. Si las coordenadas añadidas a un diseño antiguo o el nuevo título dejan el borrador por encima del límite, puedes reducirlo antes de guardar.
+
 Los dashboards se guardan en `supportDashboards`, con una ruta de migración para registros antiguos de `supportSettings`. La app consulta los metadatos del workspace y los permisos del usuario para ofrecer los objetos y campos disponibles. Cada lectura de datos usa la sesión delegada del usuario y solicita las columnas que necesita el widget. Se pueden usar campos de texto, selección, arrays, fechas, números, booleanos y algunas relaciones y campos compuestos. El catálogo excluye objetos del sistema, configuración interna de Omnichannel y campos sensibles.
 
-La lectura de las fuentes para gráficos se pagina con cursores, a 60 registros por página y un tope de 3.000 por fuente. Si hay más registros, **se ocultan los resultados como definitivos**, mostrando una advertencia de vista incompleta. Se evita así presentar agregados engañosos. Este límite es deliberado: para historiales grandes hay que implementar agregados del lado del servidor antes de incrementar el volumen soportado. Los gráficos son SVG/CSS sin librerías externas, preparados para el renderer aislado del SDK de Twenty 2.50. El diseño incluye ejes con escala, marcas temporales y detalles por punto en series, barras con leyenda numérica, horas agrupadas en 24 columnas, donuts con porcentajes y categoría «Otros», tablas de datos, estados sin registros y skeletons durante la carga. Se evita introducir ECharts, d3 o Gridstack porque dependen de capacidades de DOM que no proporciona de forma general un Front Component. Las métricas actuales son cortes basados en campos de cada objeto, no historiales de cambios de estado.
+El motor utiliza las agregaciones nativas de Twenty para recuentos, medias y agrupaciones compatibles. Cuando una consulta necesita leer registros, los carga en páginas de 60 con un máximo de 3.000 por fuente. Si los registros disponibles superan ese límite, el widget muestra un aviso de datos incompletos. Los gráficos son SVG/CSS sin librerías externas, preparados para el renderer aislado del SDK de Twenty 2.50. El diseño incluye ejes con escala, marcas temporales y detalles por punto en series, barras con leyenda numérica, horas agrupadas en 24 columnas, donuts con porcentajes y categoría «Otros», tablas de datos, estados sin registros y skeletons durante la carga. Se evita introducir ECharts, d3 o Gridstack porque dependen de capacidades de DOM que no proporciona de forma general un Front Component. Las métricas actuales son cortes basados en campos de cada objeto, no historiales de cambios de estado.
 
 El período usa la fecha especificada en cada widget. Por ejemplo, `createdAt` agrupa conversaciones creadas, `firstMessageAt` conversaciones iniciadas, `lastMessageAt` actividad más reciente y `resolvedAt` resoluciones. El idioma de una llamada solamente se representa si llega en el campo que realmente almacena Omnichannel. Si no hay datos se muestra vacío o cero según el cálculo, y los errores de REST se distinguen de ambos estados.
 
@@ -40,7 +44,7 @@ El período usa la fecha especificada en cada widget. Por ejemplo, `createdAt` a
 - **Accesos individuales:** guarda el dashboard y pulsa **Publicar en menú**. El gestor resuelve el ID real de la página de consulta, comprueba el permiso `LAYOUTS`, detecta destinos compartidos duplicados y permite elegir un icono nativo. Publica en la raíz del workspace. No modifica accesos personales, manuales o de terceros. Los accesos archivados no se retiran implícitamente: retíralos primero si ya no los necesitas. También puedes copiar el enlace para añadirlo manualmente.
 - **Drag & drop:** el motor usa las dimensiones reales de la cuadrícula cuando el host las expone; si no, permite mover a otra tarjeta, o usar las flechas y los controles de Posición. El resize por puntero requiere geometría síncrona; en otros tamaños o renderers se realiza desde el inspector. Un gesto solo se confirma al soltar; Escape, salida del lienzo o cancelación descartan su previsualización. La cuadrícula estrecha refluye según el orden visual. Se requiere comprobación real del renderer de Twenty 2.50 para certificar el comportamiento del puntero.
 - La configuración se comparte por workspace. Los permisos detallados para compartir dashboards con individuos o equipos y una autoría auditable no están implementados.
-- Para series muy largas, comparaciones con el período anterior y grandes datasets es necesario un endpoint de agregación seguro en el servidor. El motor actual trabaja con lecturas paginadas y un límite estricto.
+- Las series temporales y las operaciones multivalor que requieren lectura local siguen sujetas al límite de 3.000 registros por fuente. El manual de Dashboard Studio detalla qué consultas se resuelven en el servidor.
 - No se realizan cambios sobre los datos de negocio ni se instalan automatismos de actualización externa.
 
 ## Qué cambia en esta actualización
@@ -56,7 +60,7 @@ Desde **Ajustes → Aplicaciones → Omnichannel Support**, pulsa **Abrir admini
 
 En **Administración Omnichannel → Accesos**, usa **Renombrar** junto a una página o un enlace de Omnichannel para cambiar su nombre en el menú. El cambio conserva el destino y la carpeta. Cuando el nombre viene de una vista o tabla nativa de Twenty, usa **Crear acceso con nombre** para añadir un enlace con el nombre elegido y el mismo destino. La vista original se conserva. La gestión de accesos compartidos requiere el permiso de diseños (`LAYOUTS`) de Twenty.
 
-Para añadir un dashboard concreto, copia su enlace interno y pégalo en **Publicar acceso a un dashboard**. El gestor guarda `omniShortcut=managed-v1` para reconocer los enlaces de dashboard que crea. Retirar un acceso conserva el dashboard y sus registros.
+Para añadir un dashboard concreto, usa **Publicar en menú** desde Studio. También puedes copiar su enlace interno y pegarlo en **Publicar acceso a un dashboard** en Accesos. El selector permite elegir un icono o conservar el actual. El gestor guarda `omniShortcut=managed-v1` para reconocer los enlaces de dashboard que crea. Retirar un acceso conserva el dashboard y sus registros.
 
 Antes de desplegar una actualización, comprueba en una instancia Twenty 2.50 que un administrador puede crear, abrir, renombrar y retirar un acceso, y que un usuario de atención puede abrirlo con sus permisos habituales.
 
@@ -69,11 +73,11 @@ Si no se carga la lista, revisa los permisos de `supportDashboards`. Si un objet
 `corepack yarn check` comprueba esquema, TypeScript y compilación del SDK; `corepack yarn test` verifica el motor de fechas, filtros, ratios, configuraciones e importación. El workflow CI ejecuta ambos comandos antes de la publicación.
 
 
-## Preparación de la versión 1.0.0
+## Compatibilidad del layout y actualización
 
 El layout es compatible con los registros anteriores: las definiciones sin posición se distribuyen en filas de forma determinista; al guardar en Studio se añaden coordenadas opcionales por widget. Se conservan las dimensiones, IDs, fuentes y filtros y la clave `omnichannel.dashboard.v2.<id>`. Las exportaciones sin coordenadas permanecen en esquema 2, las que contienen coordenadas usan esquema 3. La migración de `supportSettings` a `supportDashboards` sigue disponible y no borra los originales.
 
-La aplicación no publica automáticamente accesos en el menú principal: los enlaces de usuario permanecen bajo control del workspace. Un futuro aislamiento administrativo debe preservar esos enlaces y comprobar en Twenty el control de visibilidad por rol, que no está presente en el manifiesto de navegación del SDK 2.50.
+La aplicación no publica automáticamente accesos en el menú principal: los enlaces de usuario permanecen bajo control del workspace. La gestión de accesos respeta el permiso LAYOUTS. Un enlace compartido no es una autorización independiente por dashboard: los permisos sobre los registros y campos de Twenty siguen siendo necesarios.
 
 
 ## Acceso por roles y migración desde la beta

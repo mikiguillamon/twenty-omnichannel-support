@@ -1,11 +1,11 @@
 # Gestor visual de FAQs
 
-Omnichannel → **FAQs** abre un listado visual de preguntas frecuentes con tarjetas, agrupación por categoría y un editor de contenido en el panel lateral nativo de Twenty. **FAQs (tabla)** mantiene el acceso al listado de registros original de Twenty y sus vistas guardadas.
+El acceso publicado **FAQs**, o la sección FAQs de Administración Omnichannel, abre un listado visual de preguntas frecuentes con tarjetas, agrupación por categoría y un editor de contenido en el panel lateral nativo de Twenty. **FAQs (tabla)** mantiene el acceso al listado de registros original de Twenty y sus vistas guardadas.
 
 ## Uso diario
 
-1. Selecciona **FAQs** en el menú de Omnichannel. El encabezado muestra el total, las publicadas y los borradores.
-2. Busca por pregunta, respuesta o variantes. Combina la búsqueda con Estado, Idioma y Alcance. Las FAQs archivadas quedan ocultas en el filtro inicial, pero puedes mostrarlas.
+1. Abre **FAQs** desde administración o desde un acceso publicado. El encabezado muestra el total, las publicadas y los borradores.
+2. Busca por pregunta, respuesta o variantes. Combina la búsqueda con Estado, Categoría, Idioma, Alcance y etiquetas. Usa Vista compacta para leer más tarjetas a la vez o Restablecer filtros para volver al listado inicial. Las FAQs archivadas quedan ocultas en el filtro inicial, pero puedes mostrarlas.
 3. Usa **Nueva FAQ** o el icono del lápiz. Se abre el editor en el panel lateral nativo (sin desplazar las tarjetas). El formulario principal tiene categoría, idioma, estado, pregunta y respuesta. **Mostrar opciones avanzadas** ofrece alcance, variantes, etiquetas y URL de referencia sin ocultar ni sobrescribir datos durante una edición.
 4. Guarda la FAQ en el panel. Twenty confirma el cambio y cierra el panel. Pulsa **Actualizar** en el gestor para recargar datos conservando tus filtros.
 5. Usa el interruptor **Activa** para publicar o devolver a borrador. El icono de archivo pide confirmación, conserva el registro y permite restaurarlo desde el filtro Archivadas. Las FAQs archivadas requieren restauración antes de activarlas.

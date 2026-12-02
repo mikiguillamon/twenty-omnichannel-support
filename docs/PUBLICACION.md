@@ -94,7 +94,7 @@ Antes de distribuir una versión que añade campos o valores SELECT a `supportCa
 
 Para las versiones que modifican la ingestión, ejecuta un mensaje recibido, un duplicado, una actualización de conversación al añadir mensaje, un acuse de entrega y un evento `PHONE`. El contrato de referencia está en [API_REFERENCE.md](API_REFERENCE.md).
 
-Los archivos de documentación pueden actualizarse en `main` sin generar una nueva publicación npm. Solo una GitHub Release publicada activa el workflow de publicación del paquete.
+Los archivos de documentación pueden actualizarse en `main` sin generar una nueva publicación npm. El workflow también se activa mediante un commit de main con el marcador `[publish stable]` (estable) o `[publish npm]` (beta). Un squash merge debe conservar el marcador en el mensaje resultante. No añadas un marcador de publicación a una PR de pruebas o documentación que no deba distribuirse. La publicación estable verifica `latest` y crea la GitHub Release si aún no existe.
 
 ## Recuperación de una promoción npm pendiente
 

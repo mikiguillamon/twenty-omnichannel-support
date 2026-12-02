@@ -1,4 +1,8 @@
-# Dashboard Studio — fase 1 (en desarrollo)
+# Dashboard Studio 2.0
+
+Desde **Ajustes → Aplicaciones → Omnichannel Support → Abrir administración → Dashboards**, crea o selecciona un dashboard y pulsa **Editar diseño**. Añade widgets desde la biblioteca. Usa el asa para moverlos, el inspector para ajustar columna, fila, anchura y altura y el historial para deshacer o rehacer. Guarda únicamente cuando estés conforme con el borrador.
+
+**Vista cliente** utiliza el visor de consulta, también con un borrador, sin cambiar permisos ni persistirlo. Después de guardar, **Publicar en menú** permite elegir nombre e icono. **Copiar plantilla** prepara una configuración portable; **Importar** permite revisar y reasignar campos del workspace de destino. Consulta [Dashboards](DASHBOARD.md) para los permisos y las limitaciones del host.
 
 El widget **Análisis avanzado** incorpora cuatro modos de consulta, independientes del tipo de visualización:
 
@@ -9,11 +13,11 @@ El widget **Análisis avanzado** incorpora cuatro modos de consulta, independien
 
 Los campos Rating se convierten a números exclusivamente para métricas numéricas; se mantienen sus valores API para agrupación y filtros. Las medias excluyen nulos, incluyen ceros y no representan ausencia de respuesta como cero. Los arrays cuentan cada valor una vez por registro; una fila puede contribuir a varias combinaciones. Los porcentajes se calculan sobre todos los registros filtrados, no sobre la suma de las categorías.
 
-El editor añade pestañas Datos, Estilo y Tamaño, duplicación de widgets y personalización de colores, fondo, borde, tamaño de texto, prefijos, sufijos, decimales, alineación, espaciado y otros ajustes. La visualización avanzada ofrece barras horizontales, columnas, tabla, indicadores KPI múltiples y barras o columnas agrupadas. Las series agrupadas deben compartir operación y unidad; las consultas con operaciones diferentes se muestran en tabla, salvo los KPI independientes. Cada métrica puede tener su propio color. Los gráficos incorporan una tabla de datos exactos, una escala que incluye el cero y distinción entre cero y ausencia de valor. Las líneas interrumpen el trazado cuando no hay datos calculables.
+El editor añade pestañas Datos, Estilo y Posición, duplicación de widgets y personalización de colores, fondo, borde, tamaño de texto, prefijos, sufijos, decimales, alineación, espaciado y otros ajustes. La visualización avanzada ofrece barras horizontales, columnas, tabla, indicadores KPI múltiples y barras o columnas agrupadas. Las series agrupadas deben compartir operación y unidad; las consultas con operaciones diferentes se muestran en tabla, salvo los KPI independientes. Cada métrica puede tener su propio color. Los gráficos incorporan una tabla de datos exactos, una escala que incluye el cero y distinción entre cero y ausencia de valor. Las líneas interrumpen el trazado cuando no hay datos calculables.
 
 La configuración utiliza propiedades opcionales del JSON existente; los identificadores, enlaces publicados y almacenamiento no cambian. Las lecturas se mantienen en el SDK delegado y los campos se validan contra el catálogo de Twenty. El motor híbrido utiliza las agregaciones nativas de Twenty 2.50 para KPI, medias y otras métricas compatibles, agrupaciones escalares y distribuciones de campos escalares. No necesita descargar los registros para esas consultas. Verifica la cobertura completa de las agrupaciones mediante un recuento independiente. Las consultas que no tengan una equivalencia nativa segura conservan el límite de 3.000 registros por fuente; no se representan datos incompletos como agregados definitivos. Las combinaciones de alta cardinalidad tienen un límite explícito y no se truncan silenciosamente.
 
-Pendientes de las siguientes fases: agregación nativa de series temporales, filtros adicionales y combinaciones de campos multivalor, más tipos de gráficos, temas, plantillas, exportaciones adicionales y validación visual en una instancia real.
+La versión 2.0 añade paletas, objetivos, escalas configurables sin recortar datos, ranking lollipop, mapa de calor por hora y barras apiladas compatibles. Las plantillas se pueden importar tras revisar el catálogo de destino. Sigue pendiente ampliar las agregaciones temporales nativas y las operaciones multivalor, además de verificar la experiencia visual en una instancia real. No se ha incorporado una librería gráfica externa.
 
 ## Ejecución nativa y compatibilidad
 

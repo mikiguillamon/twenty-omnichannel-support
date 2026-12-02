@@ -4,7 +4,7 @@ import type { DrilldownRequest } from '../lib/dashboard-drilldown.ts';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
 import { DashboardTemplateReview } from './dashboard-template-review.tsx';
 import { DashboardPublishPanel } from './dashboard-publish-panel.tsx';
-import { exportDashboardTemplate, inspectDashboardTemplate } from '../lib/dashboard-template.ts';
+import { exportDashboardTemplate, inspectDashboardTemplate, isDashboardTemplateBlocker } from '../lib/dashboard-template.ts';
 import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
 import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
 import { createNativePlan, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
@@ -18,7 +18,7 @@ import {
   layoutDashboard, moveDashboardWidgetTo, resizePositionedWidget, createDraftHistory, applyDraftChange, undoDraft, redoDraft, GRID_COLUMNS, MAX_LAYOUT_ROWS,
   type Source, type WidgetKind, type Dashboard, type DashboardWidget, type DashboardFilter, type Period, type StoredDashboard,
 } from '../lib/dashboard-model.ts';
-import { loadDashboards, persistDashboard, removeDashboard, migrateLegacyDashboards, importDashboard, exportDashboard } from '../lib/dashboard-store.ts';
+import { loadDashboards, persistDashboard, removeDashboard, migrateLegacyDashboards, importDashboard, exportDashboard, MAX_DASHBOARD_IMPORT_LENGTH } from '../lib/dashboard-store.ts';
 import { dashboardValues, fetchWorkspaceDataset, workspaceWidgetFields, type Dataset } from '../lib/dashboard-analytics.ts';
 import {
   builtinDashboardCatalog, displayDashboardValue, fieldLabel, fieldOptions, loadDashboardCatalog,
@@ -209,6 +209,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const selection=resolveDashboardSelection(stored.map(row=>row.dashboard.id),request,active);
   const selected=stored.find(d=>d.dashboard.id===selection)??null;
   const dashboard=previewDashboard??(isStudio?draft??selected?.dashboard??null:loading||loadError?null:selected?.dashboard??null);
+  const showPublication=Boolean(isStudio&&enableLinks&&dashboard&&selected?.storage==='dedicated'&&!editing&&!loading&&!loadError&&publishId===dashboard.id);
   const linkedUnavailable=!isStudio&&!previewDashboard&&request.kind!=='list'&&!dashboard&&!loading&&!loadError;
   const widget=draft?.widgets.find(w=>w.id===editingWidget)??null;
   const canvas=dashboard?layoutDashboard(dashboard):null;
@@ -489,7 +490,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         .map(row=>updated.isDefault?{...row,dashboard:{...row.dashboard,isDefault:false}}:row),{settingId:id,dashboard:updated,storage:'dedicated'}]);
       setActive(updated.id);setDraft(null);setEditing(false);setEditingWidget(null);setLibraryOpen(false);
       setFeedback('Dashboard guardado en este workspace.');
-    }catch{setError('No se pudo guardar el dashboard. Revisa los permisos y el tamaño de la configuración.');}
+    }catch(cause){
+      setError(cause instanceof Error && cause.message==='DASHBOARD_CONFIG_TOO_LARGE'
+        ?'El diseño supera los 45.000 caracteres permitidos. Reduce el contenido del borrador antes de guardar.'
+        :'No se pudo guardar el dashboard. Revisa los permisos e inténtalo de nuevo.');
+    }
     finally{setBusy(false);}
   }
   async function createNew(copy=false){
@@ -523,11 +528,15 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       if(stored.length>=MAX_DASHBOARDS)throw Error('limit');
       const next=importDashboard(importJson);
       setImportCandidate(next);setError('');
-    }catch{setError('Configuración inválida: se requiere una exportación de dashboard versión 2 o 3.');}
+    }catch(cause){
+      setError(cause instanceof Error && cause.message==='DASHBOARD_CONFIG_TOO_LARGE'
+        ?'La definición del dashboard supera los 45.000 caracteres permitidos.'
+        :'Comprueba que el JSON sea una exportación de dashboard de versión 2 o 3.');
+    }
   }
   function confirmImport(){
     if(!isStudio||editing||busy||!importCandidate||!catalogState||catalogState.fallback||stored.length>=MAX_DASHBOARDS)return;
-    if(inspectDashboardTemplate(importCandidate,catalogState.catalog).some(issue=>['source','field','type'].includes(issue.code)))return;
+    if(inspectDashboardTemplate(importCandidate,catalogState.catalog).some(isDashboardTemplateBlocker))return;
     setDraft(importCandidate);setActive(importCandidate.id);setEditing(true);setEditingWidget(null);setLibraryOpen(false);
     setImportCandidate(null);setImportOpen(false);setImportJson('');setError('');
   }
@@ -538,12 +547,16 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     try{await copyToClipboard(exportDashboardTemplate(dashboard));setFeedback('Plantilla copiada. Importa el JSON en el workspace de destino.');}
     catch{setError('No se pudo copiar la plantilla. Comprueba el tamaño y los permisos del portapapeles.');}
   }
-  function downloadConfig(){
+  async function downloadConfig(){
     if(!isStudio||!dashboard)return;
-    const data=exportDashboard(dashboard);
-    // Clipboard is supported in the app shell, unlike file-system downloads.
-    void copyToClipboard(data).then(()=>setFeedback('Configuración JSON copiada al portapapeles.'))
-      .catch(()=>setError('No se pudo copiar el JSON. Comprueba los permisos.'));
+    try{
+      await copyToClipboard(exportDashboard(dashboard));
+      setFeedback('Configuración JSON copiada al portapapeles.');
+    }catch(cause){
+      setError(cause instanceof Error && cause.message==='DASHBOARD_CONFIG_TOO_LARGE'
+        ?'El diseño supera los 45.000 caracteres permitidos. Reduce el contenido antes de exportarlo.'
+        :'No se pudo copiar el JSON. Comprueba los permisos del portapapeles.');
+    }
   }
   function resetData(){
     setDrilldown(undefined);setSourceResults({});setNativeResults({});setCatalogState(null);setReload(n=>n+1);
@@ -797,7 +810,10 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         <button style={btn} onClick={()=>{setPublishId(null);setImportCandidate(null);setImportOpen(v=>!v);}} disabled={editing||loading||busy||!!loadError}>Importar</button>
       </>}
     </div>}
-    {isStudio&&enableLinks&&dashboard&&selected?.storage==='dedicated'&&!editing&&!loading&&!loadError&&publishId===dashboard.id&&<DashboardPublishPanel key={dashboard.id} dashboard={dashboard} onClose={()=>setPublishId(null)} styles={{card,field,btn,primary,muted,accent}}/>}
+    {isStudio&&enableLinks&&<div hidden={!showPublication} style={{display:showPublication?'contents':'none'}}>
+      {/* Keep the panel in its own host element so Twenty removes its only child when Studio closes it. */}
+      {showPublication&&dashboard&&<DashboardPublishPanel key={dashboard.id} dashboard={dashboard} onClose={()=>setPublishId(null)} styles={{card,field,btn,primary,muted,accent}}/>}
+    </div>}
     {isStudio&&enableLinks&&linkHelp&&dashboard?.id===linkHelp.id&&!editing&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label="Acceso directo al dashboard">
       <strong style={{fontSize:13}}>Acceso directo en el menú principal</strong>
       <p style={{fontSize:12,color:muted,margin:0,lineHeight:1.6}}>
@@ -810,9 +826,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       <div><button style={primary} onClick={()=>void copyDashboardLink()}>Copiar enlace de este dashboard</button></div>
     </section>}
     {isStudio&&importOpen&&!editing&&(importCandidate?<DashboardTemplateReview key={importCandidate.id} dashboard={importCandidate} catalog={catalogState&&!catalogState.fallback?catalogState.catalog:null} onChange={setImportCandidate} onConfirm={confirmImport} onCancel={()=>setImportCandidate(null)} onRetry={resetData} styles={{card,field,btn,primary,muted}}/>:<section style={{...card,display:'grid',gap:10}}><strong style={{fontSize:14}}>Importar dashboard o plantilla</strong>
-      <label style={{fontSize:12}}>Configuración JSON<textarea aria-label="Configuración JSON" value={importJson} onChange={e=>setImportJson(e.target.value)} maxLength={45000} style={{...field,minHeight:110,marginTop:5}} placeholder="Pega el JSON exportado"/></label>
+      {/* Keep one excess character so the browser cannot truncate an oversized paste into an accepted import. */}
+      <label style={{fontSize:12}}>Configuración JSON<textarea aria-label="Configuración JSON" value={importJson} onChange={e=>setImportJson(e.target.value)} maxLength={MAX_DASHBOARD_IMPORT_LENGTH+1} style={{...field,minHeight:110,marginTop:5}} placeholder="Pega el JSON exportado"/></label>
+      {importJson.length>MAX_DASHBOARD_IMPORT_LENGTH&&<p role="alert">La copia supera el límite de {MAX_DASHBOARD_IMPORT_LENGTH.toLocaleString('es-ES')} caracteres. Pega una exportación con menos sangría.</p>}
       <p style={{fontSize:12,color:muted,margin:0}}>Se creará una copia. Primero revisaremos los campos y objetos del workspace.</p>
-      <div><button style={primary} disabled={!importJson.trim()} onClick={importConfig}>Revisar plantilla</button></div>
+      <div><button style={primary} disabled={!importJson.trim()||importJson.length>MAX_DASHBOARD_IMPORT_LENGTH} onClick={importConfig}>Revisar plantilla</button></div>
     </section>)}
     {loading&&<p role="status" style={{fontSize:12,color:muted}}>Cargando dashboards…</p>}
     {linkedUnavailable&&<section style={card} role="status">
