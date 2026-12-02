@@ -78,10 +78,11 @@ test('dashboard editing retains configure and remove actions, with dedicated mov
   assert(ui.includes('onPointerMove={e=>trackGesture(e.clientX,e.clientY,e.pointerId)}'));
   assert(ui.includes("startGesture(e,w.id,'move')"));
   assert(ui.includes("startGesture(e,w.id,'resize')"));
-  assert(ui.includes('onPointerCancel={()=>clearGesture()}'));
+  assert.match(ui,/onPointerCancel=\{e=>\{if\(gesture.current\?\.pointerId===e.pointerId\)clearGesture\(\);\}\}/);
+  assert.match(ui,/onLostPointerCapture=/);
   assert(ui.includes('finishGesture(e.pointerId)'));
-  assert(ui.includes("title=\"Configurar\""));
-  assert(ui.includes("title=\"Eliminar\""));
+  assert(ui.includes("aria-label={'Configurar '+w.title}"));
+  assert(ui.includes("aria-label={'Eliminar '+w.title}"));
   assert(!ui.includes('title="Mover antes"'));
   assert(!ui.includes('title="Mover después"'));
   assert(!ui.includes('title="Reducir anchura"'));

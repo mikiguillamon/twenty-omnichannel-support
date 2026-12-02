@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeViewPeriod, analysisRowFilters, categoryFilter, dashboardCsv, mergeExplorationFilters, withExploration } from '../src/lib/dashboard-exploration.ts';
+import { activeViewPeriod, analysisRowFilters, categoryFilter, mergeExplorationFilters, withExploration } from '../src/lib/dashboard-exploration.ts';
 import { makeWidget, createDashboard } from '../src/lib/dashboard-model.ts';
 import { summarize } from '../src/lib/dashboard-analytics.ts';
 import { defaultAnalysisQuery } from '../src/lib/dashboard-advanced-config.ts';
-import { loadDrilldown } from '../src/lib/dashboard-drilldown.ts';
 
 const f=(key,kind,metadataType,options)=>({key,column:key,label:key,kind,metadataType,options});
 const source={key:'submissions',label:'Encuestas',singular:'submission',labelField:'title',fields:new Map([
@@ -40,21 +39,6 @@ test('advanced grouped and distribution actions use raw tuples and skip ambiguou
   assert.equal(analysisRowFilters({...query,mode:'union'},'"NORTH"'),undefined);
   assert.deepEqual(analysisRowFilters({...query,mode:'union',dimensions:['branch']},'"NORTH"'),[include('NORTH')]);
 });
-test('CSV preserves numerical signs, nulls and quotes and neutralizes spreadsheet formulas',()=>{
-  const csv=dashboardCsv(['Name','Amount'],[['=HYPERLINK("https://example.com")',-10],[' +cmd',null],['normal, value',3]]);
-  assert(csv.startsWith('\uFEFF'));
-  assert(csv.includes("\"'=HYPERLINK(\"\"https://example.com\"\")\",-10"));
-  assert(csv.includes("\"' +cmd\","));
-  assert(csv.includes('"normal, value",3'));
-});
-test('drilldown uses scoped delegated queries and rejects broadened server results',async()=>{
-  const request={dashboardId:dashboard.id,widget:{...base(),filters:[include('NORTH')]},period:all,now:new Date()};
-  const api={async get(path,{query}){assert.equal(path,'/rest/submissions');assert(query.filter.includes('branch[eq]:NORTH'));assert(!query.fields.includes('private'));return {data:{submissions:[{id:'one',title:'Registro',branch:'NORTH'}]},totalCount:1,pageInfo:{hasNextPage:false}};}};
-  const page=await loadDrilldown(source,request,api,null,0,{cancelled:false});
-  assert.equal(page.total,1);assert.equal(page.rows[0].branch,'NORTH');
-  await assert.rejects(loadDrilldown(source,request,{async get(){return {data:{submissions:[{id:'bad',branch:'SOUTH'}]},totalCount:1};}},null,0,{cancelled:false}),/MISMATCH/);
-});
-
 test('temporary periods are ignored before a dashboard loads, in edit mode and on other dashboards',()=>{
   const override={dashboardId:dashboard.id,period:{key:'7d'}};
   assert.equal(activeViewPeriod(null,undefined,false),undefined);

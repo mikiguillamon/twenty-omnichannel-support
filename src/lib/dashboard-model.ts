@@ -60,7 +60,7 @@ export type DashboardWidget = {
   id: string; title: string; kind: WidgetKind; source: Source;
   aggregation: Aggregation; valueField: string; groupBy: string; dateField: string;
   filters: DashboardFilter[]; ratioField: string; ratioValue: string;
-  width: 3|4|6|8|12; height: number; compare: boolean;
+  width: number; height: number; compare: boolean;
   position?: WidgetPosition;
   periodOverride: Period|null; text: string; url: string;
   query?: AnalysisQuery; appearance?: WidgetAppearance;
@@ -74,7 +74,8 @@ export type StoredDashboard = { settingId: string|null; dashboard: Dashboard; st
 const PERIODS: PeriodKey[] = ['today','yesterday','7d','30d','90d','thisMonth','previousMonth','all','custom'];
 const KINDS: WidgetKind[] = ['kpi','bar','donut','line','area','table','hour','shortcut','text','analysis'];
 const AGGREGATIONS: Aggregation[] = ['count','sum','avg','min','max','distinct','ratio'];
-const WIDTHS: DashboardWidget['width'][] = [3,4,6,8,12];
+const WIDTH_PRESETS = [3,4,6,8,12];
+export const MIN_WIDGET_WIDTH = 3;
 export const MIN_WIDGET_HEIGHT = 2;
 export const MAX_WIDGET_HEIGHT = 12;
 export const GRID_COLUMNS = 12;
@@ -108,7 +109,7 @@ export function makeWidget(kind:WidgetKind='kpi',source:Source='supportCases',ti
   return {id:newId(),title:title||('Nuevo '+(kind==='kpi'?'indicador':'gráfico')),kind,source,
     aggregation:'count',valueField:'',groupBy:fieldsFor(source,'dimensions')[0]||'',
     dateField:dateFor(source),filters:[],ratioField:'',ratioValue:'',width:kind==='kpi'?3:6,
-    height:initialHeight(kind),compare:kind==='kpi',periodOverride:null,text:'',url:'',...(kind==='analysis'?{query:defaultAnalysisQuery()}:{})};
+    height:kind==='kpi'||kind==='shortcut'?2:kind==='text'?3:5,compare:kind==='kpi',periodOverride:null,text:'',url:'',...(kind==='analysis'?{query:defaultAnalysisQuery()}:{})};
 }
 export function normalizeWidget(value:unknown):DashboardWidget {
   const raw=object(value);
@@ -121,7 +122,8 @@ export function normalizeWidget(value:unknown):DashboardWidget {
   const filters=Array.isArray(raw.filters)&&validSource?raw.filters.slice(0,MAX_WIDGET_FILTERS).map(object).filter(f=>isDashboardField(f.field) && (f.operator==='eq'||f.operator==='neq') && typeof f.value==='string' && f.value.length<=120)
     .map(f=>({field:String(f.field),operator:f.operator as 'eq'|'neq',value:String(f.value)})):[];
   const safeUrl=safeDashboardUrl(raw.url);
-  const width=WIDTHS.includes(raw.width as DashboardWidget['width'])?raw.width as DashboardWidget['width']:kind==='kpi'?3:6;
+  const width=typeof raw.width==='number'&&Number.isInteger(raw.width)&&raw.width>=MIN_WIDGET_WIDTH&&raw.width<=GRID_COLUMNS
+    ?raw.width:kind==='kpi'?3:6;
   const height=safeHeight(raw.height,kind);
   const position=readPosition(raw.position,width,height);
   return {
@@ -281,8 +283,8 @@ export function moveDashboardWidget(dashboard:Dashboard,widgetId:string,targetId
 export function resizeDashboardWidget(dashboard:Dashboard,widgetId:string,direction:-1|1):Dashboard {
   const widgets=dashboard.widgets.map(widget=>{
     if(widget.id!==widgetId)return widget;
-    const current=WIDTHS.indexOf(widget.width);
-    const next=WIDTHS[Math.min(WIDTHS.length-1,Math.max(0,current+direction))];
+    const next=direction>0?WIDTH_PRESETS.find(width=>width>widget.width)??GRID_COLUMNS
+      :[...WIDTH_PRESETS].reverse().find(width=>width<widget.width)??MIN_WIDGET_WIDTH;
     return {...widget,width:next};
   });
   return {...dashboard,widgets};
@@ -295,10 +297,9 @@ export function resizeDashboardWidget(dashboard:Dashboard,widgetId:string,direct
 export function resizeDashboardWidgetTo(
   dashboard: Dashboard, widgetId: string, width: number, height: number,
 ): Dashboard {
-  const safeWidth = WIDTHS.reduce((closest, candidate) =>
-    Math.abs(candidate - width) < Math.abs(closest - width) ? candidate : closest, WIDTHS[0]);
   const widget = dashboard.widgets.find(entry => entry.id === widgetId);
-  if (!widget) return dashboard;
+  if (!widget || !Number.isFinite(width) || !Number.isFinite(height)) return dashboard;
+  const safeWidth = Math.max(MIN_WIDGET_WIDTH, Math.min(GRID_COLUMNS, Math.round(width)));
   const safeNextHeight = safeHeight(height, widget.kind);
   if (safeWidth === widget.width && safeNextHeight === widget.height) return dashboard;
   return {...dashboard, widgets:dashboard.widgets.map(entry =>
@@ -332,7 +333,7 @@ export function defaultDashboard():Dashboard {
     chart('bar','supportCases','Estado de las conversaciones','status'),
     chart('donut','supportEvaluations','Calidad de respuestas','verdict'),
     chart('hour','supportMessages','Actividad por horas'),
-    chart('table','supportCases','Tipos de conversación','caseTypeId'),
+    chart('bar','supportCases','Tipos de conversación','caseTypeId'),
   ];
   dashboard.widgets[4].width=8;
   dashboard.widgets[5].width=4;
@@ -343,7 +344,7 @@ export function defaultDashboard():Dashboard {
   return dashboard;
 }
 export const WIDGET_LABELS:Record<WidgetKind,string>={
-  kpi:'Indicador KPI',bar:'Barras',donut:'Circular / donut',line:'Líneas',area:'Área',table:'Tabla',hour:'Actividad horaria',shortcut:'Acceso directo',text:'Texto',analysis:'Análisis avanzado',
+  kpi:'Indicador',bar:'Barras',donut:'Anillo',line:'Línea',area:'Área',table:'Barras',hour:'Actividad horaria',shortcut:'Acceso directo',text:'Texto',analysis:'Análisis avanzado',
 };
 export const PERIOD_LABELS:Record<PeriodKey,string>={
   today:'Hoy',yesterday:'Ayer','7d':'Últimos 7 días','30d':'Últimos 30 días','90d':'Últimos 90 días',
