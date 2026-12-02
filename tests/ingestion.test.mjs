@@ -50,6 +50,12 @@ class MemoryStore {
     this.writes.push(['update', type, r]);
     return r;
   }
+  async updateMessageDelivery(messageId, previousStatuses, changes) {
+    const row = this.rowsFor('supportMessages').find(record => record.id === messageId);
+    if (!row || (row.deliveryStatus != null && !previousStatuses.includes(row.deliveryStatus))) return false;
+    Object.assign(row, changes);
+    return true;
+  }
   async advanceCaseActivity(caseId, occurredAt, recoveredChanges) {
     const row = this.rowsFor('supportCases').find(record => record.id === caseId);
     if (row && (!row.lastMessageAt || Date.parse(row.lastMessageAt) < Date.parse(occurredAt) ||
@@ -493,6 +499,79 @@ test('status notifications update the existing message instead of adding a secon
   assert.equal(status.messageId,result.messageId);
   assert.equal(store.rowsFor('supportMessages').length,1);
   assert.equal(store.rowsFor('supportMessages')[0].deliveryStatus,'DELIVERED');
+});
+
+test('a late SENT that read PENDING before DELIVERED was committed is a duplicate', async () => {
+  const store = new MemoryStore();
+  await ingest(email(), store);
+  const message = store.rowsFor('supportMessages')[0];
+  message.deliveryStatus = 'PENDING';
+  const originalList = store.list.bind(store);
+  const captured = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let delayed = false;
+  store.list = async (type, filter, limit) => {
+    const records = await originalList(type, filter, limit);
+    if (type !== 'supportMessages' || delayed) return records;
+    delayed = true;
+    const snapshot = records.map(record => ({ ...record }));
+    captured.resolve();
+    await release.promise;
+    return snapshot;
+  };
+  const receipt = deliveryStatus => email({
+    eventType: 'message.status', message: { externalId: 'provider-message-1', deliveryStatus },
+  });
+  const sent = ingest(receipt('SENT'), store);
+  await captured.promise;
+  try {
+    assert.equal((await ingest(receipt('DELIVERED'), store)).status, 'status_updated');
+  } finally {
+    release.resolve();
+  }
+  assert.equal((await sent).status, 'duplicate');
+  assert.equal(message.deliveryStatus, 'DELIVERED');
+  assert.equal(message.sentAt, undefined);
+  assert.ok(message.deliveredAt);
+});
+
+test('delivery receipts preserve legacy missing statuses, equal-rank transitions and terminal outcomes', async () => {
+  const store = new MemoryStore();
+  await ingest(email(), store);
+  const message = store.rowsFor('supportMessages')[0];
+  for (const [from, to, expected] of [
+    [null, 'PENDING', 'status_updated'], [undefined, 'SENT', 'status_updated'],
+    ['SENT', 'PENDING', 'duplicate'], ['PENDING', 'RECEIVED', 'status_updated'],
+    ['RECEIVED', 'SENT', 'duplicate'], ['RECEIVED', 'DELIVERED', 'status_updated'],
+    ['RECEIVED', 'FAILED', 'status_updated'], ['DELIVERED', 'FAILED', 'duplicate'],
+    ['FAILED', 'DELIVERED', 'duplicate'], ['SENT', 'SENT', 'duplicate'],
+  ]) {
+    message.deliveryStatus = from;
+    const result = await ingest(email({
+      eventType: 'message.status', message: { externalId: 'provider-message-1', deliveryStatus: to },
+    }), store);
+    assert.equal(result.status, expected, `${from} → ${to}`);
+    assert.equal(message.deliveryStatus, expected === 'duplicate' ? from : to);
+  }
+});
+
+test('the Twenty PATCH filters on the stored delivery state and counts rows returned by updateSupportMessages', async () => {
+  const id = '85797705-0c92-46f8-aa77-0f82266c3fa6';
+  const changes = { deliveryStatus: 'SENT', sentAt: '2026-12-01T10:00:00.000Z' };
+  const calls = [];
+  let response = { data: { updateSupportMessages: [{ id }] } };
+  const store = new TwentyRestIngestionStore({ async patch(...args) { calls.push(args); return response; } });
+  assert.equal(await store.updateMessageDelivery(id, ['PENDING'], changes), true);
+  assert.deepEqual(calls, [[
+    '/rest/supportMessages', changes, { query: {
+      filter: `and(id[eq]:"${id}",or(deliveryStatus[eq]:"PENDING",deliveryStatus[is]:NULL))`, fields: 'id',
+    } },
+  ]]);
+  response = { data: { updateSupportMessages: [] } };
+  assert.equal(await store.updateMessageDelivery(id, [], { deliveryStatus: 'PENDING' }), false);
+  assert.equal(calls[1][2].query.filter, `and(id[eq]:"${id}",deliveryStatus[is]:NULL)`);
+  response = { data: { updateSupportMessage: { id } } };
+  await assert.rejects(store.updateMessageDelivery(id, ['PENDING'], changes), /unexpected/i);
 });
 
 test('filters escape untrusted values and encode multiple conditions', () => {

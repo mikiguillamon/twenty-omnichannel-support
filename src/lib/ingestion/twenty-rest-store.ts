@@ -1,6 +1,6 @@
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { isRecordId } from './contract.ts';
-import { type DbRecord, type Filter, type IngestionStore } from './processor.ts';
+import { type DeliveryStatus, isRecordId } from './contract.ts';
+import { type DbRecord, type DeliveryUpdate, type Filter, type IngestionStore } from './processor.ts';
 
 type ApiResponse = { data?: Record<string, unknown> };
 const OBJECTS: Record<string, string> = {
@@ -76,6 +76,19 @@ export class TwentyRestIngestionStore implements IngestionStore {
   async update(resource: string, id: string, data: Record<string, unknown>): Promise<DbRecord> {
     if (!/^[a-zA-Z0-9-]+$/.test(id)) throw Error('Invalid record ID');
     return responseObject(await this.api.patch<ApiResponse>('/rest/' + resource + '/' + id, data), resource, 'update');
+  }
+  async updateMessageDelivery(messageId: string, previousStatuses: readonly DeliveryStatus[], changes: DeliveryUpdate): Promise<boolean> {
+    if (!isRecordId(messageId)) throw Error('Invalid message ID');
+    const accepted = previousStatuses.map(status => serializeFilter({ deliveryStatus: status }));
+    accepted.push('deliveryStatus[is]:NULL');
+    const statusFilter = accepted.length === 1 ? accepted[0] : 'or(' + accepted.join(',') + ')';
+    const filter = 'and(' + serializeFilter({ id: messageId }) + ',' + statusFilter + ')';
+    const response = await this.api.patch<ApiResponse>('/rest/supportMessages', changes, { query: { filter, fields: 'id' } });
+    const records = response?.data?.updateSupportMessages;
+    if (!Array.isArray(records) || records.length > 1 || (records.length === 1 && records[0]?.id !== messageId)) {
+      throw Error('Twenty REST returned an unexpected update response for message delivery');
+    }
+    return records.length === 1;
   }
   async advanceCaseActivity(caseId: string, occurredAt: string, recoveredChanges?: Record<string, unknown>): Promise<void> {
     if (!isRecordId(caseId) || !Number.isFinite(Date.parse(occurredAt))) throw Error('Invalid case activity');

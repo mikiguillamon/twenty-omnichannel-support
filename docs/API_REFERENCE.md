@@ -453,7 +453,7 @@ Un mensaje de error `INGESTION_FAILED` no expone credenciales ni contenido priva
 - Una respuesta puede encontrar su conversación por `caseId` verificado o por `replyToExternalId`. Una `issueKey` permite reutilizar un asunto, y `THREAD` agrupa por `threadId`.
 - El modo `SESSION` busca conversaciones abiertas recientes de la identidad dentro de la ventana `continuationHours`. `HYBRID` y `MANUAL` pueden exigir revisión cuando la asociación es ambigua. El clasificador semántico y las reglas de envío siguen fuera de la función de ingestión.
 - Ante un mensaje duplicado, la app puede reparar el vínculo con Persona si obtiene evidencia suficiente, pero no vuelve a aplicar `conversation`.
-- Una notificación `message.status` no crea conversaciones. Las entregas `DELIVERED` y `FAILED` se tratan como estados terminales; una notificación tardía no rebaja `DELIVERED` a `SENT`.
+- Una notificación `message.status` devuelve `status_updated` cuando cambia el estado de entrega del mensaje. Si dos acuses llegan a la vez, Twenty comprueba el estado al escribir. Un acuse repetido o incompatible devuelve `duplicate` y conserva las fechas existentes. Tanto `DELIVERED` como `FAILED` son terminales.
 - El endpoint no impide por sí mismo recibir eventos cuando un Canal está `PAUSED` o `DISABLED`. El flujo externo debe respetar esa política para evitar envíos no autorizados.
 
 ## API REST autogenerada por Twenty

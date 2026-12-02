@@ -1,16 +1,18 @@
 import { createHash } from 'node:crypto';
-import { type IngestEvent, IngestError, isRecordId, keys, normalizeEvent, type GroupingMode, type ConversationPatch } from './contract.ts';
+import { type IngestEvent, IngestError, isRecordId, keys, normalizeEvent, type GroupingMode, type ConversationPatch, type DeliveryStatus } from './contract.ts';
 import { createProposal, type PrivateProposalStorage, type ProposalReceipt } from '../proposals/create.ts';
 import { n8nWaitUrl } from '../proposals/n8n-wait.ts';
 
 /** One repository per workspace. Implemented by Twenty's authenticated REST client. */
 export type DbRecord = { id: string; [key: string]: unknown };
 export type Filter = Record<string, string>;
+export type DeliveryUpdate = { deliveryStatus: DeliveryStatus; sentAt?: string; deliveredAt?: string };
 export interface IngestionStore {
   list(resource: string, filter: Filter, limit?: number): Promise<DbRecord[]>;
   get(resource: string, id: string): Promise<DbRecord | null>;
   create(resource: string, data: Record<string, unknown>): Promise<DbRecord>;
   update(resource: string, id: string, data: Record<string, unknown>): Promise<DbRecord>;
+  updateMessageDelivery(messageId: string, previousStatuses: readonly DeliveryStatus[], changes: DeliveryUpdate): Promise<boolean>;
   advanceCaseActivity(caseId: string, occurredAt: string, recoveredChanges?: Record<string, unknown>): Promise<void>;
   linkPersonIfMissing(resource: 'supportExternalIdentities' | 'supportCases', id: string, personId: string): Promise<void>;
   linkMessageIfMissing(messageId: string, caseId: string): Promise<void>;
@@ -583,17 +585,21 @@ async function caseFor(
   }
   return { caseId: candidate.id, review };
 }
-const deliveryRank: Record<string, number> = { PENDING: 0, SENT: 1, DELIVERED: 2, RECEIVED: 2 };
-async function statusChange(store: IngestionStore, existing: DbRecord, newStatus: string) {
-  const current = string(existing.deliveryStatus);
-  if (current === newStatus || current === 'DELIVERED' || current === 'FAILED') return false;
-  if (current !== 'FAILED' && newStatus !== 'FAILED' && (deliveryRank[newStatus] ?? 0) < (deliveryRank[current] ?? 0)) return false;
-  await store.update('supportMessages', existing.id, {
+// A legacy message with no delivery status can accept its first receipt of any kind.
+const previousDeliveryStatuses: Record<DeliveryStatus, DeliveryStatus[]> = {
+  PENDING: [],
+  SENT: ['PENDING'],
+  RECEIVED: ['PENDING', 'SENT'],
+  DELIVERED: ['PENDING', 'SENT', 'RECEIVED'],
+  FAILED: ['PENDING', 'SENT', 'RECEIVED'],
+};
+
+function statusChange(store: IngestionStore, messageId: string, newStatus: DeliveryStatus) {
+  return store.updateMessageDelivery(messageId, previousDeliveryStatuses[newStatus], {
     deliveryStatus: newStatus,
     ...(newStatus === 'SENT' ? { sentAt: new Date().toISOString() } : {}),
     ...(newStatus === 'DELIVERED' ? { deliveredAt: new Date().toISOString() } : {}),
   });
-  return true;
 }
 
 type ProposalContext = { storage: PrivateProposalStorage; allowedOrigin?: string };
@@ -710,7 +716,7 @@ export async function ingest(event: IngestEvent, store: IngestionStore, proposal
   let existing = await first(store, 'supportMessages', { externalKey: scope.messageKey });
   if (event.kind === 'status') {
     if (!existing) throw new IngestError('UNKNOWN_MESSAGE', 'Status references an unknown message', 404);
-    const changed = await statusChange(store, existing, event.message.deliveryStatus);
+    const changed = await statusChange(store, existing.id, event.message.deliveryStatus);
     return {
       ok: true, status: changed ? 'status_updated' : 'duplicate',
       channelId: channel.id, caseId: recordId(existing.supportCaseId) || null,
