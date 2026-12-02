@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const root = new URL('../src/', import.meta.url);
 const files=[];
 function walk(dir){for(const name of readdirSync(dir)){
@@ -7,7 +8,7 @@ function walk(dir){for(const name of readdirSync(dir)){
   if(statSync(path).isDirectory())walk(path);
   else if(/\.tsx?$/.test(name))files.push(path);
 }}
-walk(root.pathname);
+walk(fileURLToPath(root));
 const idsSource=readFileSync(new URL('../src/constants/ids.ts', import.meta.url),'utf8');
 const ids=[...idsSource.matchAll(/^\s+([A-Z][A-Z0-9_]+): '([a-f0-9-]{36})'/gm)];
 const names=new Set(ids.map(m=>m[1]));

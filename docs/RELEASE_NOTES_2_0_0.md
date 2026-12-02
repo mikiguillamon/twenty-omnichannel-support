@@ -10,6 +10,8 @@ Charts include configurable palettes, targets, non-cropping axis limits, lollipo
 
 Publish a saved dashboard directly to the shared Twenty menu, choose one of 23 native icon identifiers, and edit or remove managed links without deleting the dashboard. Import portable templates by reviewing objects and fields in the destination workspace.
 
+Studio can restore indented JSON backups whose compact configuration fits the storage limit. During import, field assignments follow the original field through renames and swaps. Percentage widgets flag missing destination options and let you select their local equivalent.
+
 ## Operational improvements
 
 The administration groups navigation by work area and preserves a Studio draft when switching internal sections. FAQ category filters and compact reading, removable inbox filters, channel search, per-channel activation confirmation and unsaved-change indicators simplify daily work. The native Twenty permissions and n8n integration contracts are unchanged.
@@ -28,4 +30,4 @@ The base implementation at commit `70075a664a648955a03d08ac977c99a78bebfab0` pas
 
 Real Twenty host verification remains necessary: pointer dragging/resizing, responsive layouts, actual role restrictions, menu synchronization and two-workspace template import. If the host does not expose synchronous grid geometry, use card-target moves, keyboard arrows and the inspector. Per-dashboard individual/team sharing and a third-party chart runtime are not part of this version. No WCAG conformance claim is made.
 
-Use the [2.0 acceptance checklist](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/QA_2_0_0.md) before rolling out to customer workspaces. Check the installed version after Marketplace synchronization.
+Use the [2.0 acceptance checklist](QA_2_0_0.md) before rolling out to customer workspaces. Check the installed version after Marketplace synchronization.

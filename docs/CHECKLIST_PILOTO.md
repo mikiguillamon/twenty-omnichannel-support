@@ -20,7 +20,8 @@ Ejecuta estas comprobaciones en un workspace aislado antes de instalar o actuali
 - [ ] La omisión de `conversation.summary` conserva el resumen anterior.
 - [ ] Un evento duplicado no revierte un estado actualizado por otro mensaje posterior.
 - [ ] `message.status` cambia la entrega del mensaje existente, sin modificar `supportCases.status`.
-- [ ] Se rechazan `categoryId` y `categoryCode` juntos, categorías desconocidas y estados inválidos.
+- [ ] Un `categoryCode` nuevo y válido crea una categoría activa. Al repetir el código se reutiliza el mismo registro.
+- [ ] Enviar juntos `categoryId` y `categoryCode`, un UUID inexistente, una categoría desactivada o un estado inválido produce un error.
 - [ ] Una coincidencia dudosa exige revisión y no fusiona Personas automáticamente.
 - [ ] Los valores `AUTOMATED`, `INFORMATIONAL` y `WAITING_INTERNAL` aparecen en la interfaz.
 
@@ -37,7 +38,7 @@ Ejecuta estas comprobaciones en un workspace aislado antes de instalar o actuali
 ## Dashboards
 
 - [ ] Las métricas se calculan con datos autorizados y distinguen error, ausencia de registros y resultado cero.
-- [ ] El editor guarda, restaura y migra los dashboards sin alterar sus identificadores.
+- [ ] Guardar y migrar conservan el ID del dashboard. Importar su JSON abre una copia con ID propio y conserva los widgets y sus posiciones.
 - [ ] Los accesos publicados abren un visor sin edición, con el rol mínimo.
 - [ ] Se han completado las comprobaciones de [aceptación 2.0](QA_2_0_0.md).
 
