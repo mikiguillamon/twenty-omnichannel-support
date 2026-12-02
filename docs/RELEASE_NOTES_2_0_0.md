@@ -28,6 +28,6 @@ Client roles need read access to dashboard definitions and the business objects 
 
 The release candidate passed 303 automated tests, TypeScript, schema validation, the Twenty SDK build and license packaging. [Release PR checks](https://github.com/mikiguillamon/twenty-omnichannel-support/pull/38/checks)
 
-On local Twenty 2.50.0 hosts, the upgrade from 1.8.0 preserved the installed application's identifiers and a saved dashboard. A Member opened a published dashboard from the shared menu and saw the same company count as the administrator. The template checks also validated a field mapping between two workspaces with different schemas. Pointer dragging and resizing, field-level role restrictions and assistive technology still need acceptance testing. Keyboard positioning, undo and redo were verified in Studio.
+On local Twenty 2.50.0 hosts, the upgrade from 1.8.0 preserved the installed application's identifiers and a saved dashboard. A Member opened a published dashboard from the shared menu and saw the same company count as the administrator. The template checks also validated a field mapping between two workspaces with different schemas. Chrome supported dragging onto another card, keyboard positioning, undo and redo. Resizing on that host required the Position inspector. Field-level role restrictions, touch and assistive technology still need acceptance testing.
 
 Use the [2.0 acceptance checklist](QA_2_0_0.md) before rolling out to customer workspaces. Check the installed version after Marketplace synchronization.
