@@ -85,6 +85,14 @@ export const dashboardStyles = `
 .omni-dashboard__preview-plot > .omni-dashboard__widget-space { flex: 1 1 auto; }
 .omni-dashboard__config-fieldset { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .omni-dashboard__config-fieldset label { display: grid; gap: 4px; min-width: 0; }
+.omni-dashboard__config-fieldset :is(select,input,textarea) { min-width: 0; }
+.omni-dashboard__config-fieldset select { min-height: 34px; }
+.omni-dashboard__analysis-metric {
+  display: grid; gap: 8px; min-width: 0; padding: 10px;
+  border: 1px solid var(--omni-rule); border-radius: 7px;
+}
+.omni-dashboard__analysis-metric > div { min-width: 0; }
+.omni-dashboard__analysis-hint { font-size: 11px; line-height: 1.5; margin: -5px 0 0; color: var(--omni-muted); }
 .omni-dashboard__config-fieldset summary { cursor: pointer; font-size: 13px; font-weight: 580; padding: 9px 0; }
 .omni-dashboard__config-fieldset details { border-top: 1px solid var(--omni-rule); }
 .omni-dashboard__config-fieldset details > div { margin-block: 4px 10px; }
@@ -150,7 +158,6 @@ export const dashboardStyles = `
 }
 .omni-chart-timeline__dates span[data-edge='start'] { transform: none; }
 .omni-chart-timeline__dates span[data-edge='end'] { transform: translateX(-100%); }
-.omni-chart-columns__labels span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .omni-chart-timeline__targets { position: absolute; inset: 0; cursor: crosshair; }
 .omni-chart-timeline__targets > span { position: absolute; inset-block: 0; }
 .omni-chart-tooltip:not([hidden]) {
@@ -228,13 +235,51 @@ export const dashboardStyles = `
 .omni-chart-ranking__bar { position: absolute; height: 100%; top: 50%; transform: translateY(-50%); border-radius: 3px; }
 .omni-chart-ranking__mark { position: absolute; top: 50%; transform: translate(-50%,-50%); width: 6px; height: 6px; border-radius: 50%; }
 .omni-chart-ranking > :last-child:not(.omni-chart-ranking__row) { margin-top: 5px; }
+.omni-chart-columns__grid { flex: 1 0 auto; }
 .omni-chart-columns__axis { color: var(--omni-muted); }
-.omni-chart-columns__plot { display: grid; min-width: 0; position: relative; align-items: stretch; }
+.omni-chart-columns__plot, .omni-chart-columns__labels { display: grid; gap: 5px; }
+.omni-chart-columns__plot[data-hourly='true'], .omni-chart-columns__labels[data-hourly='true'] { gap: 2px; }
+.omni-chart-columns__plot { min-width: 0; position: relative; align-items: stretch; }
 .omni-chart-columns__rule { position: absolute; inset-inline: 0; border-top: 1px solid; pointer-events: none; }
 .omni-chart-columns__bars { display: flex; position: relative; min-width: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; }
 button.omni-chart-columns__bars { cursor: pointer; }
 button.omni-chart-columns__bars:is(:hover,[aria-pressed='true']) { background: var(--omni-hover-strong); }
-.omni-chart-columns__labels { display: grid; gap: 4px; }
+.omni-chart-columns__track { flex: 1; position: relative; min-width: 0; }
+.omni-chart-columns__bar {
+  position: absolute; inset-inline: 8%; max-width: 64px; margin-inline: auto; border-radius: 3px 3px 1px 1px;
+}
+.omni-chart-columns__labels:not([data-hourly='true']) { text-align: center; padding-top: 5px; }
+.omni-chart-columns__category {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere;
+}
+.omni-chart-columns__values { display: grid; gap: 2px; margin-bottom: 2px; }
+.omni-chart-columns__value {
+  color: var(--omni-foreground); font-size: 12px; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.omni-chart-columns__details { min-width: 0; font-size: 11px; color: var(--omni-muted); }
+.omni-chart-columns__details summary { cursor: pointer; width: fit-content; padding-block: 7px; }
+.omni-chart-columns__details ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.omni-chart-columns__details li { padding: 5px 0; border-top: 1px solid var(--omni-rule); overflow-wrap: anywhere; }
+.omni-chart-columns__details li div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.omni-chart-columns__details li div strong { font-variant-numeric: tabular-nums; color: var(--omni-foreground); }
+.omni-chart-analysis { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; gap: 12px; }
+.omni-chart-analysis__note { font-size: 11px; line-height: 1.5; color: var(--omni-muted); }
+.omni-chart-analysis__cards, .omni-chart-analysis__panels { display: grid; gap: 14px; }
+.omni-chart-analysis__cards { grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); }
+.omni-chart-analysis__panels { grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+.omni-chart-analysis__label { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.omni-chart-analysis__cards .omni-chart-analysis__label { margin-bottom: 4px; }
+.omni-chart-analysis__scales { display: grid; gap: 8px; }
+.omni-chart-analysis__panels section {
+  min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 7px; border-top: 1px solid var(--omni-rule);
+}
+.omni-chart-heatmap__cells { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
+.omni-chart-heatmap__value {
+  position: relative; min-width: 0; max-width: 100%; padding-inline: 2px; box-sizing: border-box;
+  font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere;
+}
 @container omni-chart (width <= 550px) {
   .omni-chart-timeline__dates span[data-minor='true'] { display: none; }
 }
@@ -244,6 +289,7 @@ button.omni-chart-columns__bars:is(:hover,[aria-pressed='true']) { background: v
   .omni-chart-ranking__row { grid-template-columns: minmax(48px,.9fr) minmax(0,1.1fr); gap: 6px; }
   .omni-chart-timeline__dates span[data-edge='inside'] { display: none; }
   .omni-chart-timeline__dates span[data-edge='inside']:only-child { display: block; }
+  .omni-chart-heatmap__cells { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
 @container omni-dashboard (width <= 730px) {
   .omni-dashboard__config { grid-template-columns: minmax(0,1fr); }

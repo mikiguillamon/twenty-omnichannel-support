@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { analysisRowFilters, type ChartActions } from '../lib/dashboard-exploration.ts';
-import { ColumnChart, HorizontalChart, StackedChart, chartColor } from './dashboard-chart-primitives.tsx';
+import { ColumnChart, HorizontalChart, StackedChart, chartColor, type ChartFormat, type ChartRow, type ChartSeries } from './dashboard-chart-primitives.tsx';
 import { summarizeAdvanced, type AnalysisResult } from '../lib/dashboard-advanced-analytics.ts';
-import { defaultAnalysisQuery, normalizeAppearance, normalizeChartPresentation, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
+import { analysisVisual, defaultAnalysisQuery, normalizeAppearance, normalizeChartPresentation, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
 import { canStackMetrics, stackChartValues } from '../lib/dashboard-chart-scale.ts';
 import { type Dataset } from '../lib/dashboard-analytics.ts';
 import type { DashboardWidget, Period } from '../lib/dashboard-model.ts';
@@ -27,35 +27,38 @@ export function AdvancedVisualization({widget,data,period,dark,actions}:{widget:
 export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widget:DashboardWidget;result:AnalysisResult;dark:boolean;actions?:ChartActions}){
   const appearance=normalizeAppearance(widget.appearance),query=widget.query??defaultAnalysisQuery();
   const muted=appearance.foreground||(dark?'#AEBAD1':'#59687D');
-  if(!result.rows.length)return <p role="status" style={{fontSize:12,color:muted}}>No hay resultados para los filtros seleccionados.</p>;
-  const rows=result.rows.slice(0,query.maxRows).map(row=>({...row,filters:analysisRowFilters(query,row.key)}));
   const metricRows=query.mode==='metrics';
+  const visual=analysisVisual(query);
+  if(!result.rows.length)return <div role="status" className="omni-chart-empty">Sin resultados para los filtros seleccionados</div>;
+  const chart=normalizeChartPresentation(appearance.chart);
+  const metricColor=(index:number)=>query.metrics[index]?.color||(index===0?appearance.accent:undefined)||chartColor(index,dark,chart.palette);
+  const rows:ChartRow[]=(metricRows?result.rows:result.rows.slice(0,query.maxRows)).map((row,index)=>({
+    ...row,filters:analysisRowFilters(query,row.key),...(metricRows?{color:metricColor(index)}:{}),
+  }));
   const format=(value:number|null,column:number,row:number)=>formattedValue(value,appearance,
     metricRows?(query.metrics[row]?.aggregation??'count'):(result.columns[column]?.aggregation??'count'));
   const operations=metricRows?query.metrics.map(metric=>metric.aggregation):result.columns.map(column=>column.aggregation);
   const fields=query.metrics.map(metric=>metric.field);
   const mixed=new Set(operations).size>1;
-  const chart=normalizeChartPresentation(appearance.chart);
-  const stacked=query.visual==='stacked'||query.visual==='stackedPercent';
-  const grouped=query.visual==='grouped'||query.visual==='groupedVertical';
-  const validStack=stacked&&query.mode==='grouped'&&canStackMetrics(operations,fields,result.overlap)
-    &&stackChartValues(rows.map(row=>row.values),query.visual==='stackedPercent')!==null;
+  const stacked=visual==='stacked'||visual==='stackedPercent';
+  const grouped=visual==='grouped'||visual==='groupedVertical';
+  const vertical=visual==='vertical'||visual==='groupedVertical';
+  const validStack=stacked&&canStackMetrics(operations,fields,result.overlap)
+    &&stackChartValues(rows.map(row=>row.values),visual==='stackedPercent')!==null;
   const series=result.columns.map((column,index)=>({label:column.label,
-    color:(query.mode==='grouped'?query.metrics[index]?.color:undefined)||(index===0?appearance.accent:undefined)||chartColor(index,dark,chart.palette)}));
-  const footer=<div style={{fontSize:12,lineHeight:1.5,color:muted}}>
+    color:query.mode==='grouped'?metricColor(index):appearance.accent||chartColor(index,dark,chart.palette)}));
+  const footer=<div className="omni-chart-analysis__note" style={{color:muted}}>
     {result.recordCount.toLocaleString('es-ES')} registros
     {result.rows.length>rows.length&&' · '+rows.length+' de '+result.rows.length+' resultados'}
     {result.overlap&&<div>Un registro puede pertenecer a varias categorías.</div>}
   </div>;
-  // Each scalar can measure a different unit (for example sales and minutes).
-  // Without a unit contract, separate values are more faithful than a shared axis.
-  if(metricRows&&(query.visual==='kpis'||query.visual==='table'||mixed||new Set(fields).size>1||stacked||grouped)){
-    return <div style={{display:'grid',gap:15,minWidth:0}}>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,130px),1fr))',gap:18}}>
+  if(visual==='kpis'){
+    return <div className="omni-chart-analysis">
+      <div className="omni-chart-analysis__cards">
         {rows.map((row,index)=><div key={row.key} style={{minWidth:0,textAlign:appearance.alignment}}>
-          <div style={{fontSize:12,color:muted,overflowWrap:'anywhere',marginBottom:5}}>{row.label}</div>
-          <strong style={{fontSize:appearance.valueSize,color:query.metrics[index]?.color||appearance.accent||appearance.foreground||undefined,
-            lineHeight:1.1,fontWeight:650,letterSpacing:'-.025em',fontVariantNumeric:'tabular-nums',overflowWrap:'anywhere'}}>
+          <div className="omni-chart-analysis__label" style={{color:muted}}>{row.label}</div>
+          <strong className="omni-chart-metric__value" data-missing={row.values[0]===null}
+            style={{fontSize:'min('+appearance.valueSize+'px, 15cqi)',color:query.metrics[index]?.color||appearance.accent||appearance.foreground||undefined}}>
             {format(row.values[0],0,index)}
           </strong>
         </div>)}
@@ -64,19 +67,28 @@ export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widg
   }
   const countedUnits=operations.every(operation=>operation==='count'||operation==='distinct');
   const independent=result.columns.length>1&&!validStack&&(mixed||!grouped||(!countedUnits&&new Set(fields).size>1));
-  return <div style={{display:'grid',gap:13,minWidth:0}}>
-    {independent?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,210px),1fr))',gap:22}}>
-      {series.map((item,column)=><section key={column} aria-label={item.label} style={{minWidth:0,display:'grid',alignContent:'start',gap:6}}>
-        <strong style={{fontSize:13,fontWeight:600,overflowWrap:'anywhere'}}>{item.label}</strong>
-        <HorizontalChart rows={rows.map(row=>({...row,values:[row.values[column]]}))} series={[item]}
-          format={(value,_column,row)=>format(value,column,row)} dark={dark} actions={actions} presentation={chart}/>
-      </section>)}
+  const renderBars=(chartRows:ChartRow[],chartSeries:ChartSeries[],chartFormat:ChartFormat,wholeValues:boolean)=>{
+    const props={rows:chartRows,series:chartSeries,format:chartFormat,dark,actions,presentation:chart,showLegend:appearance.showLegend};
+    return vertical?<ColumnChart {...props} wholeValues={wholeValues}/>
+      :<HorizontalChart {...props} muted={muted}/>;
+  };
+  const splitMetrics=metricRows&&mixed;
+  return <div className="omni-chart-analysis">
+    {splitMetrics||independent?<div className="omni-chart-analysis__scales">
+      <div className="omni-chart-analysis__note">{stacked?'No se pueden apilar estas métricas. Escalas independientes.':'Escalas independientes'}</div>
+      <div className="omni-chart-analysis__panels">
+        {splitMetrics?rows.map((row,index)=><section key={row.key} aria-label={row.label}>
+          <strong className="omni-chart-analysis__label">{row.label}</strong>
+          {renderBars([{...row,label:'Valor'}],series,value=>format(value,0,index),['count','distinct'].includes(operations[index]))}
+        </section>):series.map((item,column)=><section key={column} aria-label={item.label}>
+          <strong className="omni-chart-analysis__label">{item.label}</strong>
+          {renderBars(rows.map(row=>({...row,values:[row.values[column]]})),[item],(value,_column,row)=>format(value,column,row),
+            ['count','distinct'].includes(operations[column]))}
+        </section>)}
+      </div>
     </div>:validStack?<StackedChart rows={rows} series={series} format={format} dark={dark}
-      percent={query.visual==='stackedPercent'} showLegend={appearance.showLegend} actions={actions}/>
-      :query.visual==='vertical'||query.visual==='groupedVertical'?<ColumnChart rows={rows} series={series} format={format}
-        dark={dark} showLegend={appearance.showLegend} actions={actions} presentation={chart}/>
-      :<HorizontalChart rows={rows} series={series} format={format} dark={dark}
-        showLegend={appearance.showLegend} muted={muted} actions={actions} presentation={chart}/>}
+      percent={visual==='stackedPercent'} showLegend={appearance.showLegend} actions={actions}/>
+      :renderBars(rows,series,format,countedUnits)}
     {footer}
   </div>;
 }

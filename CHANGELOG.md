@@ -1,3 +1,9 @@
+## 2.2.1 — Columnas y ajustes de Dashboard Studio
+
+- Los análisis guardados como columnas vuelven a mostrar el gráfico en el editor y en el visor. Las preguntas con la misma operación comparten escala y las operaciones distintas se muestran en gráficos independientes.
+- El selector de visualización queda junto al modo de análisis. El panel de Estilo muestra los controles aplicables y las columnas permiten consultar los nombres y valores completos.
+- Las categorías solapadas se muestran como barras cuando se ha elegido un anillo. Los mapas de calor se adaptan al ancho de la tarjeta.
+
 ## 2.2.0 — Editor de widgets con vista previa
 
 - Configura cada widget en un editor dedicado con datos del workspace. Aplicar los cambios crea un único paso en el historial del lienzo.
