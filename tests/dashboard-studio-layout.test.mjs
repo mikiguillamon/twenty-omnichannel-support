@@ -129,8 +129,10 @@ test('draft history records one change at a time, ignores no-ops, supports undo/
 test('Studio integrates persistent coordinates, a reversible gesture preview and visible inspector controls',()=>{
   const ui=read('src/ui/dashboard-page.tsx');
   assert.match(ui,/layoutDashboard\(/);
-  assert.match(ui,/moveDashboardWidgetTo\(/);
+  assert.match(ui,/canvasActionAtCell\(/);
   assert.match(ui,/gesturePreview/);
+  assert.match(ui,/Aplicar al dashboard/);
+  assert.match(ui,/pendingPositions\?\.get\(w.id\)/);
   assert.match(ui,/Deshacer/);
   assert.match(ui,/Rehacer/);
   assert.match(ui,/Columna inicial/);

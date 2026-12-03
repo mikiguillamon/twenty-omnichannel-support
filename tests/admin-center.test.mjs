@@ -91,9 +91,9 @@ test('dashboard editing retains configure and remove actions, with dedicated mov
 
 test('the Twenty grid keeps its host children mounted when reading order changes', () => {
   const ui = read('src/ui/dashboard-page.tsx');
-  assert.match(ui, /<Fragment key=\{slot\}><section className="omni-dashboard__widget"/);
+  assert.match(ui, /<section key=\{slot\} className="omni-dashboard__widget"/);
   assert.match(ui, /<Fragment key=\{w.id\}>\{renderChart\(w\)\}<\/Fragment>/);
-  assert.match(ui, /<div hidden=\{!controls\}/);
+  assert.match(ui, /<div hidden=\{!positionTool\}/);
 });
 
 test('embedded dashboards fit the administration frame and reflow when their container narrows', () => {
@@ -101,9 +101,10 @@ test('embedded dashboards fit the administration frame and reflow when their con
   const dashboards = read('src/ui/dashboard-page.tsx');
   assert.match(hub, /<Dashboards embedded /);
   assert.match(dashboards, /padding: embedded \? 0 :/);
-  assert.match(dashboards, /container-type: inline-size/);
-  assert.match(dashboards, /--omni-dashboard-columns: 2/);
-  assert.match(dashboards, /--omni-dashboard-columns: 1/);
+  const styles = read('src/ui/dashboard-styles.ts');
+  assert.match(styles, /container: omni-dashboard-canvas \/ inline-size/);
+  assert.match(styles, /--omni-dashboard-columns: 2/);
+  assert.match(styles, /--omni-dashboard-columns: 1/);
 });
 
 test('stable manifest retires the app-owned technical sidebar after preflight',()=>{

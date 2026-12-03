@@ -90,7 +90,7 @@ test('new product controls are connected to the existing Studio and admin entry 
   assert.match(ui,/<DashboardTemplateReview/);
   assert.match(ui,/Copiar plantilla/);
   assert.match(read('src/front-components/dashboard-advanced-visualization.tsx'),/StackedChart/);
-  assert.match(read('src/front-components/dashboard-visualization.tsx'),/donutSegments/);
+  assert.match(read('src/front-components/dashboard-visualization.tsx'),/pie<ChartRow>/);
   assert.match(read('src/front-components/admin-center.tsx'),/navigationGroups/);
 });
 
