@@ -7,7 +7,7 @@ import { hasTag, stringTags, tagKey } from './tag-values.ts';
 export type RecordData = Record<string,unknown>;
 export type Dataset = {rows:RecordData[];complete:boolean;total:number;fields?: ReadonlyMap<string,DashboardField>};
 export type Point = {name:string;value:number|null};
-export type Summary = {value:number|null;points:Point[];previous:number|null;complete:boolean;total:number;overlappingGroups:boolean;groupValues?:string[]};
+export type Summary = {value:number|null;points:Point[];previous:number|null;complete:boolean;total:number;overlappingGroups:boolean;groupValues?:string[];previousPoints?:Point[]};
 const PAGE_SIZE=60;
 const MAX_RECORDS=3000;
 
@@ -139,10 +139,13 @@ export function getRange(period:Period,now=new Date()):Range{
   from.setDate(from.getDate()-(period.key==='7d'?6:period.key==='90d'?89:29));
   return {from,to:end};
 }
-function prior(range:Range):Range{
+export function previousDashboardRange(range:Range):Range{
   if(!range.from||!range.to)return {from:null,to:null};
-  const len=range.to.getTime()-range.from.getTime();
-  return {from:new Date(range.from.getTime()-len),to:range.from};
+  const calendarDay=(date:Date)=>Date.UTC(date.getFullYear(),date.getMonth(),date.getDate());
+  const days=(calendarDay(range.to)-calendarDay(range.from))/86400000;
+  const from=new Date(range.from);
+  from.setDate(from.getDate()-days);
+  return {from,to:range.from};
 }
 function within(value:unknown,range:Range):boolean{
   if(!range.from)return true;
@@ -206,6 +209,17 @@ function seriesPeriod(range:Range,rows:RecordData[],w:DashboardWidget):Range {
 function monthDistance(range:Range):boolean{
   return Boolean(range.from&&range.to&&range.to.getTime()-range.from.getTime()>120*86400000);
 }
+function groupTimeline(rows:RecordData[],widget:DashboardWidget,monthly:boolean){
+  const groups=new Map<string,RecordData[]>();
+  for(const row of rows){
+    const [key]=groupKeys(row,widget,monthly);
+    if(!key)continue;
+    const records=groups.get(key);
+    if(records)records.push(row);
+    else groups.set(key,[row]);
+  }
+  return groups;
+}
 function timelinePoints(groups:Map<string,RecordData[]>,w:DashboardWidget,range:Range,monthly:boolean,field?:DashboardField):Point[]{
   if(!range.from||!range.to)return [];
   const cursor=new Date(range.from);
@@ -233,16 +247,28 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
   const range=getRange(effective,now);
   const relevant=filtered(data.rows,w,range);
   const metricField=data.fields?.get(w.valueField)??builtinDashboardCatalog.get(w.source)?.fields.get(w.valueField);
-  const previous=w.compare&&w.dateField&&range.from?aggregate(filtered(data.rows,w,prior(range)),w,metricField):null;
-  const isTimeline=w.kind==='line'||w.kind==='area';
-  const timelineRange=isTimeline?seriesPeriod(range,relevant,w):range;
-  const monthly=isTimeline&&monthDistance(timelineRange);
+  const referenceRange=w.compare&&w.dateField&&range.from?previousDashboardRange(range):null;
+  const referenceRows=referenceRange?filtered(data.rows,w,referenceRange):null;
+  const previous=referenceRows?aggregate(referenceRows,w,metricField):null;
+  const value=aggregate(relevant,w,metricField);
+  if(w.kind==='line'||w.kind==='area'){
+    const timelineRange=seriesPeriod(range,relevant,w);
+    const monthly=monthDistance(timelineRange);
+    const points=timelinePoints(groupTimeline(relevant,w,monthly),w,timelineRange,monthly,metricField);
+    // Daily bins in equal calendar windows compare by their position in each window.
+    // Longer periods retain a whole-window comparison without aligning uneven months.
+    const previousPoints=referenceRange&&referenceRows&&!monthly
+      ?timelinePoints(groupTimeline(referenceRows,w,false),w,referenceRange,false,metricField)
+      :undefined;
+    return {value,points,previous,complete:data.complete,total:data.total,overlappingGroups:false,
+      ...(previousPoints?.length===points.length?{previousPoints}:{})};
+  }
   const groups=new Map<string,RecordData[]>();
   const customTagLabels = new Map<string, string>();
   const groupByCustomTag = w.groupBy === 'customTags' && (w.kind === 'bar' || w.kind === 'donut' || w.kind === 'table');
   let overlappingGroups=false;
   if(w.kind!=='kpi')for(const row of relevant){
-    const keys=groupKeys(row,w,monthly);
+    const keys=groupKeys(row,w);
     if(keys.length>1)overlappingGroups=true;
     for(const value of keys){
       const key = groupByCustomTag ? tagKey(value) : value;
@@ -257,8 +283,6 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
       const name=String(i).padStart(2,'0')+':00';
       return {name,value:aggregate(groups.get(name)??[],w,metricField)};
     });
-  }else if(isTimeline){
-    points=timelinePoints(groups,w,timelineRange,monthly,metricField);
   }else{
     const field = data.fields?.get(w.groupBy) ?? builtinDashboardCatalog.get(w.source)?.fields.get(w.groupBy);
     const entries=[...groups.entries()].map(([key,records])=>({
@@ -269,7 +293,7 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
     points=entries.map(({name,value})=>({name,value}));
     if(w.groupBy)groupValues=entries.map(entry=>entry.key);
   }
-  return {value:aggregate(relevant,w,metricField),points,previous,complete:data.complete,total:data.total,overlappingGroups,...(groupValues?{groupValues}:{})};
+  return {value,points,previous,complete:data.complete,total:data.total,overlappingGroups,...(groupValues?{groupValues}:{})};
 }
 export function formatMetric(value:number|null,aggregation:DashboardWidget['aggregation']):string{
   if(value===null||!Number.isFinite(value))return '—';

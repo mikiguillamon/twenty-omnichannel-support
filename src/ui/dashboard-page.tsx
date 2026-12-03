@@ -176,6 +176,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   },[editingWidget]);
   const [editorTab,setEditorTab]=useState<'data'|'appearance'|'layout'>('data');
   const [mobilePanel,setMobilePanel]=useState<'fields'|'preview'>('fields');
+  const [compactPreview,setCompactPreview]=useState(false);
   const [loading,setLoading]=useState(!previewDashboard);
   const [loadError,setLoadError]=useState('');
   const [previewing,setPreviewing]=useState(false);
@@ -215,21 +216,22 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const [addSource,setAddSource]=useState<Source>('');
   const [exploration,setExploration]=useState<ExplorationState>({dashboardId:'',filters:[]});
   const [viewPeriod,setViewPeriod]=useState<ViewPeriod>();
+  const [viewComparison,setViewComparison]=useState<{dashboardId:string;enabled:boolean}>();
 
   const [filterDraft, setFilterDraft] = useState<FilterDraft>(emptyFilter);
   const filterModeName = useId();
 
-  const bg=dark?'#1D232C':'#F8FAFC';
-  const surface=dark?'#252D38':'#FFFFFF';
-  const fg=dark?'#F4F6FA':'#20252D';
-  const muted=dark?'#AAB6C6':'#657385';
-  const border=dark?'#455164':'#E1E6ED';
-  const accent='#5046CF';
+  const bg=dark?'#1B222B':'#F4F6F9';
+  const surface=dark?'#222B36':'#FFFFFF';
+  const fg=dark?'#EDF2F8':'#18283B';
+  const muted=dark?'#ACB9CB':'#52647A';
+  const border=dark?'#3A4758':'#DDE4ED';
+  const accent='#2E559C';
   const basic={fontFamily:'inherit',color:fg};
   const btn={...basic,background:surface,border:'1px solid '+border,borderRadius:7,padding:'8px 11px',minHeight:34,fontSize:12,fontWeight:550,cursor:'pointer',boxSizing:'border-box' as const};
   const primary={...btn,background:accent,borderColor:accent,color:'#FFFFFF'};
   const field={...btn,width:'100%',boxSizing:'border-box' as const,fontSize:13,padding:'9px 10px',cursor:'auto'};
-  const card={background:surface,border:'1px solid '+border,borderRadius:10,padding:16,boxSizing:'border-box' as const};
+  const card={background:surface,border:'1px solid '+border,borderRadius:14,padding:16,boxSizing:'border-box' as const};
   const selection=resolveDashboardSelection(stored.map(row=>row.dashboard.id),request,active);
   const selected=stored.find(d=>d.dashboard.id===selection)??null;
   const dashboard=previewDashboard??(isStudio?draft??selected?.dashboard??null:loading||loadError?null:selected?.dashboard??null);
@@ -249,7 +251,16 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const sessionFilters=!editing&&exploration.dashboardId===dashboard?.id?exploration.filters:NO_FILTERS;
   const temporaryPeriod=activeViewPeriod(dashboard,viewPeriod,editing);
   const queryPeriod:Period=temporaryPeriod?.period??dashboard?.period??DEFAULT_PERIOD;
-  const effectiveWidgets=useMemo(()=>(previewing?[]:widget?[widget]:dashboard?.widgets??[]).map(item=>withExploration(item,sessionFilters)),[previewing,widget,dashboard?.widgets,sessionFilters]);
+  const comparisons=(!editing&&viewComparison?.dashboardId===dashboard?.id)?viewComparison?.enabled:undefined;
+  const comparable=dashboard?.widgets.filter(item=>item.dateField
+    &&['kpi','line','area','hour','bar','table','donut'].includes(item.kind)
+    &&(item.periodOverride??queryPeriod).key!=='all')??[];
+  const anyComparison=comparisons??comparable.some(item=>item.compare);
+  const effectiveWidgets=useMemo(()=>(previewing?[]:widget?[widget]:dashboard?.widgets??[]).map(item=>{
+    const filtered=withExploration(item,sessionFilters);
+    if(comparisons===undefined||!item.dateField||['text','shortcut','analysis'].includes(item.kind))return filtered;
+    return item.compare===comparisons?filtered:{...filtered,compare:comparisons};
+  }),[previewing,widget,dashboard?.widgets,sessionFilters,comparisons]);
   const canExplore=Boolean(catalogState&&!catalogState.fallback&&!editing);
   const panelTheme={button:btn,field,muted};
   const chartActions=useMemo(()=>{
@@ -409,7 +420,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const selected=draft?.widgets.find(item=>item.id===id);
     if(!editing||busy||!selected)return;
     clearGesture();setToolsOpen(false);setLibraryOpen(false);setFilterDraft(emptyFilter);setEditorTab(tab);setMobilePanel('fields');
-    setWidgetSession({widget:selected,adding:false});
+    setCompactPreview(false);setWidgetSession({widget:selected,adding:false});
   }
   function changeWidget(id:string,update:(w:DashboardWidget)=>DashboardWidget){
     setWidgetSession(session=>session?.widget.id===id?{...session,widget:update(session.widget)}:session);
@@ -619,7 +630,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const source = catalog.get(addSourceKey);
     const next=createWidgetDraft(kind,source);
     setFilterDraft(emptyFilter);
-    setWidgetSession({widget:next,adding:true});setEditorTab('data');setMobilePanel('fields');setLibraryOpen(false);
+    setCompactPreview(false);setWidgetSession({widget:next,adding:true});setEditorTab('data');setMobilePanel('fields');setLibraryOpen(false);
   }
   function renderChart(original:DashboardWidget){
     const w=effectiveWidgets.find(item=>item.id===original.id)??original;
@@ -730,12 +741,17 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         </>}
         {timeChart&&<label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
           onChange={e=>change('dateField',e.target.value)}><option value="">Selecciona un campo</option>{optionsFor(dates,w.dateField)}</select></label>}
-        <details key={'period-'+w.id}><summary>Período y comparación</summary><div style={{display:'grid',gap:10}}>
+        {timeChart&&<label className="omni-dashboard__comparison-field">
+          <input type="checkbox" checked={w.compare} disabled={!w.dateField} onChange={e=>change('compare',e.target.checked)}/>
+          <span>Comparar con período anterior{w.compare&&(w.periodOverride??queryPeriod).key==='all'&&
+            <small>Elige un período con fechas para ver la comparación.</small>}</span>
+        </label>}
+        <details key={'period-'+w.id}><summary>{timeChart?'Período del widget':'Período y comparación'}</summary><div style={{display:'grid',gap:10}}>
         {!timeChart&&<label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
           onChange={e=>change('dateField',e.target.value)}><option value="">Sin fecha</option>{optionsFor(dates,w.dateField)}</select></label>}
         <label style={{fontSize:12}}>Filtro temporal<select style={field} value={w.periodOverride?.key??'inherit'} onChange={e=>change('periodOverride',e.target.value==='inherit'?null:{key:e.target.value as Period['key']})}>
           <option value="inherit">Heredar del dashboard</option>{PERIOD_KEYS.filter(k=>k!=='custom').map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select></label>
-        {w.kind!=='analysis'&&<label style={{display:'flex',alignItems:'center',gap:7,fontSize:12}}>
+        {!timeChart&&w.kind!=='analysis'&&<label style={{display:'flex',alignItems:'center',gap:7,fontSize:12}}>
           <input type="checkbox" checked={w.compare} onChange={e=>change('compare',e.target.checked)}/>Comparar con período anterior</label>}
         </div></details>
         <details key={'filters-'+w.id}><summary>Filtros del widget{w.filters.length?' ('+w.filters.length+')':''}</summary>
@@ -830,12 +846,13 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   function tileStyle(w:DashboardWidget){
     const appearance=normalizeAppearance(w.appearance);
     return {...card,background:appearance.background||surface,color:appearance.foreground||fg,borderColor:appearance.borderColor||border,
-      borderRadius:appearance.radius,padding:appearance.padding,display:'flex',flexDirection:'column' as const,
+      borderRadius:appearance.radius,padding:w.kind==='kpi'&&w.height===2&&!w.appearance?10:appearance.padding,
+      display:'flex',flexDirection:'column' as const,
       minWidth:0,position:'relative' as const,overflow:'hidden'};
   }
   function renderWidgetTitle(w:DashboardWidget){
     const appearance=normalizeAppearance(w.appearance);
-    return <div style={{fontSize:appearance.titleSize+1,fontWeight:650,flex:'0 1 auto',minWidth:0,
+    return <div className="omni-dashboard__tile-heading" style={{fontSize:appearance.titleSize+1,flex:'0 1 auto',minWidth:0,
       overflowWrap:'anywhere',textAlign:appearance.alignment}}>
       {appearance.showTitle&&w.title}
       {appearance.subtitle&&<div style={{fontSize:11,fontWeight:400,marginTop:4,color:appearance.foreground||muted}}>{appearance.subtitle}</div>}
@@ -851,7 +868,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     <DashboardViewer previewDashboard={dashboard} embedded={embedded}/>
   </div>;
 
-  return <div className="omni-dashboard" style={{ ...basic, ['--omni-rule' as string]:border,['--omni-accent' as string]:dark?'#B3AAFF':accent,['--omni-muted' as string]:muted,['--omni-panel' as string]:surface,['--omni-bg' as string]:bg, background: bg, padding: embedded ? 0 : 'clamp(12px, 2vw, 26px)', minHeight: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+  return <div className="omni-dashboard" style={{ ...basic, ['--omni-rule' as string]:border,['--omni-accent' as string]:dark?'#9ABAF9':accent,['--omni-muted' as string]:muted,['--omni-panel' as string]:surface,['--omni-bg' as string]:bg,['--omni-foreground' as string]:fg, background: bg, padding: embedded ? 0 : 'clamp(12px, 2vw, 26px)', minHeight: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
     <style>{dashboardStyles}</style>
     <div hidden={!pendingCommand} style={{display:pendingCommand?'block':'none'}}>
       {pendingCommand&&<DashboardConfirmation {...confirmationCopy[pendingCommand.action]} styles={{card,btn,primary,muted}} onConfirm={confirmCommand} onCancel={cancelConfirmation}/>}
@@ -893,7 +910,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         </>:<>
           {stored.length>1&&<label style={{display:'grid',gap:4,fontSize:12}}>Cambiar dashboard
             <select style={field} value={selection??''} disabled={loading||busy}
-              onChange={e=>{setToolsOpen(false);setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setPublishId(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);}}>
+              onChange={e=>{setToolsOpen(false);setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setPublishId(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setViewComparison(undefined);}}>
               {stored.map(row=><option key={row.dashboard.id} value={row.dashboard.id}>{row.dashboard.title}</option>)}
             </select>
           </label>}
@@ -947,14 +964,19 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       </button>}
     </section>}
     {dashboard&&<div className="omni-dashboard__context">
-      <label style={{display:'flex',gap:7,alignItems:'center',fontSize:12}}>Período
-        <select style={{...field,width:'auto'}} value={queryPeriod.key} onChange={e=>changePeriod(periodFrom({key:e.target.value,start:queryPeriod.start,end:queryPeriod.end}))}>{PERIOD_KEYS.map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select>
+      <label className="omni-dashboard__period"><DashboardIcon name="calendar"/>
+        <select aria-label="Período" style={{...field,width:'auto'}} value={queryPeriod.key} onChange={e=>changePeriod(periodFrom({key:e.target.value,start:queryPeriod.start,end:queryPeriod.end}))}>{PERIOD_KEYS.map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select>
       </label>
       {queryPeriod.key==='custom'&&<>
-        <label style={{fontSize:12}}>Desde<input type="date" style={field} value={queryPeriod.start??''} onChange={e=>changePeriod({key:'custom',start:e.target.value,end:queryPeriod.end})}/></label>
-        <label style={{fontSize:12}}>Hasta<input type="date" style={field} min={queryPeriod.start} value={queryPeriod.end??''} onChange={e=>changePeriod({key:'custom',start:queryPeriod.start,end:e.target.value})}/></label>
+        <label className="omni-dashboard__date">Desde<input type="date" style={field} value={queryPeriod.start??''} onChange={e=>changePeriod({key:'custom',start:e.target.value,end:queryPeriod.end})}/></label>
+        <label className="omni-dashboard__date">Hasta<input type="date" style={field} min={queryPeriod.start} value={queryPeriod.end??''} onChange={e=>changePeriod({key:'custom',start:queryPeriod.start,end:e.target.value})}/></label>
       </>}
       {temporaryPeriod&&<button style={btn} onClick={()=>setViewPeriod(undefined)}>Restablecer período</button>}
+      {!editing&&comparable.length>0&&<button type="button" className="omni-dashboard__compare-toggle"
+        style={btn} aria-pressed={anyComparison}
+        onClick={()=>setViewComparison({dashboardId:dashboard.id,enabled:!anyComparison})}>
+        Comparar
+      </button>}
       {!editing&&<ExplorationBar key={dashboard.id} dashboard={dashboard} catalog={catalog} filters={sessionFilters} theme={panelTheme} disabled={!canExplore} onApply={applyExploration} onRemove={index=>setExploration({dashboardId:dashboard.id,filters:sessionFilters.filter((_,i)=>i!==index)})} onClear={clearExploration}/>}
       {isStudio&&<button type="button" style={btn} disabled={busy||loading} onClick={()=>{clearGesture();setPreviewing(true);}}>Vista cliente</button>}
       {!editing&&<button style={btn} onClick={resetData}>Actualizar datos</button>}
@@ -1056,9 +1078,15 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         {widget.kind==='shortcut'&&widget.url.trim()&&!safeDashboardUrl(widget.url)&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>Usa una URL HTTPS o una ruta interna de Twenty.</p>}
         <div className="omni-dashboard__config" data-panel={mobilePanel}>
           <div className="omni-dashboard__config-preview">
-            <div className="omni-dashboard__preview-meta"><h3>Vista previa</h3><span>{PERIOD_LABELS[(widget.periodOverride??queryPeriod).key]}</span></div>
-            <div className="omni-dashboard__preview-plot" style={{...tileStyle(widget),
-              minHeight:['kpi','text','shortcut'].includes(widget.kind)?140:300}}>
+            <div className="omni-dashboard__preview-meta">
+              <div><h3>Vista previa</h3><span>{PERIOD_LABELS[(widget.periodOverride??queryPeriod).key]}</span></div>
+              <div className="omni-dashboard__preview-controls" role="group" aria-label="Ancho de la vista previa">
+                <button type="button" style={btn} aria-pressed={!compactPreview} onClick={()=>setCompactPreview(false)}>Amplia</button>
+                <button type="button" style={btn} aria-pressed={compactPreview} onClick={()=>setCompactPreview(true)}>Compacta</button>
+              </div>
+            </div>
+            <div className="omni-dashboard__preview-plot" data-compact={compactPreview?'true':'false'} style={{...tileStyle(widget),
+              minHeight:['kpi','text','shortcut'].includes(widget.kind)?140:340}}>
               {renderWidgetTitle(widget)}
               <div className="omni-dashboard__widget-space omni-chart-slot" style={{marginTop:12}}><Fragment key={widget.id}>{renderChart(widget)}</Fragment></div>
             </div>

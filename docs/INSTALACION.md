@@ -1,6 +1,6 @@
 # Instalar y actualizar Omnichannel Support
 
-La aplicación funciona por workspace dentro de Twenty. Cada instalación mantiene sus propios canales, categorías, conversaciones, identidades y ajustes. La versión 2.1.0 es compatible con Twenty 2.50.x. Las instrucciones sobre la beta 27 se aplican exclusivamente a instalaciones antiguas que todavía conservan la carpeta técnica de Omnichannel.
+La aplicación funciona por workspace dentro de Twenty. Cada instalación mantiene sus propios canales, categorías, conversaciones, identidades y ajustes. La versión 2.2.0 es compatible con Twenty 2.50.x. Las instrucciones sobre la beta 27 se aplican exclusivamente a instalaciones antiguas que todavía conservan la carpeta técnica de Omnichannel.
 
 ## Preparar la actualización con la beta 27
 

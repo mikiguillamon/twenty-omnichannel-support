@@ -11,8 +11,8 @@ export type ChartSeries = { label: string; color: string };
 export type ChartRow = { key: string; label: string; values: ChartValue[]; filters?: DashboardFilter[] };
 export type ChartFormat = (value: ChartValue, column: number, row: number) => string;
 
-const LIGHT = ['#5148CD','#007D81','#A65B0B','#933B70','#4B772A','#8848B8','#326C9C','#A43F4D'];
-const DARK = ['#9DAAFF','#63C7C5','#F2B374','#EAA7D4','#B4CF74','#B9A3F4','#85C4E8','#F2A5A5'];
+const LIGHT = ['#315EAF','#007B72','#98590D','#834D9A','#577333','#A14267','#406F89','#A04738'];
+const DARK = ['#98BAFF','#65CDC2','#F1BE80','#D7A7ED','#B4CF74','#F2A5C2','#96CCDA','#F6AB99'];
 const PALETTES={
   ocean:{light:['#2166A5','#087D83','#4976C5','#427B92','#4056A0','#2D7178','#3869AA','#426A8E'],dark:['#82BCF4','#63C7C5','#9DAAFF','#86D1E6','#A5B6FF','#78DBDC','#91C1F5','#AAD3EA']},
   forest:{light:['#287B55','#60803A','#087D83','#8D6D31','#3D7043','#477D70','#677D26','#34695B'],dark:['#83D4A5','#B4CF74','#63C7C5','#E5CB85','#98D5A1','#A3DACA','#CADC80','#94CBB9']},
@@ -108,7 +108,7 @@ export function HorizontalChart({rows,series,format,dark,showLegend=true,muted:c
           return <span key={column} className="omni-chart-ranking__track-group">
             {series.length>1&&<span style={{color:muted}}>{series[column].label}</span>}
             <span className="omni-chart-ranking__track" aria-hidden="true"
-              style={{background:chart.grid?(dark?'#35394A':'#EBEDF3'):undefined}}>
+              style={{background:chart.grid?(dark?'#303D4C':'#E9EFF6'):undefined}}>
               {scale.min<0&&<span style={{position:'absolute',insetBlock:0,left:scale.zero+'%',width:1,background:line}}/>}
               {geometry&&geometry.size>0&&<span className="omni-chart-ranking__bar"
                 style={{left:geometry.start+'%',width:geometry.size+'%',background:series[column].color,
