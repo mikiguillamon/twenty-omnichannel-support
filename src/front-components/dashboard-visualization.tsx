@@ -53,8 +53,12 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
   const sector=arc<typeof segments[number]>().innerRadius(56).outerRadius(72).cornerRadius(4);
   const activeKey=highlighted??picked;
   const current=parts.find(row=>row.key===activeKey);
-  const display=current?format(current.values[0]):compact(recordCount??total);
+  const display=format(current?current.values[0]:recordCount??total);
   const label=current?.label??(recordCount===null?'Suma':'Registros');
+  function toggleCategory(key:string){
+    setHighlighted(undefined);
+    setPicked(previous=>previous===key?undefined:key);
+  }
   return <div className="omni-chart-donut">
     <div className="omni-chart-donut__main">
       <div className="omni-chart-donut__figure">
@@ -62,8 +66,9 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
           aria-label={'Distribución: '+parts.map(row=>row.label+' '+format(row.values[0])).join(', ')}
           style={{width:'100%',height:'100%',display:'block'}} onPointerLeave={()=>setHighlighted(undefined)}>
           {segments.map((segment,index)=><path key={segment.data.key} d={sector(segment)??''} fill={color(index)}
-            opacity={activeKey && activeKey!==segment.data.key ? .32 : 1} onPointerEnter={()=>setHighlighted(segment.data.key)}
-            onClick={()=>setPicked(previous=>previous===segment.data.key?undefined:segment.data.key)}>
+            opacity={activeKey && activeKey!==segment.data.key ? .32 : 1}
+            onPointerEnter={event=>{if(event.pointerType!=='touch')setHighlighted(segment.data.key);}}
+            onClick={()=>toggleCategory(segment.data.key)}>
             <title>{segment.data.label+' · '+format(segment.data.values[0])}</title>
           </path>)}
         </svg>
@@ -81,7 +86,7 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
               aria-label={row.label+' · '+amount+' · '+share} title={row.label+' · '+amount+' · '+share}
               onPointerEnter={event=>{if(event.pointerType!=='touch')setHighlighted(row.key);}} onPointerLeave={()=>setHighlighted(undefined)}
               onFocus={()=>setHighlighted(row.key)} onBlur={()=>setHighlighted(undefined)}
-              onClick={()=>{setHighlighted(undefined);setPicked(previous=>previous===row.key?undefined:row.key);}}>
+              onClick={()=>toggleCategory(row.key)}>
               <span aria-hidden="true" className="omni-chart-swatch" style={{background:color(index)}}/>
               <span className="omni-chart-donut__label">{row.label}</span>
               <strong>{amount}</strong><span className="omni-chart-donut__share">{share}</span>
@@ -122,8 +127,9 @@ export const DashboardVisualization=memo(function DashboardVisualization({widget
     </a>:<Empty label="Configura una URL para este acceso directo"/>;
   if(sourceError)return <div role="alert" style={{color:dark?'#F7A0A0':'#BA3E44',fontSize:12,lineHeight:1.6}}>{sourceError}</div>;
   if(native)return native.kind==='analysis'?<ResolvedAdvancedVisualization widget={widget} result={native.analysis} dark={dark} actions={actions}/>:<ResolvedVisualization widget={widget} period={period} summary={native.summary} dark={dark} actions={actions}/>;
-  if(!data)return <div aria-label="Cargando datos" style={{display:'flex',flexDirection:'column',gap:12,paddingTop:9}}>
-    {[76,94,59].map((pct,i)=><div key={i} style={{width:pct+'%',height:i===0?23:11,borderRadius:5,background:dark?'#354151':'#EBEFF5'}}/>)}
+  if(!data)return <div role="status" style={{display:'flex',flexDirection:'column',gap:12,paddingTop:9}}>
+    <span className="omni-chart-sr">Cargando datos</span>
+    {[76,94,59].map((pct,i)=><div aria-hidden="true" key={i} style={{width:pct+'%',height:i===0?23:11,borderRadius:5,background:dark?'#354151':'#EBEFF5'}}/>)}
   </div>;
   if(!data.complete)return <div role="alert" style={{padding:'12px 0',fontSize:12,color:dark?'#E7BC74':'#97671C'}}>
     {data.total>3000?'Esta consulta necesita leer más de 3.000 registros y no dispone de una agregación nativa compatible. Cambia la agrupación o el cálculo.':'La consulta no devolvió todos los registros. Prueba a actualizar los datos.'}
@@ -145,7 +151,7 @@ function ResolvedVisualization({widget,period,summary,dark,actions}:{widget:Dash
   const showCompare=widget.compare&&widget.dateField&&(widget.periodOverride??period).key!=='all';
   const comparison=showCompare?<MetricChange value={summary.value} previous={summary.previous} format={format}/>:null;
   const number=<strong className="omni-chart-metric__value" data-missing={summary.value===null?'true':'false'}
-    style={{fontSize:'min('+appearance.valueSize+'px, 15cqi)',color:appearance.foreground||undefined}}>
+    style={{fontSize:'min('+appearance.valueSize+'px, 15cqi)',color:(widget.kind==='kpi'&&appearance.accent)||appearance.foreground||undefined}}>
     {summary.value===null?'Sin valor':format(summary.value)}
   </strong>;
   if(widget.kind==='kpi')return <div className="omni-chart-kpi" data-align={appearance.alignment} style={{textAlign:appearance.alignment}}>
@@ -163,15 +169,18 @@ function ResolvedVisualization({widget,period,summary,dark,actions}:{widget:Dash
   const ranking=<HorizontalChart rows={rows} series={series} format={format} dark={dark} muted={muted} actions={actions} presentation={chart}/>;
   const wholeValues=widget.aggregation==='count'||widget.aggregation==='distinct';
   const validDonut=['count','sum'].includes(widget.aggregation)&&!summary.points.some(point=>point.value!==null&&point.value<0);
-  const isDonut=widget.kind==='donut'&&validDonut;
+  const isDonut=widget.kind==='donut'&&validDonut&&!summary.overlappingGroups;
   return <div className="omni-chart-content">
     {isDonut?comparison:<div className="omni-chart-metric">{number}{comparison}</div>}
     {isDonut?<Donut rows={rows} dark={dark} accent={appearance.accent} showLegend={appearance.showLegend}
       recordCount={widget.aggregation==='count'?summary.value:null} format={format} actions={actions} presentation={chart}/>
       :widget.kind==='line'||widget.kind==='area'?<DashboardTimeline points={summary.points} previousPoints={summary.previousPoints} kind={widget.kind} dark={dark} title={widget.title} accent={appearance.accent} format={format} presentation={chart} wholeValues={wholeValues}/>
       :widget.kind==='hour'&&chart.hourStyle==='heatmap'?<HourHeatmap rows={rows} series={series} format={format} dark={dark} presentation={chart}/>
-      :widget.kind==='hour'?<ColumnChart rows={rows} series={series} format={format} dark={dark} actions={actions} presentation={chart} wholeValues={wholeValues}/>
+      :widget.kind==='hour'?<ColumnChart rows={rows} series={series} format={format} dark={dark} actions={actions} presentation={chart} wholeValues={wholeValues} hourly/>
       :ranking}
+    {widget.kind==='donut'&&!isDonut&&<p className="omni-chart-analysis__note" style={{margin:0}}>
+      {summary.overlappingGroups?'El anillo requiere categorías sin solapamientos.':'El anillo requiere recuentos o sumas con valores no negativos.'}
+    </p>}
     {groupingNote}
   </div>;
 }

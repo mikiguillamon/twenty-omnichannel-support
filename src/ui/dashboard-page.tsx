@@ -706,7 +706,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     }
     return <section className="omni-dashboard__config-fieldset" style={card} aria-label="Configurar widget">
       <div className="omni-dashboard__editor-tabs" role="group" aria-label="Configuración del widget">{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?'Datos':tab==='appearance'?'Estilo':'Posición'}</button>)}</div>
-      {editorTab==='appearance'?<AppearanceEditor kind={w.kind} appearance={w.appearance??defaultAppearance()} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
+      {editorTab==='appearance'?<AppearanceEditor kind={w.kind} query={w.query} appearance={w.appearance??defaultAppearance()} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
       <label style={{fontSize:12}}>Título del widget<input style={field} value={w.title} maxLength={90}
         onChange={e=>change('title',e.target.value)}/></label>
       <label style={{fontSize:12}}>Tipo de widget<select style={field} value={w.kind==='table'?'bar':w.kind}
@@ -722,7 +722,8 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           {!source && <option value={w.source} disabled>{w.source} · No disponible</option>}
           {availableSources.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
         </select></label>
-        {w.kind==='analysis'?<AnalysisEditor query={w.query??defaultAnalysisQuery()} fields={fields} onChange={value=>change('query',value)} styles={{field,btn,muted}}/>:<>
+        {w.kind==='analysis'?<AnalysisEditor query={w.query??defaultAnalysisQuery()} fields={fields}
+          appearance={w.appearance??defaultAppearance()} dark={dark} onChange={value=>change('query',value)} styles={{field,btn,muted}}/>:<>
         <label style={{fontSize:12}}>Cálculo<select style={field} value={w.aggregation} onChange={e=>change('aggregation',e.target.value as DashboardWidget['aggregation'])}>
           {aggregationOptions.map(value => <option key={value} value={value}>{CALCULATIONS[value]}</option>)}</select></label>
         {NUMERIC.includes(w.aggregation)&&<label style={{fontSize:12}}>Campo del cálculo<select style={field} value={w.valueField}
@@ -746,7 +747,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           <span>Comparar con período anterior{w.compare&&(w.periodOverride??queryPeriod).key==='all'&&
             <small>Elige un período con fechas para ver la comparación.</small>}</span>
         </label>}
-        <details key={'period-'+w.id}><summary>{timeChart?'Período del widget':'Período y comparación'}</summary><div style={{display:'grid',gap:10}}>
+        <details key={'period-'+w.id}><summary>{timeChart||w.kind==='analysis'?'Período del widget':'Período y comparación'}</summary><div style={{display:'grid',gap:10}}>
         {!timeChart&&<label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
           onChange={e=>change('dateField',e.target.value)}><option value="">Sin fecha</option>{optionsFor(dates,w.dateField)}</select></label>}
         <label style={{fontSize:12}}>Filtro temporal<select style={field} value={w.periodOverride?.key??'inherit'} onChange={e=>change('periodOverride',e.target.value==='inherit'?null:{key:e.target.value as Period['key']})}>
@@ -846,6 +847,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   function tileStyle(w:DashboardWidget){
     const appearance=normalizeAppearance(w.appearance);
     return {...card,background:appearance.background||surface,color:appearance.foreground||fg,borderColor:appearance.borderColor||border,
+      ['--omni-foreground' as string]:appearance.foreground||fg,
       borderRadius:appearance.radius,padding:w.kind==='kpi'&&w.height===2&&!w.appearance?10:appearance.padding,
       display:'flex',flexDirection:'column' as const,
       minWidth:0,position:'relative' as const,overflow:'hidden'};
@@ -1076,7 +1078,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         </header>
         {error&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>{error}</p>}
         {widget.kind==='shortcut'&&widget.url.trim()&&!safeDashboardUrl(widget.url)&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>Usa una URL HTTPS o una ruta interna de Twenty.</p>}
-        <div className="omni-dashboard__config" data-panel={mobilePanel}>
+        <div className="omni-dashboard__config" data-panel={mobilePanel} style={{colorScheme:dark?'dark':'light'}}>
           <div className="omni-dashboard__config-preview">
             <div className="omni-dashboard__preview-meta">
               <div><h3>Vista previa</h3><span>{PERIOD_LABELS[(widget.periodOverride??queryPeriod).key]}</span></div>

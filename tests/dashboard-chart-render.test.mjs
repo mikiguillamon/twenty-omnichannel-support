@@ -24,6 +24,57 @@ const summary=(points)=>({kind:'summary',summary:{points,value:9,previous:null,c
   overlappingGroups:false,groupValues:points.map(p=>p.name)}});
 const noGrid=html=>assert.doesNotMatch(html,/<table\b|\bCSV\b|en tabla|Ver registros/i);
 
+test('saved columns compare questions from different fields on one scale, in both data paths',()=>{
+  const metrics=[
+    {field:'staff',aggregation:'avg',label:'Tracte del monitoratge amb les famílies',color:'#114488'},
+    {field:'facilities',aggregation:'avg',label:'Qualitat de les instal·lacions'},
+    {field:'timing',aggregation:'avg',label:'Puntualitat'},
+    {field:'expectations',aggregation:'avg',label:'Satisfacció de les expectatives'},
+  ];
+  const widget={...makeWidget('analysis','companies'),query:{...defaultAnalysisQuery(),visual:'vertical',maxRows:2,metrics}};
+  const values=[4.74,4.37,4.74,4.68];
+  const native={kind:'analysis',analysis:{recordCount:1,overlap:false,columns:[{label:'Valor',aggregation:'avg'}],
+    rows:metrics.map((metric,index)=>({key:String(index),label:metric.label,values:[values[index]]}))}};
+  const data={complete:true,total:1,fields:new Map(metrics.map(metric=>[metric.field,{label:metric.label,kind:'number'}])),
+    rows:[Object.fromEntries(metrics.map((metric,index)=>[metric.field,values[index]]))]};
+  for(const props of [{native},{data}]) {
+    const html=renderToStaticMarkup(createElement(DashboardVisualization,{widget,...props,period:{key:'all'},dark:false}));
+    assert.equal((html.match(/aria-label="Gráfico de columnas"/g)??[]).length,1);
+    assert.equal((html.match(/class="omni-chart-columns__value"/g)??[]).length,4);
+    assert.match(html,/background:#114488/);
+    assert.match(html,/Satisfacció de les expectatives/);
+    assert.match(html,/>4,68</);
+  }
+});
+
+test('different operations keep the chosen orientation and use independent scales',()=>{
+  const metrics=[{field:'sales',aggregation:'sum',label:'Ventas (€)'},{field:'hours',aggregation:'avg',label:'Duración (h)'}];
+  for(const mode of ['metrics','grouped']){
+    const analysis={recordCount:8,overlap:false,columns:mode==='metrics'?[{label:'Valor',aggregation:'sum'}]:metrics,
+      rows:mode==='metrics'?
+        [{key:'0',label:'Ventas (€)',values:[1500]},{key:'1',label:'Duración (h)',values:[0.5]}]:
+        [{key:'["Norte"]',label:'Norte',values:[1500,0.5]}]};
+    const widget={...makeWidget('analysis','companies'),query:{...defaultAnalysisQuery(),metrics,mode,dimensions:['city'],visual:'vertical'}};
+    const html=render(widget,{kind:'analysis',analysis});
+    assert.match(html,/Escalas independientes/);
+    assert.equal((html.match(/aria-label="Gráfico de columnas"/g)??[]).length,2);
+    assert.match(html,/>0,5</);
+    assert.doesNotMatch(html,/aria-label="Gráfico de barras"/);
+  }
+});
+
+test('column value visibility preserves exact details, including zero and missing values',()=>{
+  const query={...defaultAnalysisQuery(),mode:'distribution',visual:'vertical'};
+  const analysis={recordCount:2,overlap:false,columns:[{label:'Registros',aggregation:'count'}],
+    rows:[{key:'a',label:'Cero',values:[0]},{key:'b',label:'Sin respuesta',values:[null]}]};
+  const widget={...makeWidget('analysis'),query,appearance:{chart:{values:false}}};
+  const html=render(widget,{kind:'analysis',analysis});
+  assert.doesNotMatch(html,/class="omni-chart-columns__value"/);
+  assert.match(html,/<summary>Consultar valores<\/summary>/);
+  assert.match(html,/Cero<\/span><strong>0<\/strong>/);
+  assert.match(html,/Sin respuesta<\/span><strong>Sin valor<\/strong>/);
+});
+
 test('a saved table renders a signed ranking, with category filters, null and zero preserved',()=>{
   const widget={...makeWidget('table','companies'),aggregation:'sum',valueField:'score',groupBy:'city'};
   const html=render(widget,summary([{name:'Norte',value:8},{name:'Sur',value:-3},{name:'Este',value:0},{name:'Oeste',value:null}]));
@@ -74,6 +125,15 @@ test('a high-cardinality ranking and an all-zero donut keep the individual categ
     assert.match(html,/Siguiente/);
     noGrid(html);
   }
+});
+
+test('a donut with overlapping groups uses a ranking to avoid presenting duplicates as parts of a total',()=>{
+  const data=summary([{name:'Norte',value:7},{name:'Sur',value:5}]);
+  data.summary.overlappingGroups=true;
+  const html=render(makeWidget('donut','companies'),data);
+  assert.doesNotMatch(html,/omni-chart-donut__figure/);
+  assert.match(html,/Gráfico de barras/);
+  assert.match(html,/Un registro puede aparecer en varios grupos/);
 });
 
 test('all-time KPIs omit previous-period feedback and null stays distinct from a measured zero',()=>{

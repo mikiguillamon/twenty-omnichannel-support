@@ -8,7 +8,7 @@ import { normalizeChartPresentation, type ChartPresentation } from '../lib/dashb
 
 import type { ChartActions } from '../lib/dashboard-exploration.ts';
 export type ChartSeries = { label: string; color: string };
-export type ChartRow = { key: string; label: string; values: ChartValue[]; filters?: DashboardFilter[] };
+export type ChartRow = { key: string; label: string; values: ChartValue[]; filters?: DashboardFilter[]; color?: string };
 export type ChartFormat = (value: ChartValue, column: number, row: number) => string;
 
 const LIGHT = ['#315EAF','#007B72','#98590D','#834D9A','#577333','#A14267','#406F89','#A04738'];
@@ -105,16 +105,17 @@ export function HorizontalChart({rows,series,format,dark,showLegend=true,muted:c
         <span className="omni-chart-ranking__name" title={row.label}>{row.label}</span>
         <span className="omni-chart-ranking__tracks">{row.values.map((value,column)=>{
           const geometry=barGeometry(value,scale);
+          const color=row.color||series[column].color;
           return <span key={column} className="omni-chart-ranking__track-group">
             {series.length>1&&<span style={{color:muted}}>{series[column].label}</span>}
             <span className="omni-chart-ranking__track" aria-hidden="true"
               style={{background:chart.grid?(dark?'#303D4C':'#E9EFF6'):undefined}}>
               {scale.min<0&&<span style={{position:'absolute',insetBlock:0,left:scale.zero+'%',width:1,background:line}}/>}
               {geometry&&geometry.size>0&&<span className="omni-chart-ranking__bar"
-                style={{left:geometry.start+'%',width:geometry.size+'%',background:series[column].color,
+                style={{left:geometry.start+'%',width:geometry.size+'%',background:color,
                   height:chart.barStyle==='lollipop'?2:undefined}}/>}
               {geometry&&(chart.barStyle==='lollipop'||value===0)&&<span className="omni-chart-ranking__mark"
-                style={{left:'clamp(3px,'+scale.position(value!)+'%,calc(100% - 3px))',background:series[column].color}}/>}
+                style={{left:'clamp(3px,'+scale.position(value!)+'%,calc(100% - 3px))',background:color}}/>}
               {chart.target!==null&&<span style={{position:'absolute',left:scale.position(chart.target)+'%',insetBlock:-3,borderLeft:'1px dashed '+muted}}/>}
             </span>
             <ValueLabel value={value} text={format(value,column,first+index)} visible={chart.values||value===null}/>
@@ -135,17 +136,18 @@ export function ChartLegend({series}:{series:ChartSeries[]}){
     </span>)}
   </div>;
 }
-export function ColumnChart({rows,series,format,dark,showLegend=true,actions,presentation,wholeValues=false}:{
-  rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;showLegend?:boolean;actions?:ChartActions;presentation?:ChartPresentation;wholeValues?:boolean;
+export function ColumnChart({rows,series,format,dark,showLegend=true,actions,presentation,wholeValues=false,hourly=false}:{
+  rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;showLegend?:boolean;actions?:ChartActions;presentation?:ChartPresentation;wholeValues?:boolean;hourly?:boolean;
 }){
   const chart=normalizeChartPresentation(presentation);
   const scale=chartScale(rows.flatMap(row=>row.values),chart);
-  const hourly=series.length===1&&rows.length>12&&rows.every(row=>/^\d{2}:00$/.test(row.label));
   const {page,pageCount,first,visibleRows,setPage}=useRowPage(rows,hourly?24:series.length>3?3:6);
   const [hour,setHour]=useState('');
   const chosenHour=rows.findIndex(row=>row.key===hour);
   const selectedHour=chosenHour>=0?chosenHour:Math.max(0,rows.findIndex(row=>row.values[0]!==null));
   const marks=chartTicks(scale,4,wholeValues);
+  const gridTemplateColumns='repeat('+Math.max(1,visibleRows.length)+',minmax(0,1fr))';
+  const labels=visibleRows.map((row,index)=>row.values.map((value,column)=>format(value,column,first+index)));
   return <div className="omni-chart-columns">
     {series.length>1&&showLegend&&<ChartLegend series={series}/>}
     {chart.target!==null&&<span className="omni-chart-target">Objetivo {axisLabel(chart.target)}</span>}
@@ -154,20 +156,21 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
         {marks.map(tick=><span key={tick} style={{bottom:scale.position(tick)+'%'}}>{axisLabel(tick)}</span>)}
       </div>
       <div className="omni-chart-columns__plot" role="group" aria-label="Gráfico de columnas"
-        style={{gridTemplateColumns:'repeat('+Math.max(1,visibleRows.length)+',minmax(0,1fr))',gap:hourly?2:5}}>
+        data-hourly={hourly} style={{gridTemplateColumns}}>
         {chart.grid&&marks.map(tick=><span key={tick} className="omni-chart-columns__rule" aria-hidden="true"
-          style={{bottom:scale.position(tick)+'%',borderColor:border(dark)}}/>)}
+          style={{bottom:scale.position(tick)+'%',borderColor:tick===0?'var(--omni-rule)':border(dark)}}/>)}
         {chart.target!==null&&<span className="omni-chart-columns__rule" aria-hidden="true"
           style={{bottom:scale.position(chart.target)+'%',borderColor:neutral(dark),borderTopStyle:'dashed'}}/>}
         {visibleRows.map((row,index)=>{
           const filters=row.filters;
           const choose=hourly?()=>setHour(row.key):actions&&filters?.length?()=>actions.filter(filters):undefined;
-          const label=row.label+' · '+row.values.map((value,column)=>series.length>1?series[column].label+' '+format(value,column,first+index):format(value,column,first+index)).join(' · ');
+          const label=row.label+' · '+labels[index].map((value,column)=>series.length>1?series[column].label+' '+value:value).join(' · ');
           const bars=row.values.map((value,column)=>{
             const geometry=barGeometry(value,scale);
-            return <span key={column} style={{flex:1,position:'relative',minWidth:0}}>
-              {geometry&&<span aria-hidden="true" style={{position:'absolute',bottom:geometry.start+'%',height:geometry.size===0?2:geometry.size+'%',
-                left:'8%',right:'8%',background:series[column].color,borderRadius:'3px 3px 1px 1px'}}/>}
+            return <span key={column} className="omni-chart-columns__track">
+              {geometry&&<span aria-hidden="true" className="omni-chart-columns__bar" style={{
+                bottom:geometry.size===0?'min('+geometry.start+'%, calc(100% - 2px))':geometry.start+'%',
+                height:geometry.size===0?2:geometry.size+'%',background:row.color||series[column].color}}/>}
             </span>;
           });
           return choose?<button key={row.key} type="button" className="omni-chart-columns__bars" aria-label={hourly?label:'Filtrar por '+label}
@@ -175,8 +178,15 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
             :<div key={row.key} className="omni-chart-columns__bars" role="img" aria-label={label} title={label}>{bars}</div>;
         })}
       </div>
-      <div className="omni-chart-columns__labels" aria-hidden="true" style={{gridTemplateColumns:'repeat('+visibleRows.length+',minmax(0,1fr))'}}>
-        {visibleRows.map((row,index)=><span key={row.key} title={row.label}>{hourly?(index%6===0?row.label.slice(0,2):''):row.label}</span>)}
+      <div className="omni-chart-columns__labels" data-hourly={hourly} aria-hidden="true" style={{gridTemplateColumns}}>
+        {visibleRows.map((row,index)=>hourly?<span key={row.key}>{index%6===0?row.label.slice(0,2):''}</span>
+          :<div key={row.key}>
+            {chart.values&&<div className="omni-chart-columns__values"
+              style={{gridTemplateColumns:'repeat('+series.length+',minmax(0,1fr))'}}>
+              {labels[index].map((value,column)=><strong key={column} className="omni-chart-columns__value">{value}</strong>)}
+            </div>}
+            <span className="omni-chart-columns__category" title={row.label}>{row.label}</span>
+          </div>)}
       </div>
     </div>
     {hourly&&<PointDetails label={rows[selectedHour].label} value={rows[selectedHour].values[0]===null?'Sin valor':format(rows[selectedHour].values[0],0,selectedHour)} dark={dark}>
@@ -186,6 +196,15 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
       </select>
     </PointDetails>}
     <ChartPager page={page} count={pageCount} first={first} shown={visibleRows.length} total={rows.length} setPage={setPage} dark={dark}/>
+    {!hourly&&<details className="omni-chart-columns__details">
+      <summary>Consultar valores</summary>
+      <ul>
+        {visibleRows.map((row,index)=><li key={row.key}>
+          {series.length>1&&<strong>{row.label}</strong>}
+          {labels[index].map((value,column)=><div key={column}><span>{series.length>1?series[column].label:row.label}</span><strong>{value}</strong></div>)}
+        </li>)}
+      </ul>
+    </details>}
   </div>;
 }
 
@@ -208,15 +227,15 @@ export function StackedChart({rows,series,format,dark,percent,showLegend=true,ac
 
 export function HourHeatmap({rows,series,format,dark,presentation}:{rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;presentation?:ChartPresentation}){
   const chart=normalizeChartPresentation(presentation);
-  const scale=chartScale(rows.flatMap(row=>row.values),chart);
+  const scale=chartScale(rows.flatMap(row=>row.values),{minimum:chart.minimum,maximum:chart.maximum});
   const color=series[0]?.color||chartColor(0,dark,chart.palette);
   return <div role="group" aria-label="Actividad por hora" style={{display:'grid',gap:8}}>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:5}}>
+    <div className="omni-chart-heatmap__cells">
       {rows.map((row,index)=>{
         const value=row.values[0],geometry=barGeometry(value,scale);
         return <div key={row.key} title={row.label+': '+format(value,0,index)} style={{position:'relative',minHeight:34,display:'grid',placeItems:'center',alignContent:'center',gap:2,border:'1px solid '+border(dark),borderRadius:5,overflow:'hidden'}}>
           {geometry&&<span aria-hidden="true" style={{position:'absolute',inset:0,background:color,opacity:.06+.44*geometry.size/100}}/>}
-          <span style={{position:'relative',fontSize:11}}>{row.label}</span><strong style={{position:'relative',fontSize:12,fontVariantNumeric:'tabular-nums'}}>{value===null?'Sin valor':format(value,0,index)}</strong>
+          <span style={{position:'relative',fontSize:11}}>{row.label}</span><strong className="omni-chart-heatmap__value">{value===null?'Sin valor':format(value,0,index)}</strong>
         </div>;
       })}
     </div>

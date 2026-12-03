@@ -36,6 +36,15 @@ export const color=(value:unknown):string=>typeof value==='string'&&/^#[a-fA-F0-
 export function defaultAnalysisQuery():AnalysisQuery {
   return {mode:'metrics',metrics:[{field:'',aggregation:'count',label:''}],dimensions:[],visual:'horizontal',includeEmpty:false,distributionValue:'count',maxRows:20};
 }
+export function analysisVisual({mode,visual}:Pick<AnalysisQuery,'mode'|'visual'>):Exclude<AnalysisQuery['visual'],'table'> {
+  if(visual==='table')return mode==='metrics'?'kpis':'horizontal';
+  if(visual==='kpis'&&mode!=='metrics')return 'horizontal';
+  if(mode!=='grouped'){
+    if(visual==='groupedVertical')return 'vertical';
+    if(visual==='grouped'||visual==='stacked'||visual==='stackedPercent')return 'horizontal';
+  }
+  return visual;
+}
 export function normalizeAnalysisQuery(input:unknown):AnalysisQuery {
   const raw=obj(input);
   const defaults=defaultAnalysisQuery();
