@@ -9,6 +9,7 @@ export type AnalysisQuery = {
   visual: 'table'|'horizontal'|'vertical'|'grouped'|'groupedVertical'|'kpis'|'stacked'|'stackedPercent';
   includeEmpty: boolean;
   distributionValue: 'count'|'percent';
+  showMetricOperation?: boolean;
   maxRows: number;
 };
 export type ChartPresentation = {
@@ -55,7 +56,8 @@ export function normalizeAnalysisQuery(input:unknown):AnalysisQuery {
   return {mode:choose(raw.mode,['metrics','grouped','distribution','union'],'metrics'),metrics,
     dimensions:Array.isArray(raw.dimensions)?[...new Set(raw.dimensions.filter(fieldKey))].slice(0,MAX_ANALYSIS_DIMENSIONS):[],
     visual:choose(raw.visual,['table','horizontal','vertical','grouped','groupedVertical','kpis','stacked','stackedPercent'],'horizontal'),includeEmpty:raw.includeEmpty===true,
-    distributionValue:choose(raw.distributionValue,['count','percent'],'count'),maxRows:bounded(raw.maxRows,1,100,20)};
+    distributionValue:choose(raw.distributionValue,['count','percent'],'count'),maxRows:bounded(raw.maxRows,1,100,20),
+    ...(raw.showMetricOperation===false?{showMetricOperation:false}:{})};
 }
 const finite=(value:unknown):number|null=>typeof value==='number'&&Number.isFinite(value)?value:null;
 export function normalizeChartPresentation(input:unknown):ChartPresentation{

@@ -55,6 +55,7 @@ export function fetchDataset(source:Source,api:RestApiClient,signal?:{cancelled:
 export function workspaceWidgetFields(widget: DashboardWidget): string[] {
   if (widget.kind === 'text' || widget.kind === 'shortcut') return [];
   if(widget.kind==='analysis')return [...new Set([widget.dateField,...analysisFields(widget.query??defaultAnalysisQuery()),...widget.filters.map(filter=>filter.field)].filter(Boolean))];
+  if(widget.kind==='answers')return [...new Set([widget.dateField,widget.groupBy,...widget.filters.map(filter=>filter.field)].filter(Boolean))];
   const group = widget.kind === 'bar' || widget.kind === 'donut' || widget.kind === 'table' ? widget.groupBy : '';
   const metric = widget.aggregation === 'ratio' ? widget.ratioField : widget.aggregation === 'count' ? '' : widget.valueField;
   return [...new Set([widget.dateField, group, metric, ...widget.filters.map(filter => filter.field)].filter(Boolean))];
@@ -109,6 +110,12 @@ export function dashboardValues(value: unknown): string[] {
   const values: unknown[] = Array.isArray(value) ? value : [value];
   return [...new Set(values.filter(entry => (typeof entry === 'string' && entry !== '') ||
     typeof entry === 'boolean' || (typeof entry === 'number' && Number.isFinite(entry))).map(String))];
+}
+
+export function uniqueDashboardAnswers(values:Iterable<string>,field:DashboardField|undefined):Pick<Summary,'points'|'groupValues'> {
+  const answers=[...new Set(values)].filter(value=>value.trim()).map(key=>({key,label:displayDashboardValue(field,key)}));
+  answers.sort((a,b)=>a.label.localeCompare(b.label,'es')||a.key.localeCompare(b.key,'es'));
+  return {points:answers.map(answer=>({name:answer.label,value:null})),groupValues:answers.map(answer=>answer.key)};
 }
 
 function numericValue(value: unknown): number {
@@ -246,6 +253,11 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
   const effective=w.periodOverride??period;
   const range=getRange(effective,now);
   const relevant=filtered(data.rows,w,range);
+  if(w.kind==='answers'){
+    const field=data.fields?.get(w.groupBy)??builtinDashboardCatalog.get(w.source)?.fields.get(w.groupBy);
+    const answers=uniqueDashboardAnswers(relevant.flatMap(row=>groupKeys(row,w)),field);
+    return {...answers,value:null,previous:null,complete:data.complete,total:data.total,overlappingGroups:false};
+  }
   const metricField=data.fields?.get(w.valueField)??builtinDashboardCatalog.get(w.source)?.fields.get(w.valueField);
   const referenceRange=w.compare&&w.dateField&&range.from?previousDashboardRange(range):null;
   const referenceRows=referenceRange?filtered(data.rows,w,referenceRange):null;

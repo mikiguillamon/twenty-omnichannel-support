@@ -20,6 +20,7 @@ function suggestedTitle(widget:DashboardWidget,source:DashboardSource):string {
     case 'line': case 'area': return 'Evolución de '+source.label;
     case 'hour': return source.label+' por hora';
     case 'analysis': return 'Análisis de '+source.label;
+    case 'answers': return widget.groupBy?fieldLabel(source,widget.groupBy):WIDGET_LABELS.answers;
     case 'bar': case 'donut': case 'table':
       return widget.groupBy ? source.label+' por '+fieldLabel(source,widget.groupBy) : source.label;
     case 'text': case 'shortcut': return WIDGET_LABELS[widget.kind];

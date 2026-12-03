@@ -1,9 +1,10 @@
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo } from 'react';
 import { area, curveLinear, curveMonotoneX, line } from 'd3-shape';
 import type { Point } from '../lib/dashboard-analytics.ts';
 import { chartScale, chartSegments } from '../lib/dashboard-chart-scale.ts';
 import type { ChartPresentation } from '../lib/dashboard-advanced-config.ts';
 import { axisLabel, chartColor, chartTicks } from './dashboard-chart-primitives.tsx';
+import { ChartInspectionKeyboard, ChartInspectionTooltip, useChartInspection, type InspectionDetail } from './dashboard-chart-inspection.tsx';
 
 type Props = {
   points: Point[];
@@ -49,11 +50,8 @@ function positions(points: Point[]) {
 }
 
 export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,format,presentation,wholeValues}: Props) {
-  const hintId = useId();
-  const fillId = 'omni-fill-' + hintId.replace(/[^\w-]/g, '');
-  const [hovered, setHovered] = useState<number>();
-  const [pinned, setPinned] = useState<number>();
-  const [keyboard, setKeyboard] = useState<number>();
+  const inspection=useChartInspection<number>();
+  const fillId = 'omni-fill-' + inspection.hintId.replace(/[^\w-]/g, '');
   const geometry = useMemo(() => {
     const segments = chartSegments(points);
     const previousSegments=previousPoints?chartSegments(previousPoints):[];
@@ -76,40 +74,21 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
   if (!geometry.hasData) return <p role="status" className="omni-chart-empty">Sin valores para este período</p>;
 
   const last = points.length - 1;
-  const active = hovered ?? pinned ?? keyboard;
-  const index = active === undefined ? undefined : Math.min(active,last);
+  const index = inspection.active === undefined ? undefined : Math.min(inspection.active,last);
   const current = index === undefined ? undefined : points[index];
   const reference=index===undefined?undefined:previousPoints?.[index];
-  const referenceValue=reference?.value==null?'Sin valor':format(reference.value);
-  const value = current?.value == null ? 'Sin valor' : format(current.value);
   const currentX = index === undefined ? 50 : geometry.x[index];
   const currentY = current?.value == null ? 50 : geometry.y(current.value);
   const stroke = accent || chartColor(0, dark, presentation.palette);
   const referenceColor=dark?'#A1B1C9':'#72839A';
   const dates = [...new Set([0, ...[0.25, 0.5, 0.75].map(fraction => Math.round(last*fraction)), last])];
-  const tooltipX = currentX < 49
-    ? 'calc(' + currentX + '% + 12px)'
-    : 'calc(' + currentX + '% - var(--omni-tooltip-width) - 12px)';
-
-  function navigate(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape' && active !== undefined) {
-      event.stopPropagation();
-      setHovered(undefined);
-      setPinned(undefined);
-      setKeyboard(undefined);
-      return;
-    }
-    const currentIndex = index ?? last;
-    const next = event.key === 'ArrowLeft' ? Math.max(0, currentIndex - 1)
-      : event.key === 'ArrowRight' ? Math.min(last, currentIndex + 1)
-      : event.key === 'Home' ? 0
-      : event.key === 'End' ? last
-      : undefined;
-    if (next === undefined) return;
-    event.preventDefault();
-    setPinned(undefined);
-    setHovered(undefined);
-    setKeyboard(next);
+  function detailAt(at:number){
+    const point=points[at],prior=previousPoints?.[at];
+    const values:InspectionDetail['values']=[
+      {value:point.value===null?'Sin valor':format(point.value),color:stroke},
+    ];
+    if(prior)values.push({label:'Anterior · '+label(prior.name,true),value:prior.value===null?'Sin valor':format(prior.value),color:referenceColor});
+    return {label:label(point.name,true),values};
   }
 
   return <div className="omni-chart-timeline">
@@ -119,8 +98,7 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
         {geometry.ticks.map(tick=><span key={tick} style={{top:geometry.y(tick)+'%'}}>{axisLabel(tick)}</span>)}
       </div>
       <div className="omni-chart-timeline__plot" role="application" aria-label={title+' · gráfico temporal'}
-        aria-describedby={hintId} tabIndex={0} onKeyDown={navigate} onBlur={()=>setKeyboard(undefined)}
-        onFocus={()=>setKeyboard(previous=>previous??last)} onPointerLeave={()=>setHovered(undefined)}>
+        {...inspection.keyboard(points.map((_,i)=>i),last)}>
         <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
           {kind==='area'&&<defs><linearGradient id={fillId} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor={stroke} stopOpacity=".23"/><stop offset="100%" stopColor={stroke} stopOpacity=".04"/>
@@ -151,27 +129,12 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
           {points.map((point,i)=>{
             const left = i === 0 ? 0 : (geometry.x[i-1]+geometry.x[i])/2;
             const right = i === last ? 100 : (geometry.x[i]+geometry.x[i+1])/2;
-            return <span key={i} style={{left:left+'%',width:(right-left)+'%'}}
-              onPointerEnter={event=>{if(event.pointerType!=='touch')setHovered(i);}}
-              onClick={()=>{setKeyboard(undefined);setPinned(previous=>previous===i?undefined:i);}}
+            return <span key={i} style={{left:left+'%',width:(right-left)+'%'}} {...inspection.point(i)}
               data-period={point.name}/>;
           })}
         </div>
-        <div className="omni-chart-tooltip" data-comparison={reference?'true':'false'} hidden={!current} aria-hidden="true"
-          style={{left:'clamp(4px, '+tooltipX+', max(4px, calc(100% - var(--omni-tooltip-width) - 4px)))',
-            top:'clamp(4px, '+currentY+'%, max(4px, calc(100% - '+(reference?112:78)+'px)))'}}>
-          {current&&<>
-            <span className="omni-chart-tooltip__date">{label(current.name,true)}</span>
-            <div className="omni-chart-tooltip__value"><span aria-hidden="true" className="omni-chart-swatch" style={{background:stroke}}/><strong>{value}</strong></div>
-            {reference&&<div className="omni-chart-tooltip__reference">
-              <span className="omni-chart-swatch" style={{background:referenceColor}}/><span>{label(reference.name)}</span><strong>{referenceValue}</strong>
-            </div>}
-          </>}
-        </div>
-        <span id={hintId} className="omni-chart-sr">Usa las flechas izquierda y derecha para consultar los valores. Escape cierra el detalle.</span>
-        <span className="omni-chart-sr" role="status" aria-live="polite">
-          {keyboard!==undefined&&current?label(current.name,true)+' · '+value+(reference?' · Anterior: '+label(reference.name,true)+' · '+referenceValue:''):''}
-        </span>
+        <ChartInspectionTooltip detail={index===undefined?undefined:detailAt(index)} x={currentX} y={currentY}/>
+        <ChartInspectionKeyboard hintId={inspection.hintId} detail={inspection.focused===undefined?undefined:detailAt(Math.min(inspection.focused,last))}/>
       </div>
       <div className="omni-chart-timeline__dates" aria-hidden="true">
         {dates.map((i,n)=>{

@@ -16,15 +16,21 @@ En **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar
 
 ## Leer los gráficos
 
-Las tarjetas resumen la métrica del período seleccionado. En las series de línea y área, pasa el puntero o toca el gráfico para ver la fecha y el valor. Con el gráfico enfocado, las flechas recorren los puntos y Escape cierra el detalle.
+Las tarjetas resumen la métrica del período seleccionado. Pasa el puntero, toca o enfoca un elemento del gráfico para ver sus datos. En las series temporales y en los gráficos por hora, usa las flechas para recorrer los puntos. Escape cierra el detalle.
 
 **Comparar** activa o desactiva el período anterior durante la consulta. En Studio puedes guardarlo por widget. Las series diarias comparan ventanas con el mismo número de días y muestran la fecha exacta de ambas observaciones. Para rangos mensuales largos, la comparación se presenta sobre el resultado agregado del período. Los datos ausentes se muestran como huecos.
 
-Pulsa una categoría en la leyenda del anillo para resaltar el segmento. El icono de filtro aplica esa categoría al dashboard. Las clasificaciones largas se recorren por páginas, y los widgets guardados como tabla se presentan como barras.
+Pulsa una categoría en la leyenda del anillo para resaltar el segmento. El icono de filtro aplica esa categoría al dashboard. En las barras que admiten filtros, haz clic para aplicar la categoría. En pantalla táctil, el primer toque muestra sus valores y el segundo aplica el filtro. Las clasificaciones largas se recorren por páginas. Los widgets guardados como tabla se presentan como barras.
 
 El período y los **Filtros** del visor afectan a la sesión actual. Puedes quitar un filtro desde su etiqueta o usar **Limpiar filtros**. En Studio, usa **Amplia** o **Compacta** para comprobar cómo se lee la misma tarjeta con otro ancho.
 
+## Respuestas únicas
+
+Para leer comentarios o valores distintos de un campo, añade un widget **Respuestas únicas**. Elige el objeto y el campo de respuesta. La lista muestra cada respuesta con su texto completo, excluye las respuestas vacías y permite recorrer todas las páginas. El período y los filtros se configuran como en los demás widgets de datos.
+
 ## Análisis avanzado
+
+En **Datos → Métricas**, desmarca **Mostrar operación en las etiquetas automáticas** para mostrar solo el nombre del campo, como «Puntualitat». El nombre personalizado de cada métrica se muestra tal como lo escribas.
 
 El editor permite combinar hasta ocho métricas, agrupar por hasta cuatro dimensiones, calcular la distribución de respuestas de cada campo o reunir respuestas únicas de varios campos. Los valores ausentes se excluyen de la media y el cero se conserva. Una respuesta multivalor puede contribuir a varias categorías. Los porcentajes de distribución se calculan sobre los registros filtrados.
 

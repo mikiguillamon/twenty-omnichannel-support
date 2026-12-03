@@ -4,7 +4,7 @@ import {
   defaultDashboard,createDashboard,normalizeDashboard,normalizeWidget,makeWidget,periodFrom,MAX_WIDGETS,
   moveDashboardWidget,resizeDashboardWidget,resizeDashboardWidgetTo,MIN_WIDGET_HEIGHT,MAX_WIDGET_HEIGHT,
 } from '../src/lib/dashboard-model.ts';
-import {getRange,summarize,metricDelta,fetchDataset} from '../src/lib/dashboard-analytics.ts';
+import {getRange,summarize,metricDelta,fetchDataset,workspaceWidgetFields} from '../src/lib/dashboard-analytics.ts';
 import {importDashboard,exportDashboard} from '../src/lib/dashboard-store.ts';
 import {getDashboardLink,readDashboardFromSearch} from '../src/lib/dashboard-links.ts';
 
@@ -15,6 +15,21 @@ test('starter dashboard provides configurable KPIs and visualizations',()=>{
   assert(dashboard.widgets.some(w=>w.kind==='line'));
   assert(dashboard.widgets.some(w=>w.kind==='hour'));
   assert.equal(normalizeDashboard(dashboard).widgets.length,dashboard.widgets.length);
+});
+
+test('a saved answers widget returns complete unique values for its field and honors dashboard filters',()=>{
+  const widget=normalizeWidget({...makeWidget('answers','submissions'),dateField:'',groupBy:'comments',
+    aggregation:'avg',valueField:'score',filters:[{field:'branch',operator:'eq',value:'Norte'}]});
+  assert.equal(widget.kind,'answers');
+  assert.deepEqual(workspaceWidgetFields(widget),['comments','branch']);
+  const lines='Primera línea\nSegunda línea con el comentario completo.';
+  const rows=[
+    {comments:lines,branch:'Norte'},{comments:lines,branch:'Norte'},
+    {comments:['Gracias','Hola','Gracias'],branch:'Norte'},{comments:'  ',branch:'Norte'},
+    {comments:null,branch:'Norte'},{comments:'Excluida',branch:'Sur'},
+  ];
+  assert.deepEqual(summarize({rows,complete:true,total:rows.length},widget,{key:'all'}).points,
+    ['Gracias','Hola',lines].map(name=>({name,value:null})));
 });
 
 test('FAQ widgets request the relation field and can group by the projected category ID', async () => {

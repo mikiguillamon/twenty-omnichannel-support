@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { analysisRowFilters, type ChartActions } from '../lib/dashboard-exploration.ts';
 import { ColumnChart, HorizontalChart, StackedChart, chartColor, type ChartFormat, type ChartRow, type ChartSeries } from './dashboard-chart-primitives.tsx';
+import { ChartMetricInspection } from './dashboard-chart-inspection.tsx';
 import { summarizeAdvanced, type AnalysisResult } from '../lib/dashboard-advanced-analytics.ts';
 import { analysisVisual, defaultAnalysisQuery, normalizeAppearance, normalizeChartPresentation, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
 import { canStackMetrics, stackChartValues } from '../lib/dashboard-chart-scale.ts';
@@ -55,13 +56,15 @@ export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widg
   if(visual==='kpis'){
     return <div className="omni-chart-analysis">
       <div className="omni-chart-analysis__cards">
-        {rows.map((row,index)=><div key={row.key} style={{minWidth:0,textAlign:appearance.alignment}}>
+        {rows.map((row,index)=><ChartMetricInspection key={row.key} label={row.label}
+          values={[{value:formattedValue(row.values[0],{...appearance,compact:false},operations[index]??'count')}]}
+          style={{minWidth:0,textAlign:appearance.alignment}}>
           <div className="omni-chart-analysis__label" style={{color:muted}}>{row.label}</div>
           <strong className="omni-chart-metric__value" data-missing={row.values[0]===null}
             style={{fontSize:'min('+appearance.valueSize+'px, 15cqi)',color:query.metrics[index]?.color||appearance.accent||appearance.foreground||undefined}}>
             {format(row.values[0],0,index)}
           </strong>
-        </div>)}
+        </ChartMetricInspection>)}
       </div>{footer}
     </div>;
   }

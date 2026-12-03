@@ -49,6 +49,11 @@ export function AnalysisEditor({query,fields,onChange,styles,appearance,dark}:{
     </>}
     {(query.mode==='metrics'||query.mode==='grouped')&&<>
       <strong style={{fontSize:12}}>Métricas</strong>
+      <label style={{fontSize:12,display:'flex',alignItems:'flex-start',gap:7}}>
+        <input type="checkbox" checked={query.showMetricOperation!==false}
+          onChange={event=>patch({showMetricOperation:event.target.checked})}/>
+        Mostrar operación en las etiquetas automáticas
+      </label>
       {query.metrics.map((metric,index)=>{
         const options=metric.aggregation==='distinct'?fields:fields.filter(item=>item.kind==='number'||item.kind==='rating');
         const automatic=(index===0||visual==='kpis'?appearance.accent:'')||(visual==='kpis'?appearance.foreground:'')||chartColor(index,dark,chart.palette);
@@ -84,7 +89,7 @@ export function AppearanceEditor({kind,query,appearance,onChange,styles}:{kind:W
   const patch=<K extends keyof WidgetAppearance>(key:K,value:WidgetAppearance[K])=>onChange({...appearance,[key]:value});
   const chart=normalizeChartPresentation(appearance.chart);
   const patchChart=<K extends keyof ChartPresentation>(key:K,value:ChartPresentation[K])=>patch('chart',normalizeChartPresentation({...chart,[key]:value}));
-  const metric = kind !== 'text' && kind !== 'shortcut';
+  const metric = kind !== 'text' && kind !== 'shortcut' && kind !== 'answers';
   const visual=kind==='analysis'?analysisVisual(query??defaultAnalysisQuery()):undefined;
   const heatmap=kind==='hour'&&chart.hourStyle==='heatmap';
   const analysisBars=visual==='horizontal'||visual==='vertical'||visual==='grouped'||visual==='groupedVertical';

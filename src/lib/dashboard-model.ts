@@ -50,7 +50,7 @@ export const SOURCES = {
 
 type BuiltinSource = keyof typeof SOURCES;
 export type Source = string;
-export type WidgetKind = 'kpi'|'bar'|'donut'|'line'|'area'|'table'|'hour'|'shortcut'|'text'|'analysis';
+export type WidgetKind = 'kpi'|'bar'|'donut'|'line'|'area'|'table'|'hour'|'shortcut'|'text'|'analysis'|'answers';
 export type Aggregation = 'count'|'sum'|'avg'|'min'|'max'|'distinct'|'ratio';
 export type PeriodKey = 'today'|'yesterday'|'7d'|'30d'|'90d'|'thisMonth'|'previousMonth'|'all'|'custom';
 export type Period = { key: PeriodKey; start?: string; end?: string };
@@ -72,7 +72,7 @@ export type Dashboard = {
 export type StoredDashboard = { settingId: string|null; dashboard: Dashboard; storage?: 'dedicated'|'legacy' };
 
 const PERIODS: PeriodKey[] = ['today','yesterday','7d','30d','90d','thisMonth','previousMonth','all','custom'];
-const KINDS: WidgetKind[] = ['kpi','bar','donut','line','area','table','hour','shortcut','text','analysis'];
+const KINDS: WidgetKind[] = ['kpi','bar','donut','line','area','table','hour','shortcut','text','analysis','answers'];
 const AGGREGATIONS: Aggregation[] = ['count','sum','avg','min','max','distinct','ratio'];
 const WIDTH_PRESETS = [3,4,6,8,12];
 export const MIN_WIDGET_WIDTH = 3;
@@ -116,7 +116,7 @@ export function normalizeWidget(value:unknown):DashboardWidget {
   const validSource=isSource(raw.source);
   const source:Source=validSource?raw.source as Source:'supportCases';
   const kind=oneOf(raw.kind,KINDS,'kpi');
-  const aggregate=oneOf(raw.aggregation,AGGREGATIONS,'count');
+  const aggregate=kind==='answers'?'count':oneOf(raw.aggregation,AGGREGATIONS,'count');
   const dimensions=fieldsFor(source,'dimensions');
   const field=(value:unknown,fallback='')=>validSource&&(value===''||isDashboardField(value))?value:fallback;
   const filters=Array.isArray(raw.filters)&&validSource?raw.filters.slice(0,MAX_WIDGET_FILTERS).map(object).filter(f=>isDashboardField(f.field) && (f.operator==='eq'||f.operator==='neq') && typeof f.value==='string' && f.value.length<=120)
@@ -135,7 +135,7 @@ export function normalizeWidget(value:unknown):DashboardWidget {
     filters,ratioField:field(raw.ratioField),
     ratioValue:safeText(raw.ratioValue,120),
     width,height,...(position?{position}:{}),
-    compare:raw.compare===true,periodOverride:raw.periodOverride?periodFrom(raw.periodOverride):null,
+    compare:kind!=='answers'&&raw.compare===true,periodOverride:raw.periodOverride?periodFrom(raw.periodOverride):null,
     text:safeText(raw.text,4000),url:safeUrl,
     ...(kind==='analysis'?{query:normalizeAnalysisQuery(raw.query)}:{}),
     ...(raw.appearance?{appearance:normalizeAppearance(raw.appearance)}:{}),
@@ -345,6 +345,7 @@ export function defaultDashboard():Dashboard {
 }
 export const WIDGET_LABELS:Record<WidgetKind,string>={
   kpi:'Indicador',bar:'Barras',donut:'Anillo',line:'Línea',area:'Área',table:'Barras',hour:'Actividad horaria',shortcut:'Acceso directo',text:'Texto',analysis:'Análisis avanzado',
+  answers:'Respuestas únicas',
 };
 export const PERIOD_LABELS:Record<PeriodKey,string>={
   today:'Hoy',yesterday:'Ayer','7d':'Últimos 7 días','30d':'Últimos 30 días','90d':'Últimos 90 días',

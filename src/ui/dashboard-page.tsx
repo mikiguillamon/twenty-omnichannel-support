@@ -74,6 +74,7 @@ function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | un
     }
   }
   if (widget.kind === 'analysis') return validateAnalysis(widget.query??defaultAnalysisQuery(),source);
+  if (widget.kind === 'answers') return widget.groupBy ? undefined : 'Selecciona el campo cuyas respuestas quieres mostrar.';
   if (widget.aggregation === 'ratio' && (!widget.ratioField || !widget.ratioValue)) return 'Selecciona el campo y el valor del porcentaje.';
   if (widget.aggregation === 'distinct' && !widget.valueField) return 'Selecciona un campo para contar sus valores únicos.';
   if (NUMERIC.includes(widget.aggregation) && widget.aggregation !== 'distinct' && !['number','rating'].includes(source.fields.get(widget.valueField)?.kind??'')) {
@@ -258,7 +259,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const anyComparison=comparisons??comparable.some(item=>item.compare);
   const effectiveWidgets=useMemo(()=>(previewing?[]:widget?[widget]:dashboard?.widgets??[]).map(item=>{
     const filtered=withExploration(item,sessionFilters);
-    if(comparisons===undefined||!item.dateField||['text','shortcut','analysis'].includes(item.kind))return filtered;
+    if(comparisons===undefined||!item.dateField||['text','shortcut','analysis','answers'].includes(item.kind))return filtered;
     return item.compare===comparisons?filtered:{...filtered,compare:comparisons};
   }),[previewing,widget,dashboard?.widgets,sessionFilters,comparisons]);
   const canExplore=Boolean(catalogState&&!catalogState.fallback&&!editing);
@@ -710,7 +711,12 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       <label style={{fontSize:12}}>Título del widget<input style={field} value={w.title} maxLength={90}
         onChange={e=>change('title',e.target.value)}/></label>
       <label style={{fontSize:12}}>Tipo de widget<select style={field} value={w.kind==='table'?'bar':w.kind}
-        onChange={e=>{const kind=e.target.value as WidgetKind;modifyWidget(w.id,{kind,...(kind==='analysis'?{query:w.query??defaultAnalysisQuery()}:{})});}}>{widgetTypes.map(k=><option key={k} value={k}>{WIDGET_LABELS[k]}</option>)}</select></label>
+        onChange={e=>{
+          const kind=e.target.value as WidgetKind;
+          if(kind==='answers')modifyWidget(w.id,{kind,aggregation:'count',compare:false,
+            groupBy:w.kind==='analysis'?w.query?.dimensions[0]??w.groupBy:w.groupBy});
+          else modifyWidget(w.id,{kind,...(kind==='analysis'?{query:w.query??defaultAnalysisQuery()}:{})});
+        }}>{widgetTypes.map(k=><option key={k} value={k}>{WIDGET_LABELS[k]}</option>)}</select></label>
       {w.kind==='text'?<label style={{fontSize:12}}>Contenido<textarea style={{...field,minHeight:120}} value={w.text} maxLength={4000} onChange={e=>change('text',e.target.value)}/></label>:
       w.kind==='shortcut'?<label style={{fontSize:12}}>URL HTTPS o ruta interna<input style={field} value={w.url} placeholder="/objects/supportCases" onChange={e=>change('url',e.target.value)}/></label>:<>
         <label style={{fontSize:12}}>Objeto de Twenty<select style={field} value={w.source} disabled={!catalogState||catalogState.fallback} onChange={e=>{
@@ -723,7 +729,10 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           {availableSources.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
         </select></label>
         {w.kind==='analysis'?<AnalysisEditor query={w.query??defaultAnalysisQuery()} fields={fields}
-          appearance={w.appearance??defaultAppearance()} dark={dark} onChange={value=>change('query',value)} styles={{field,btn,muted}}/>:<>
+          appearance={w.appearance??defaultAppearance()} dark={dark} onChange={value=>change('query',value)} styles={{field,btn,muted}}/>:
+          w.kind==='answers'?<label style={{fontSize:12}}>Campo de respuesta<select aria-label="Campo de respuesta" style={field} value={w.groupBy}
+            onChange={e=>{const group=e.target.value;changeWidget(w.id,previous=>changeWidgetGrouping(previous,group,source));}}>
+            <option value="">Selecciona un campo</option>{optionsFor(fields,w.groupBy)}</select></label>:<>
         <label style={{fontSize:12}}>Cálculo<select style={field} value={w.aggregation} onChange={e=>change('aggregation',e.target.value as DashboardWidget['aggregation'])}>
           {aggregationOptions.map(value => <option key={value} value={value}>{CALCULATIONS[value]}</option>)}</select></label>
         {NUMERIC.includes(w.aggregation)&&<label style={{fontSize:12}}>Campo del cálculo<select style={field} value={w.valueField}
@@ -747,12 +756,12 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           <span>Comparar con período anterior{w.compare&&(w.periodOverride??queryPeriod).key==='all'&&
             <small>Elige un período con fechas para ver la comparación.</small>}</span>
         </label>}
-        <details key={'period-'+w.id}><summary>{timeChart||w.kind==='analysis'?'Período del widget':'Período y comparación'}</summary><div style={{display:'grid',gap:10}}>
+        <details key={'period-'+w.id}><summary>{timeChart||w.kind==='analysis'||w.kind==='answers'?'Período del widget':'Período y comparación'}</summary><div style={{display:'grid',gap:10}}>
         {!timeChart&&<label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
           onChange={e=>change('dateField',e.target.value)}><option value="">Sin fecha</option>{optionsFor(dates,w.dateField)}</select></label>}
         <label style={{fontSize:12}}>Filtro temporal<select style={field} value={w.periodOverride?.key??'inherit'} onChange={e=>change('periodOverride',e.target.value==='inherit'?null:{key:e.target.value as Period['key']})}>
           <option value="inherit">Heredar del dashboard</option>{PERIOD_KEYS.filter(k=>k!=='custom').map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select></label>
-        {!timeChart&&w.kind!=='analysis'&&<label style={{display:'flex',alignItems:'center',gap:7,fontSize:12}}>
+        {!timeChart&&w.kind!=='analysis'&&w.kind!=='answers'&&<label style={{display:'flex',alignItems:'center',gap:7,fontSize:12}}>
           <input type="checkbox" checked={w.compare} onChange={e=>change('compare',e.target.checked)}/>Comparar con período anterior</label>}
         </div></details>
         <details key={'filters-'+w.id}><summary>Filtros del widget{w.filters.length?' ('+w.filters.length+')':''}</summary>
@@ -1068,7 +1077,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           </div>
           <div className="omni-dashboard__tools">
             <button type="button" style={btn} onClick={closeInspector}>Cancelar</button>
-            <button type="button" style={primary} disabled={!widget.title.trim()||Boolean(widget.url.trim()&&widget.kind==='shortcut'&&!safeDashboardUrl(widget.url))}
+            <button type="button" style={primary} disabled={!widget.title.trim()||(widget.kind==='answers'&&!widget.groupBy)||Boolean(widget.url.trim()&&widget.kind==='shortcut'&&!safeDashboardUrl(widget.url))}
               onClick={applyWidget}>{widgetSession.adding?'Añadir al dashboard':'Aplicar al dashboard'}</button>
           </div>
           <div className="omni-dashboard__mobile-panels" role="group" aria-label="Panel del editor">
