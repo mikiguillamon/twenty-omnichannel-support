@@ -1,9 +1,10 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { categoryFilter, type ChartActions } from '../lib/dashboard-exploration.ts';
 import { arc, pie } from 'd3-shape';
 import { DashboardIcon } from '../ui/dashboard-icon.tsx';
 import { DashboardTimeline } from './dashboard-timeline.tsx';
-import { ColumnChart, HorizontalChart, HourHeatmap, chartColor, type ChartRow } from './dashboard-chart-primitives.tsx';
+import { AnswerList, ColumnChart, HorizontalChart, HourHeatmap, chartColor, type ChartRow } from './dashboard-chart-primitives.tsx';
+import { ChartInspectionTooltip, ChartMetricInspection, inspectionText, useChartInspection } from './dashboard-chart-inspection.tsx';
 import { AdvancedVisualization, ResolvedAdvancedVisualization, formattedValue } from './dashboard-advanced-visualization.tsx';
 import { normalizeAppearance, normalizeChartPresentation, safeDashboardUrl, type ChartPresentation } from '../lib/dashboard-advanced-config.ts';
 import { summarize, formatMetric, metricDelta, type Dataset, type Summary } from '../lib/dashboard-analytics.ts';
@@ -39,8 +40,7 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
   rows:ChartRow[];dark:boolean;recordCount:number|null;accent?:string;showLegend:boolean;
   format:(value:number|null)=>string;actions?:ChartActions;presentation:ChartPresentation;
 }){
-  const [picked,setPicked]=useState<string>();
-  const [highlighted,setHighlighted]=useState<string>();
+  const inspection=useChartInspection<string>();
   const ranked=rows.filter(row=>(row.values[0]??0)>0).sort((a,b)=>b.values[0]!-a.values[0]!);
   const primary=ranked.slice(0,5);
   const rest=rows.filter(row=>!primary.includes(row));
@@ -51,26 +51,31 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
   if(!total||!Number.isFinite(total))return <HorizontalChart rows={rows} series={[{label:'Valor',color:color(0)}]} format={format} dark={dark} actions={actions} presentation={presentation}/>;
   const segments=pie<ChartRow>().sort(null).value(row=>row.values[0]!).padAngle(parts.length>1?.035:0)(parts);
   const sector=arc<typeof segments[number]>().innerRadius(56).outerRadius(72).cornerRadius(4);
-  const activeKey=highlighted??picked;
+  const activeKey=inspection.active;
   const current=parts.find(row=>row.key===activeKey);
   const display=format(current?current.values[0]:recordCount??total);
   const label=current?.label??(recordCount===null?'Suma':'Registros');
-  function toggleCategory(key:string){
-    setHighlighted(undefined);
-    setPicked(previous=>previous===key?undefined:key);
-  }
+  const detailFor=(row:ChartRow,index:number)=>({label:row.label,values:[
+    {value:format(row.values[0])+' · '+compact(100*row.values[0]!/total)+' %',color:color(index)},
+  ]});
   return <div className="omni-chart-donut">
     <div className="omni-chart-donut__main">
       <div className="omni-chart-donut__figure">
-        <svg viewBox="-80 -80 160 160" role="img"
+        <svg viewBox="-80 -80 160 160" role={showLegend?'img':'group'}
           aria-label={'Distribución: '+parts.map(row=>row.label+' '+format(row.values[0])).join(', ')}
-          style={{width:'100%',height:'100%',display:'block'}} onPointerLeave={()=>setHighlighted(undefined)}>
-          {segments.map((segment,index)=><path key={segment.data.key} d={sector(segment)??''} fill={color(index)}
-            opacity={activeKey && activeKey!==segment.data.key ? .32 : 1}
-            onPointerEnter={event=>{if(event.pointerType!=='touch')setHighlighted(segment.data.key);}}
-            onClick={()=>toggleCategory(segment.data.key)}>
-            <title>{segment.data.label+' · '+format(segment.data.values[0])}</title>
-          </path>)}
+          style={{width:'100%',height:'100%',display:'block'}}>
+          {segments.map((segment,index)=>{
+            const point=inspection.point(segment.data.key);
+            return <path key={segment.data.key} d={sector(segment)??''} fill={color(index)}
+              opacity={activeKey && activeKey!==segment.data.key ? .32 : 1} {...point}
+              tabIndex={showLegend?undefined:0} role={showLegend?undefined:'button'}
+              aria-label={showLegend?undefined:inspectionText(detailFor(segment.data,index))}
+              aria-pressed={showLegend?undefined:inspection.pinned===segment.data.key}
+              onKeyDown={event=>{
+                if(point.onKeyDown(event))return;
+                if(event.key==='Enter'||event.key===' '){event.preventDefault();point.onClick();}
+              }}/>;
+          })}
         </svg>
         <div className="omni-chart-donut__center">
           <strong title={display}>{display}</strong><span title={label}>{label}</span>
@@ -82,11 +87,8 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
           const amount=format(row.values[0]);
           const share=compact(100*row.values[0]!/total)+' %';
           return <div key={row.key} className="omni-chart-donut__key" data-highlight={current?.key===row.key?'true':'false'}>
-            <button type="button" className="omni-chart-donut__inspect" aria-pressed={picked===row.key}
-              aria-label={row.label+' · '+amount+' · '+share} title={row.label+' · '+amount+' · '+share}
-              onPointerEnter={event=>{if(event.pointerType!=='touch')setHighlighted(row.key);}} onPointerLeave={()=>setHighlighted(undefined)}
-              onFocus={()=>setHighlighted(row.key)} onBlur={()=>setHighlighted(undefined)}
-              onClick={()=>toggleCategory(row.key)}>
+            <button type="button" className="omni-chart-donut__inspect" {...inspection.point(row.key)}
+              aria-pressed={inspection.pinned===row.key} aria-label={row.label+' · '+amount+' · '+share}>
               <span aria-hidden="true" className="omni-chart-swatch" style={{background:color(index)}}/>
               <span className="omni-chart-donut__label">{row.label}</span>
               <strong>{amount}</strong><span className="omni-chart-donut__share">{share}</span>
@@ -96,6 +98,7 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
           </div>;
         })}
       </div>}
+      <ChartInspectionTooltip detail={current?detailFor(current,parts.indexOf(current)):undefined}/>
     </div>
     {!!rest.length&&<details className="omni-chart-donut__remainder">
       <summary>Más categorías ({rest.length})</summary>
@@ -144,10 +147,13 @@ function DatasetVisualization({widget,data,period,dark,actions}:{widget:Dashboar
 }
 
 function ResolvedVisualization({widget,period,summary,dark,actions}:{widget:DashboardWidget;period:Period;summary:Summary;dark:boolean;actions?:ChartActions}) {
+  if(widget.kind==='answers')return summary.points.length?<AnswerList answers={summary.points.map(point=>point.name)} dark={dark}/>
+    :<Empty label="Sin respuestas para los filtros seleccionados"/>;
   const appearance=normalizeAppearance(widget.appearance);
   const muted=appearance.foreground||(dark?'#AEBAD1':'#59687D');
   const chart=normalizeChartPresentation(appearance.chart);
   const format=(value:number|null)=>widget.appearance?formattedValue(value,appearance,widget.aggregation):formatMetric(value,widget.aggregation);
+  const formatExact=(value:number|null)=>formattedValue(value,{...appearance,compact:false},widget.aggregation);
   const showCompare=widget.compare&&widget.dateField&&(widget.periodOverride??period).key!=='all';
   const comparison=showCompare?<MetricChange value={summary.value} previous={summary.previous} format={format}/>:null;
   const number=<strong className="omni-chart-metric__value" data-missing={summary.value===null?'true':'false'}
@@ -155,7 +161,10 @@ function ResolvedVisualization({widget,period,summary,dark,actions}:{widget:Dash
     {summary.value===null?'Sin valor':format(summary.value)}
   </strong>;
   if(widget.kind==='kpi')return <div className="omni-chart-kpi" data-align={appearance.alignment} style={{textAlign:appearance.alignment}}>
-    {number}
+    <ChartMetricInspection label={widget.title} values={[
+      {value:formatExact(summary.value)},
+      ...(showCompare&&summary.previous!==null?[{label:'Período anterior',value:formatExact(summary.previous)}]:[]),
+    ]}>{number}</ChartMetricInspection>
     {chart.target!==null&&summary.value!==null&&Number.isFinite(summary.value)&&summary.value>=0&&<div style={{display:'grid',gap:5}}>
       <div aria-hidden="true" style={{height:6,background:dark?'#303B4B':'#EFF2F6',borderRadius:3,overflow:'hidden'}}><div style={{height:'100%',width:Math.min(100,summary.value/chart.target*100)+'%',background:appearance.accent||chartColor(0,dark,chart.palette)}}/></div>
       <span style={{fontSize:11,color:muted}}>Objetivo: {formattedValue(chart.target,appearance,widget.aggregation)}</span>

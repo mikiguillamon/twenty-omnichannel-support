@@ -2,12 +2,13 @@ import type { CSSProperties } from 'react';
 import { WIDGET_LABELS, type WidgetKind } from '../lib/dashboard-model.ts';
 import type { DashboardSource } from '../lib/dashboard-metadata.ts';
 
-export const widgetTypes = ['kpi','bar','line','donut','area','hour','analysis','text','shortcut'] as const;
+export const widgetTypes = ['kpi','bar','line','donut','area','hour','analysis','answers','text','shortcut'] as const;
 type GalleryKind = typeof widgetTypes[number];
 
 const descriptions: Record<GalleryKind,string> = {
   kpi:'Una cifra destacada', bar:'Comparar categorías', line:'Evolución por fecha', donut:'Partes de un total',
   area:'Volumen en el tiempo', hour:'Actividad por hora', analysis:'Combinar métricas', text:'Una nota en el panel', shortcut:'Un enlace de consulta',
+  answers:'Valores distintos de un campo',
 };
 
 function WidgetSample({kind,accent}:{kind:GalleryKind;accent:string}){
@@ -29,6 +30,8 @@ function WidgetSample({kind,accent}:{kind:GalleryKind;accent:string}){
     {kind==='analysis'&&<>{baselines}{bars([14,25,33,19,27,15])}
       <path d="M12 31 33 29 51 18 70 23 104 9" stroke={accent} strokeWidth="2"/></>}
     {kind==='text'&&<path d="M16 14h35M16 25h82M16 36h58" stroke={accent} strokeWidth="4" strokeLinecap="round" opacity=".66"/>}
+    {kind==='answers'&&<><path d="M26 14h64m-64 12h74m-74 12h53" stroke={accent} strokeWidth="2.5" strokeLinecap="round"/>
+      {[14,26,38].map(y=><circle key={y} cx="17" cy={y} r="2" fill={accent}/>)}</>}
     {kind==='shortcut'&&<path d="M57 15h15v15m0-15L53 34m8-18H42v23h24" stroke={accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>}
   </svg>;
 }
@@ -42,7 +45,7 @@ export function WidgetGallery({sources,sourceKey,onSource,onAdd,onClose,ready,di
   const hasTime=fields.some(field=>field.kind==='dateTime');
   const hasDate=hasTime||fields.some(field=>field.kind==='date');
   const unavailable=(kind:GalleryKind)=>kind==='hour'&&!hasTime?'Requiere un campo con fecha y hora':
-    (kind==='line'||kind==='area')&&!hasDate?'Requiere un campo de fecha':'';
+    (kind==='line'||kind==='area')&&!hasDate?'Requiere un campo de fecha':kind==='answers'&&!fields.length?'Requiere un campo disponible':'';
   return <section aria-label="Biblioteca de widgets" style={{...card,display:'grid',gap:16,padding:'clamp(12px,2vw,22px)'}}>
     <header style={{display:'flex',gap:10,alignItems:'flex-start',justifyContent:'space-between',flexWrap:'wrap'}}>
       <div>

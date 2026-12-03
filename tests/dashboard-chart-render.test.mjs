@@ -24,6 +24,16 @@ const summary=(points)=>({kind:'summary',summary:{points,value:9,previous:null,c
   overlappingGroups:false,groupValues:points.map(p=>p.name)}});
 const noGrid=html=>assert.doesNotMatch(html,/<table\b|\bCSV\b|en tabla|Ver registros/i);
 
+test('the answers widget renders complete text in a paginated list without a chart',()=>{
+  const content='Pregunta completa.\nUna segunda línea sin abreviar.';
+  const points=[content,'Hola','Gracias','Buenos días','Todo bien','Excelente'].map(name=>({name,value:null}));
+  const html=render({...makeWidget('answers','companies'),groupBy:'notes'},summary(points));
+  assert.match(html,/<ul[^>]+aria-label="Respuestas únicas"/);
+  assert(html.includes(content));
+  assert.match(html,/1–5 de 6/);
+  assert.doesNotMatch(html,/omni-chart-ranking|omni-chart-metric__value/);
+});
+
 test('saved columns compare questions from different fields on one scale, in both data paths',()=>{
   const metrics=[
     {field:'staff',aggregation:'avg',label:'Tracte del monitoratge amb les famílies',color:'#114488'},
@@ -63,16 +73,16 @@ test('different operations keep the chosen orientation and use independent scale
   }
 });
 
-test('column value visibility preserves exact details, including zero and missing values',()=>{
+test('columns expose details on the marks, including zero and missing values when labels are hidden',()=>{
   const query={...defaultAnalysisQuery(),mode:'distribution',visual:'vertical'};
   const analysis={recordCount:2,overlap:false,columns:[{label:'Registros',aggregation:'count'}],
     rows:[{key:'a',label:'Cero',values:[0]},{key:'b',label:'Sin respuesta',values:[null]}]};
   const widget={...makeWidget('analysis'),query,appearance:{chart:{values:false}}};
   const html=render(widget,{kind:'analysis',analysis});
   assert.doesNotMatch(html,/class="omni-chart-columns__value"/);
-  assert.match(html,/<summary>Consultar valores<\/summary>/);
-  assert.match(html,/Cero<\/span><strong>0<\/strong>/);
-  assert.match(html,/Sin respuesta<\/span><strong>Sin valor<\/strong>/);
+  assert.doesNotMatch(html,/Consultar valores|<summary>/);
+  assert.match(html,/data-chart-point="a"[^>]*aria-label="Cero · 0"/);
+  assert.match(html,/data-chart-point="b"[^>]*aria-label="Sin respuesta · Sin valor"/);
 });
 
 test('a saved table renders a signed ranking, with category filters, null and zero preserved',()=>{
@@ -111,10 +121,29 @@ test('all 24 hours fit one column plot and offer exact values by hour',()=>{
   const points=Array.from({length:24},(_,i)=>({name:String(i).padStart(2,'0')+':00',value:i===0?null:i}));
   const html=render(makeWidget('hour','companies'),summary(points));
   assert.match(html,/repeat\(24,minmax\(0,1fr\)\)/);
-  assert.match(html,/Consultar valor por hora/);
+  assert.doesNotMatch(html,/Consultar (punto|valor)|<select\b/);
+  assert.match(html,/aria-label="Horas del día"[^>]+tabindex="0"/);
   assert.match(html,/00:00 · Sin valor/);
   assert.match(html,/23:00 · 23/);
   noGrid(html);
+});
+
+test('rankings, heatmaps, stacks, and unlabelled donut segments expose direct inspection targets',()=>{
+  const grouped={...defaultAnalysisQuery(),mode:'grouped',dimensions:['city'],visual:'stackedPercent',metrics:[
+    {field:'a',aggregation:'sum',label:'Entregadas'},{field:'b',aggregation:'sum',label:'Pendientes'}]};
+  const charts=[
+    render(makeWidget('bar','companies'),summary([{name:'Categoría larga',value:3}])),
+    render({...makeWidget('hour','companies'),appearance:{chart:{hourStyle:'heatmap'}}},summary([{name:'00:00',value:3}])),
+    render({...makeWidget('donut','companies'),appearance:{showLegend:false}},summary([{name:'LUNES',value:3}])),
+    render({...makeWidget('analysis','companies'),query:grouped},{kind:'analysis',analysis:{recordCount:5,overlap:false,
+      columns:grouped.metrics,rows:[{key:'["Norte"]',label:'Norte',values:[3,2]}]}}),
+  ];
+  for(const html of charts){
+    assert.match(html,/data-chart-point=/);
+    assert.doesNotMatch(html,/Consultar (punto|valores)/);
+  }
+  assert.match(charts[2],/<path[^>]+tabindex="0"[^>]+aria-label="LUNES · 3 · 100 %"/i);
+  assert.match(charts[3],/Entregadas: 3 · 60 %/);
 });
 
 test('a high-cardinality ranking and an all-zero donut keep the individual categories reachable',()=>{

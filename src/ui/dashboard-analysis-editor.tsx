@@ -84,7 +84,7 @@ export function AppearanceEditor({kind,query,appearance,onChange,styles}:{kind:W
   const patch=<K extends keyof WidgetAppearance>(key:K,value:WidgetAppearance[K])=>onChange({...appearance,[key]:value});
   const chart=normalizeChartPresentation(appearance.chart);
   const patchChart=<K extends keyof ChartPresentation>(key:K,value:ChartPresentation[K])=>patch('chart',normalizeChartPresentation({...chart,[key]:value}));
-  const metric = kind !== 'text' && kind !== 'shortcut';
+  const metric = kind !== 'text' && kind !== 'shortcut' && kind !== 'answers';
   const visual=kind==='analysis'?analysisVisual(query??defaultAnalysisQuery()):undefined;
   const heatmap=kind==='hour'&&chart.hourStyle==='heatmap';
   const analysisBars=visual==='horizontal'||visual==='vertical'||visual==='grouped'||visual==='groupedVertical';

@@ -1,4 +1,4 @@
-import { getRange, previousDashboardRange, workspaceWidgetFields, type Range, type Summary, type Point } from './dashboard-analytics.ts';
+import { getRange, previousDashboardRange, uniqueDashboardAnswers, workspaceWidgetFields, type Range, type Summary, type Point } from './dashboard-analytics.ts';
 import { analysisMetricLabel, validateAnalysis, type AnalysisResult, type AnalysisRow } from './dashboard-advanced-analytics.ts';
 import { defaultAnalysisQuery, type AnalysisMetric } from './dashboard-advanced-config.ts';
 import { displayDashboardValue, fieldLabel, type DashboardField, type DashboardSource } from './dashboard-metadata.ts';
@@ -117,7 +117,9 @@ function formatTuple(source:DashboardSource,dimensions:string[],tuple:(string|nu
 export function createNativePlan(source:DashboardSource,widget:DashboardWidget,period:Period,now=new Date()):NativePlan|null{
   if(!isSource(source.key)||source.key!==widget.source||workspaceWidgetFields(widget).some(key=>!source.fields.has(key)))return null;
   const analysis=widget.kind==='analysis'?widget.query??defaultAnalysisQuery():undefined;
-  if(!analysis&&!['kpi','bar','donut','table'].includes(widget.kind))return null;
+  const answers=widget.kind==='answers';
+  if(!analysis&&!answers&&!['kpi','bar','donut','table'].includes(widget.kind))return null;
+  if(answers&&!widget.groupBy)return null;
   if(analysis&&validateAnalysis(analysis,source))return null;
   if(analysis?.mode==='union'&&analysis.dimensions.length!==1)return null;
   const dims=analysis?(analysis.mode==='metrics'?[]:analysis.dimensions):widget.kind==='kpi'||!widget.groupBy?[]:[widget.groupBy];
@@ -130,19 +132,19 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
   if(date===null)return null;
   const current=[...base,...date];
   let previous:string[]|undefined;
-  if(!analysis&&widget.compare&&widget.dateField&&range.from&&range.to){
+  if(!analysis&&!answers&&widget.compare&&widget.dateField&&range.from&&range.to){
     const predicates=datePredicates(source,widget,previousDashboardRange(range));
     if(predicates===null)return null;
     previous=[...base,...predicates];
   }
   const distribution=analysis&&(analysis.mode==='distribution'||analysis.mode==='union');
-  const ratio=!analysis&&widget.aggregation==='ratio';
+  const ratio=!analysis&&!answers&&widget.aggregation==='ratio';
   // A grouped ratio needs a numerator per group and a consistent snapshot.
   // The first native version implements ratios only for overall KPI values.
   if(ratio&&dims.length)return null;
   const ratioPredicate=ratio?filterPredicate(source,{field:widget.ratioField,operator:'eq',value:widget.ratioValue}):undefined;
   if(ratio&&ratioPredicate===null)return null;
-  const metrics:AnalysisMetric[]=distribution||ratio?[{aggregation:'count',field:'',label:''}]:analysis?analysis.metrics:[
+  const metrics:AnalysisMetric[]=distribution||ratio||answers?[{aggregation:'count',field:'',label:''}]:analysis?analysis.metrics:[
     {aggregation:widget.aggregation as AnalysisMetric['aggregation'],field:widget.valueField,label:''},
   ];
   const resolved=metrics.map(metric=>aggregateKey(source,metric));
@@ -175,6 +177,11 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
       return rows;
     }
     const total=await overall(keys,current);
+    if(answers){
+      const entries=total.count?await groups(dims,keys,current,total.count):[];
+      const unique=uniqueDashboardAnswers(entries.map(row=>row.tuple[0]??''),source.fields.get(widget.groupBy));
+      return {kind:'summary',summary:{...unique,value:null,previous:null,complete:true,total:total.count,overlappingGroups:false}};
+    }
     if(analysis){
       const result:AnalysisResult={columns:[],rows:[],recordCount:total.count,overlap:false};
       if(analysis.mode==='metrics'){

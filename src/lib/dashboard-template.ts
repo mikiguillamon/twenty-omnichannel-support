@@ -25,6 +25,8 @@ export function dashboardTemplateFields(widget:DashboardWidget,original:Dashboar
     if(query.mode==='metrics'||query.mode==='grouped')query.metrics.forEach((metric,index)=>{
       if(metric.aggregation!=='count')push(metric.field,originalQuery.metrics[index].field,'Métrica',numericOperations.includes(metric.aggregation)?numericKinds:undefined);
     });
+  }else if(widget.kind==='answers'){
+    push(widget.groupBy,original.groupBy,'Campo de respuesta');
   }else{
     if(['bar','donut','table'].includes(widget.kind))push(widget.groupBy,original.groupBy,'Agrupación');
     if(widget.aggregation==='ratio')push(widget.ratioField,original.ratioField,'Campo del porcentaje');
@@ -59,6 +61,7 @@ export function inspectDashboardTemplate(dashboard:Dashboard,catalog:DashboardCa
     }
     if(['line','area','hour'].includes(widget.kind)&&!widget.dateField)issue('configuration','Selecciona una fecha de referencia en Studio.');
     if(['bar','donut','table'].includes(widget.kind)&&!widget.groupBy)issue('configuration','Revisa la agrupación en Studio.');
+    if(widget.kind==='answers'&&!widget.groupBy)issue('configuration','Selecciona el campo de respuesta en Studio.');
     if(widget.kind==='analysis'){
       const query=widget.query??defaultAnalysisQuery();
       if(query.mode!=='metrics'&&new Set(query.dimensions).size!==query.dimensions.length)issue('field','Dos dimensiones apuntan al mismo campo. Elige un destino distinto para cada una.');

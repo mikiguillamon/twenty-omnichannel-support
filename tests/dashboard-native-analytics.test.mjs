@@ -16,6 +16,16 @@ const base=(kind='kpi')=>({...makeWidget(kind,'submissions'),dateField:'',compar
 const row=(tuple,count,values={})=>({groupByDimensionValues:tuple,totalCount:String(count),...values});
 const metrics=[{aggregation:'avg',field:'score',label:'Atención'},{aggregation:'avg',field:'quality',label:'Calidad'}];
 
+test('the answers widget uses the complete native partition and excludes empty answers',async()=>{
+  const plan=createNativePlan(source,{...base('answers'),groupBy:'branch',aggregation:'avg',valueField:'score'},all);
+  assert(plan);
+  const result=await plan.execute({async get(_path,{query}){
+    assert.deepEqual(JSON.parse(query.aggregate),['totalCount']);
+    return JSON.parse(query.group_by).length?[row(['SOUTH'],3),row([null],1),row(['NORTH'],2)]:[row([],6)];
+  }});
+  assert.deepEqual(result.summary.points,[{name:'Norte',value:null},{name:'Sur',value:null}]);
+});
+
 test('multiple survey averages run in Twenty across more than 3000 records without record reads',async()=>{
   const plan=createNativePlan(source,{...base('analysis'),query:{...defaultAnalysisQuery(),metrics}},all);
   assert(plan);

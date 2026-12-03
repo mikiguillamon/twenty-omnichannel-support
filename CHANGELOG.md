@@ -1,3 +1,8 @@
+## 2.2.2 — Detalles de gráficos y respuestas únicas
+
+- Los gráficos muestran la categoría, fecha o valor al pasar el puntero, enfocar o tocar un elemento. Las series y los gráficos por hora se recorren con las flechas.
+- El widget Respuestas únicas muestra los valores completos de un campo. Excluye respuestas vacías y permite recorrer la lista por páginas.
+
 ## 2.2.1 — Columnas y ajustes de Dashboard Studio
 
 - Los análisis guardados como columnas vuelven a mostrar el gráfico en el editor y en el visor. Las preguntas con la misma operación comparten escala y las operaciones distintas se muestran en gráficos independientes.
