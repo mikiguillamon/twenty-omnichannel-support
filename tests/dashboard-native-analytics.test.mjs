@@ -16,6 +16,17 @@ const base=(kind='kpi')=>({...makeWidget(kind,'submissions'),dateField:'',compar
 const row=(tuple,count,values={})=>({groupByDimensionValues:tuple,totalCount:String(count),...values});
 const metrics=[{aggregation:'avg',field:'score',label:'Atención'},{aggregation:'avg',field:'quality',label:'Calidad'}];
 
+test('native analysis uses the same label preference and invalidates the resolved result',async()=>{
+  const widget={...base('analysis'),query:{...defaultAnalysisQuery(),metrics:[{...metrics[0],label:''},metrics[1]]}};
+  const visible=createNativePlan(source,widget,all);
+  const hidden=createNativePlan(source,{...widget,query:{...widget.query,showMetricOperation:false}},all);
+  assert(visible&&hidden);
+  assert.notEqual(hidden.signature,visible.signature);
+  const api={async get(){return [row([],2,{avgScore:8,avgQuality:4})];}};
+  assert.deepEqual((await visible.execute(api)).analysis.rows.map(row=>row.label),['Media: Nota','Calidad']);
+  assert.deepEqual((await hidden.execute(api)).analysis.rows.map(row=>row.label),['Nota','Calidad']);
+});
+
 test('the answers widget uses the complete native partition and excludes empty answers',async()=>{
   const plan=createNativePlan(source,{...base('answers'),groupBy:'branch',aggregation:'avg',valueField:'score'},all);
   assert(plan);

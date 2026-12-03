@@ -14,6 +14,14 @@ test('compares means, includes zero and excludes nulls; rating mapped only by me
   assert.deepEqual(workspaceWidgetFields(w),['q1','q2']);
   assert.deepEqual(summarizeAdvanced(data,w,all).rows.map(row=>row.values),[[4],[3]]);
 });
+test('hiding the operation in automatic labels preserves custom names and survives saving',()=>{
+  const items=[{...metrics[0],label:''},{...metrics[1],label:'Media personalizada'},{field:'',aggregation:'count',label:''}];
+  const before=widget({metrics:items});
+  const saved=normalizeWidget({...before,query:{...before.query,showMetricOperation:false}});
+  assert.equal(saved.query.showMetricOperation,false);
+  assert.deepEqual(summarizeAdvanced(data,before,all).rows.map(row=>row.label),['Media: Atención','Media personalizada','Recuento']);
+  assert.deepEqual(summarizeAdvanced(data,saved,all).rows.map(row=>row.label),['Atención','Media personalizada','Recuento']);
+});
 test('groups by more than one field; counts unique memberships and preserves missing means',()=>{
   const w=widget({mode:'grouped',dimensions:['branch','answers'],includeEmpty:true,metrics});
   const r=summarizeAdvanced(data,w,all);

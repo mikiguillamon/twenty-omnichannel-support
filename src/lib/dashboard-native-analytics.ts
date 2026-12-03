@@ -151,7 +151,8 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
   if(!resolved.length||resolved.some(key=>key===null))return null;
   const keys=resolved as string[];
   const path='/rest/'+source.key+'/groupBy';
-  const signature=JSON.stringify({path,kind:widget.kind,mode:analysis?.mode,dims,keys,current,previous,ratioPredicate,includeEmpty:analysis?.includeEmpty,distributionValue:analysis?.distributionValue,labels:metrics.map(metric=>analysisMetricLabel(source,metric)),types:dims.map(key=>source.fields.get(key)?.metadataType)});
+  const labels=metrics.map(metric=>analysisMetricLabel(source,metric,analysis?.showMetricOperation));
+  const signature=JSON.stringify({path,kind:widget.kind,mode:analysis?.mode,dims,keys,current,previous,ratioPredicate,includeEmpty:analysis?.includeEmpty,distributionValue:analysis?.distributionValue,labels,types:dims.map(key=>source.fields.get(key)?.metadataType)});
   return {signature,async execute(api,signal,cache=new Map()){
     async function read(dimensions:string[],aggregate:string[],filters:string[]):Promise<Group[]>{
       if(signal?.cancelled)throw Error('DASHBOARD_CANCELLED');
@@ -186,7 +187,7 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
       const result:AnalysisResult={columns:[],rows:[],recordCount:total.count,overlap:false};
       if(analysis.mode==='metrics'){
         result.columns=[{label:'Valor',aggregation:analysis.metrics[0]?.aggregation??'count'}];
-        result.rows=analysis.metrics.map((metric,index)=>({key:String(index),label:analysisMetricLabel(source,metric),values:[total.values[index]]}));
+        result.rows=analysis.metrics.map((_,index)=>({key:String(index),label:labels[index],values:[total.values[index]]}));
       }else if(distribution){
         const percent=analysis.distributionValue==='percent';
         result.columns=[{label:percent?'% de registros':'Registros',aggregation:percent?'percent':'count'}];
@@ -201,7 +202,7 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
         }
         result.rows=sortRows(rows);
       }else{
-        result.columns=analysis.metrics.map(metric=>({label:analysisMetricLabel(source,metric),aggregation:metric.aggregation}));
+        result.columns=analysis.metrics.map((metric,index)=>({label:labels[index],aggregation:metric.aggregation}));
         const grouped=await groups(dims,keys,current,total.count);
         result.rows=sortRows(grouped.filter(row=>analysis.includeEmpty||!row.tuple.includes(null)).map(row=>({key:JSON.stringify(row.tuple),label:formatTuple(source,dims,row.tuple),values:row.values})));
       }

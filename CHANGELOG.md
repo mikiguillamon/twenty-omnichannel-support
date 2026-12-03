@@ -2,6 +2,7 @@
 
 - Los gráficos muestran la categoría, fecha o valor al pasar el puntero, enfocar o tocar un elemento. Las series y los gráficos por hora se recorren con las flechas.
 - El widget Respuestas únicas muestra los valores completos de un campo. Excluye respuestas vacías y permite recorrer la lista por páginas.
+- Las etiquetas automáticas de las métricas pueden mostrar el nombre del campo con o sin la operación.
 
 ## 2.2.1 — Columnas y ajustes de Dashboard Studio
 

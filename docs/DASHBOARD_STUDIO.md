@@ -30,6 +30,8 @@ Para leer comentarios o valores distintos de un campo, añade un widget **Respue
 
 ## Análisis avanzado
 
+En **Datos → Métricas**, desmarca **Mostrar operación en las etiquetas automáticas** para mostrar solo el nombre del campo, como «Puntualitat». El nombre personalizado de cada métrica se muestra tal como lo escribas.
+
 El editor permite combinar hasta ocho métricas, agrupar por hasta cuatro dimensiones, calcular la distribución de respuestas de cada campo o reunir respuestas únicas de varios campos. Los valores ausentes se excluyen de la media y el cero se conserva. Una respuesta multivalor puede contribuir a varias categorías. Los porcentajes de distribución se calculan sobre los registros filtrados.
 
 Las comparaciones de métricas de campos diferentes pueden mostrarse en gráficos separados, cada uno con su escala. Para apilar, elige campos con la misma unidad. El gráfico comprueba que las sumas sean completas y no negativas. La configuración admite objetivos, límites de escala, puntos de ranking y mapas de calor por hora.
