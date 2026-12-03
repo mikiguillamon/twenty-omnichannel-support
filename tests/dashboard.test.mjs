@@ -71,6 +71,32 @@ test('metrics apply date, structured filters, ratios and comparisons correctly',
   assert.equal(value.previous,0);
   assert.equal(metricDelta(50,0),'Sin base');
 });
+test('timelines compare equal calendar windows and preserve zeros, missing values and exact date labels',()=>{
+  const w={...makeWidget('line','supportCases'),dateField:'firstMessageAt',compare:true};
+  const records=[
+    {id:'1',firstMessageAt:'2026-03-26T14:00:00',seconds:4},
+    {id:'2',firstMessageAt:'2026-03-28T15:00:00',seconds:0},
+    {id:'3',firstMessageAt:'2026-03-30T16:00:00',seconds:12},
+    {id:'4',firstMessageAt:'2026-03-31T12:00:00',seconds:18},
+  ];
+  const dataset={complete:true,total:records.length,rows:records};
+  const range={key:'custom',start:'2026-03-29',end:'2026-03-31'};
+  const result=summarize(dataset,{...w,aggregation:'sum',valueField:'seconds'},range);
+  assert.equal(result.value,30);
+  assert.equal(result.previous,4);
+  assert.deepEqual(result.points,[{name:'2026-03-29',value:null},{name:'2026-03-30',value:12},{name:'2026-03-31',value:18}]);
+  assert.deepEqual(result.previousPoints,[{name:'2026-03-26',value:4},{name:'2026-03-27',value:null},{name:'2026-03-28',value:0}]);
+  assert.equal(summarize(dataset,{...w,compare:false},range).previousPoints,undefined);
+  assert.equal(summarize(dataset,w,{key:'all'}).previousPoints,undefined);
+});
+test('long period comparisons report aggregate changes without aligning unequal months',()=>{
+  const widget={...makeWidget('area','supportCases'),dateField:'firstMessageAt',compare:true};
+  const data={complete:true,total:2,rows:[{id:'current',firstMessageAt:'2026-08-14'},{id:'prior',firstMessageAt:'2026-02-14'}]};
+  const result=summarize(data,widget,{key:'custom',start:'2026-07-01',end:'2026-11-30'});
+  assert.equal(result.previous,1);
+  assert.equal(result.previousPoints,undefined);
+});
+
 test('dashboard JSON roundtrip creates independent ID on import',()=>{
   const dashboard=defaultDashboard();
   const parsed=importDashboard(exportDashboard(dashboard));

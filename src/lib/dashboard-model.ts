@@ -109,7 +109,7 @@ export function makeWidget(kind:WidgetKind='kpi',source:Source='supportCases',ti
   return {id:newId(),title:title||('Nuevo '+(kind==='kpi'?'indicador':'gráfico')),kind,source,
     aggregation:'count',valueField:'',groupBy:fieldsFor(source,'dimensions')[0]||'',
     dateField:dateFor(source),filters:[],ratioField:'',ratioValue:'',width:kind==='kpi'?3:6,
-    height:kind==='kpi'||kind==='shortcut'?2:kind==='text'?3:5,compare:kind==='kpi',periodOverride:null,text:'',url:'',...(kind==='analysis'?{query:defaultAnalysisQuery()}:{})};
+    height:kind==='kpi'||kind==='shortcut'?2:kind==='text'?3:5,compare:kind==='kpi'||kind==='line'||kind==='area',periodOverride:null,text:'',url:'',...(kind==='analysis'?{query:defaultAnalysisQuery()}:{})};
 }
 export function normalizeWidget(value:unknown):DashboardWidget {
   const raw=object(value);

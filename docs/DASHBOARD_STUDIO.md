@@ -16,11 +16,13 @@ En **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar
 
 ## Leer los gráficos
 
-- Las series de línea y área muestran la fecha y el valor junto al punto al pasar el puntero o tocar el gráfico. Con el gráfico enfocado, usa las flechas izquierda y derecha para recorrer los puntos. Escape cierra el detalle. Un dato ausente se muestra como un hueco.
-- El anillo resalta una categoría al pasar el puntero o tocar un segmento. **Más categorías** abre el desglose de los grupos restantes.
-- En actividad por hora puedes seleccionar una columna. Las clasificaciones largas se recorren por páginas. Los widgets guardados como tabla se presentan como barras.
+Las tarjetas resumen la métrica del período seleccionado. En las series de línea y área, pasa el puntero o toca el gráfico para ver la fecha y el valor. Con el gráfico enfocado, las flechas recorren los puntos y Escape cierra el detalle.
 
-El período y los **Filtros** del visor afectan a la sesión actual. Pulsa la fila de un ranking o la leyenda de un gráfico compatible para filtrar los demás widgets del mismo objeto. Puedes quitar el filtro desde su etiqueta o usar **Limpiar filtros**.
+**Comparar** activa o desactiva el período anterior durante la consulta. En Studio puedes guardarlo por widget. Las series diarias comparan ventanas con el mismo número de días y muestran la fecha exacta de ambas observaciones. Para rangos mensuales largos, la comparación se presenta sobre el resultado agregado del período. Los datos ausentes se muestran como huecos.
+
+Pulsa una categoría en la leyenda del anillo para resaltar el segmento. El icono de filtro aplica esa categoría al dashboard. Las clasificaciones largas se recorren por páginas, y los widgets guardados como tabla se presentan como barras.
+
+El período y los **Filtros** del visor afectan a la sesión actual. Puedes quitar un filtro desde su etiqueta o usar **Limpiar filtros**. En Studio, usa **Amplia** o **Compacta** para comprobar cómo se lee la misma tarjeta con otro ancho.
 
 ## Análisis avanzado
 

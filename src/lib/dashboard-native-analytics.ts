@@ -1,4 +1,4 @@
-import { getRange, workspaceWidgetFields, type Range, type Summary, type Point } from './dashboard-analytics.ts';
+import { getRange, previousDashboardRange, workspaceWidgetFields, type Range, type Summary, type Point } from './dashboard-analytics.ts';
 import { analysisMetricLabel, validateAnalysis, type AnalysisResult, type AnalysisRow } from './dashboard-advanced-analytics.ts';
 import { defaultAnalysisQuery, type AnalysisMetric } from './dashboard-advanced-config.ts';
 import { displayDashboardValue, fieldLabel, type DashboardField, type DashboardSource } from './dashboard-metadata.ts';
@@ -131,8 +131,7 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
   const current=[...base,...date];
   let previous:string[]|undefined;
   if(!analysis&&widget.compare&&widget.dateField&&range.from&&range.to){
-    const from=new Date(range.from.getTime()-(range.to.getTime()-range.from.getTime()));
-    const predicates=datePredicates(source,widget,{from,to:range.from});
+    const predicates=datePredicates(source,widget,previousDashboardRange(range));
     if(predicates===null)return null;
     previous=[...base,...predicates];
   }

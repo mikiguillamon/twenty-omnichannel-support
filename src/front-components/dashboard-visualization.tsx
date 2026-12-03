@@ -1,8 +1,9 @@
 import { memo, useMemo, useState } from 'react';
 import { categoryFilter, type ChartActions } from '../lib/dashboard-exploration.ts';
 import { arc, pie } from 'd3-shape';
+import { DashboardIcon } from '../ui/dashboard-icon.tsx';
 import { DashboardTimeline } from './dashboard-timeline.tsx';
-import { CategoryLabel, ColumnChart, HorizontalChart, HourHeatmap, chartColor, type ChartRow } from './dashboard-chart-primitives.tsx';
+import { ColumnChart, HorizontalChart, HourHeatmap, chartColor, type ChartRow } from './dashboard-chart-primitives.tsx';
 import { AdvancedVisualization, ResolvedAdvancedVisualization, formattedValue } from './dashboard-advanced-visualization.tsx';
 import { normalizeAppearance, normalizeChartPresentation, safeDashboardUrl, type ChartPresentation } from '../lib/dashboard-advanced-config.ts';
 import { summarize, formatMetric, metricDelta, type Dataset, type Summary } from '../lib/dashboard-analytics.ts';
@@ -21,10 +22,18 @@ type Props = {
   dark: boolean;
 };
 
-function Empty({label, dark}:{label:string;dark:boolean}) {
-  return <div role="status" style={{minHeight:64,flex:'1 1 auto',display:'flex',justifyContent:'center',alignItems:'center',
-    textAlign:'center',padding:18,fontSize:12,color:dark?'#AEBAD1':'#67758A',
-    background:dark?'#293440':'#F7F9FC',borderRadius:8}}>{label}</div>;
+function Empty({label}:{label:string}) {
+  return <div role="status" className="omni-chart-empty"><span>{label}</span></div>;
+}
+
+function MetricChange({value,previous,format}:{value:number|null;previous:number|null;format:(value:number|null)=>string}){
+  const delta=metricDelta(value,previous);
+  if(!delta)return <span className="omni-chart-change-note">Sin comparación disponible</span>;
+  const direction=delta.startsWith('-')?'fall':delta.startsWith('+')?'rise':undefined;
+  return <div className="omni-chart-comparison" title={'Período anterior: '+format(previous)}>
+    <span className="omni-chart-comparison__value">{direction&&<DashboardIcon name={direction}/>}<strong>{delta}</strong></span>
+    <span>vs. período anterior</span>
+  </div>;
 }
 function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentation}:{
   rows:ChartRow[];dark:boolean;recordCount:number|null;accent?:string;showLegend:boolean;
@@ -44,7 +53,6 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
   const sector=arc<typeof segments[number]>().innerRadius(56).outerRadius(72).cornerRadius(4);
   const activeKey=highlighted??picked;
   const current=parts.find(row=>row.key===activeKey);
-  const muted=dark?'#AEBAD1':'#59687D';
   const display=current?format(current.values[0]):compact(recordCount??total);
   const label=current?.label??(recordCount===null?'Suma':'Registros');
   return <div className="omni-chart-donut">
@@ -60,16 +68,28 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
           </path>)}
         </svg>
         <div className="omni-chart-donut__center">
-          <strong title={display}>{display}</strong><span style={{color:muted}} title={label}>{label}</span>
+          <strong title={display}>{display}</strong><span title={label}>{label}</span>
         </div>
       </div>
       {showLegend&&<div className="omni-chart-donut__legend">
-        {parts.map((row,index)=><div key={row.key} className="omni-chart-donut__key" data-highlight={current?.key===row.key?'true':'false'}
-          onPointerEnter={()=>setHighlighted(row.key)} onPointerLeave={()=>setHighlighted(undefined)}>
-          <span aria-hidden="true" className="omni-chart-swatch" style={{background:color(index)}}/>
-          <CategoryLabel row={row} actions={actions} onHighlight={active=>setHighlighted(active?row.key:undefined)}/>
-          <strong title={format(row.values[0])}>{compact(100*row.values[0]!/total)} %</strong>
-        </div>)}
+        {parts.map((row,index)=>{
+          const filters='filters' in row?row.filters:undefined;
+          const amount=format(row.values[0]);
+          const share=compact(100*row.values[0]!/total)+' %';
+          return <div key={row.key} className="omni-chart-donut__key" data-highlight={current?.key===row.key?'true':'false'}>
+            <button type="button" className="omni-chart-donut__inspect" aria-pressed={picked===row.key}
+              aria-label={row.label+' · '+amount+' · '+share} title={row.label+' · '+amount+' · '+share}
+              onPointerEnter={event=>{if(event.pointerType!=='touch')setHighlighted(row.key);}} onPointerLeave={()=>setHighlighted(undefined)}
+              onFocus={()=>setHighlighted(row.key)} onBlur={()=>setHighlighted(undefined)}
+              onClick={()=>{setHighlighted(undefined);setPicked(previous=>previous===row.key?undefined:row.key);}}>
+              <span aria-hidden="true" className="omni-chart-swatch" style={{background:color(index)}}/>
+              <span className="omni-chart-donut__label">{row.label}</span>
+              <strong>{amount}</strong><span className="omni-chart-donut__share">{share}</span>
+            </button>
+            {actions&&filters?.length&&<button type="button" className="omni-chart-donut__filter" aria-label={'Filtrar por '+row.label}
+              title={'Filtrar por '+row.label} onClick={()=>actions.filter(filters)}><DashboardIcon name="filter"/></button>}
+          </div>;
+        })}
       </div>}
     </div>
     {!!rest.length&&<details className="omni-chart-donut__remainder">
@@ -99,7 +119,7 @@ export const DashboardVisualization=memo(function DashboardVisualization({widget
   if(widget.kind==='shortcut')return url
     ?<a href={url} target="_blank" rel="noopener noreferrer" style={{fontSize:13,fontWeight:600,color:appearance.accent||chartColor(0,dark),textDecoration:'underline',textUnderlineOffset:3}}>
       {appearance.linkLabel||'Abrir enlace configurado'}
-    </a>:<Empty label="Configura una URL para este acceso directo" dark={dark}/>;
+    </a>:<Empty label="Configura una URL para este acceso directo"/>;
   if(sourceError)return <div role="alert" style={{color:dark?'#F7A0A0':'#BA3E44',fontSize:12,lineHeight:1.6}}>{sourceError}</div>;
   if(native)return native.kind==='analysis'?<ResolvedAdvancedVisualization widget={widget} result={native.analysis} dark={dark} actions={actions}/>:<ResolvedVisualization widget={widget} period={period} summary={native.summary} dark={dark} actions={actions}/>;
   if(!data)return <div aria-label="Cargando datos" style={{display:'flex',flexDirection:'column',gap:12,paddingTop:9}}>
@@ -121,29 +141,34 @@ function ResolvedVisualization({widget,period,summary,dark,actions}:{widget:Dash
   const appearance=normalizeAppearance(widget.appearance);
   const muted=appearance.foreground||(dark?'#AEBAD1':'#59687D');
   const chart=normalizeChartPresentation(appearance.chart);
-  if(widget.kind==='kpi')return <div className="omni-chart-kpi" style={{textAlign:appearance.alignment}}>
-    <strong style={{fontSize:appearance.valueSize,color:appearance.accent||appearance.foreground||undefined,lineHeight:1.15,fontWeight:660,letterSpacing:'-0.035em',
-      fontVariantNumeric:'tabular-nums',overflowWrap:'anywhere'}}>{summary.value===null?'Sin valor':widget.appearance?formattedValue(summary.value,appearance,widget.aggregation):formatMetric(summary.value,widget.aggregation)}</strong>
+  const format=(value:number|null)=>widget.appearance?formattedValue(value,appearance,widget.aggregation):formatMetric(value,widget.aggregation);
+  const showCompare=widget.compare&&widget.dateField&&(widget.periodOverride??period).key!=='all';
+  const comparison=showCompare?<MetricChange value={summary.value} previous={summary.previous} format={format}/>:null;
+  const number=<strong className="omni-chart-metric__value" data-missing={summary.value===null?'true':'false'}
+    style={{fontSize:'min('+appearance.valueSize+'px, 15cqi)',color:appearance.foreground||undefined}}>
+    {summary.value===null?'Sin valor':format(summary.value)}
+  </strong>;
+  if(widget.kind==='kpi')return <div className="omni-chart-kpi" data-align={appearance.alignment} style={{textAlign:appearance.alignment}}>
+    {number}
     {chart.target!==null&&summary.value!==null&&Number.isFinite(summary.value)&&summary.value>=0&&<div style={{display:'grid',gap:5}}>
       <div aria-hidden="true" style={{height:6,background:dark?'#303B4B':'#EFF2F6',borderRadius:3,overflow:'hidden'}}><div style={{height:'100%',width:Math.min(100,summary.value/chart.target*100)+'%',background:appearance.accent||chartColor(0,dark,chart.palette)}}/></div>
       <span style={{fontSize:11,color:muted}}>Objetivo: {formattedValue(chart.target,appearance,widget.aggregation)}</span>
     </div>}
-    {widget.compare&&widget.dateField&&(widget.periodOverride??period).key!=='all'&&<span style={{fontSize:11,color:muted}}>
-      {(summary.previous!==null?metricDelta(summary.value,summary.previous):null)?.concat(' respecto al período anterior') ?? 'Sin comparación disponible'}
-    </span>}
+    {comparison}
   </div>;
-  if(!summary.points.length)return <Empty label="No hay registros para este período" dark={dark}/>;
-  const format=(value:number|null)=>widget.appearance?formattedValue(value,appearance,widget.aggregation):formatMetric(value,widget.aggregation);
+  if(!summary.points.length)return <Empty label="Sin datos en este período"/>;
   const series=[{label:widget.aggregation==='count'?'Registros':'Valor',color:appearance.accent||chartColor(0,dark,chart.palette)}];
   const rows:ChartRow[]=summary.points.map((point,index)=>({key:String(index),label:point.name,values:[point.value],filters:categoryFilter(widget.groupBy,summary.groupValues?.[index])}));
   const groupingNote=summary.overlappingGroups&&<p style={{fontSize:11,color:muted,margin:'10px 0 0'}}>Un registro puede aparecer en varios grupos.</p>;
   const ranking=<HorizontalChart rows={rows} series={series} format={format} dark={dark} muted={muted} actions={actions} presentation={chart}/>;
   const wholeValues=widget.aggregation==='count'||widget.aggregation==='distinct';
   const validDonut=['count','sum'].includes(widget.aggregation)&&!summary.points.some(point=>point.value!==null&&point.value<0);
+  const isDonut=widget.kind==='donut'&&validDonut;
   return <div className="omni-chart-content">
-    {widget.kind==='donut'&&validDonut?<Donut rows={rows} dark={dark} accent={appearance.accent} showLegend={appearance.showLegend}
+    {isDonut?comparison:<div className="omni-chart-metric">{number}{comparison}</div>}
+    {isDonut?<Donut rows={rows} dark={dark} accent={appearance.accent} showLegend={appearance.showLegend}
       recordCount={widget.aggregation==='count'?summary.value:null} format={format} actions={actions} presentation={chart}/>
-      :widget.kind==='line'||widget.kind==='area'?<DashboardTimeline points={summary.points} kind={widget.kind} dark={dark} title={widget.title} accent={appearance.accent} format={format} presentation={chart} wholeValues={wholeValues}/>
+      :widget.kind==='line'||widget.kind==='area'?<DashboardTimeline points={summary.points} previousPoints={summary.previousPoints} kind={widget.kind} dark={dark} title={widget.title} accent={appearance.accent} format={format} presentation={chart} wholeValues={wholeValues}/>
       :widget.kind==='hour'&&chart.hourStyle==='heatmap'?<HourHeatmap rows={rows} series={series} format={format} dark={dark} presentation={chart}/>
       :widget.kind==='hour'?<ColumnChart rows={rows} series={series} format={format} dark={dark} actions={actions} presentation={chart} wholeValues={wholeValues}/>
       :ranking}

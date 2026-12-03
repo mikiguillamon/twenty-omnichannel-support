@@ -3,6 +3,10 @@ const paths = {
   redo: 'm16 5 5 5-5 5m5-5H11a5 5 0 0 0 0 10h3',
   edit: 'M13 6 18 11M5 19l1-5L16 4a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L10 18l-5 1Z',
   resize: 'M19 6 6 19m13-7-7 7m7-1-1 1',
+  filter: 'M4 5h16l-6 7v6l-4 2v-8Z',
+  rise: 'm6 15 6-6 6 6',
+  fall: 'm6 9 6 6 6-6',
+  calendar: 'M5 6h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm2-3v6m10-6v6M3 11h18',
   grip: 'M9 5h.02M15 5h.02M9 12h.02M15 12h.02M9 19h.02M15 19h.02',
 };
 export function DashboardIcon({name}: {name: keyof typeof paths}){

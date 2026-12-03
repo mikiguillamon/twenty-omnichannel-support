@@ -57,13 +57,13 @@ export function normalizeChartPresentation(input:unknown):ChartPresentation{
     grid:raw.grid!==false,values:raw.values!==false};
 }
 export function defaultAppearance():WidgetAppearance {
-  return {subtitle:'',background:'',foreground:'',accent:'',borderColor:'',titleSize:12,valueSize:32,padding:16,radius:10,
+  return {subtitle:'',background:'',foreground:'',accent:'',borderColor:'',titleSize:13,valueSize:32,padding:16,radius:14,
     alignment:'left',decimals:-1,prefix:'',suffix:'',showTitle:true,showLegend:true,linkLabel:'',compact:false,chart:normalizeChartPresentation(undefined)};
 }
 export function normalizeAppearance(input:unknown):WidgetAppearance {
   const raw=obj(input);
   return {subtitle:str(raw.subtitle,240),background:color(raw.background),foreground:color(raw.foreground),accent:color(raw.accent),borderColor:color(raw.borderColor),
-    titleSize:bounded(raw.titleSize,10,28,12),valueSize:bounded(raw.valueSize,16,64,32),padding:bounded(raw.padding,4,36,16),radius:bounded(raw.radius,0,24,10),
+    titleSize:bounded(raw.titleSize,10,28,13),valueSize:bounded(raw.valueSize,16,64,32),padding:bounded(raw.padding,4,36,16),radius:bounded(raw.radius,0,24,14),
     alignment:choose(raw.alignment,['left','center','right'],'left'),decimals:bounded(raw.decimals,-1,6,-1),prefix:str(raw.prefix,20),suffix:str(raw.suffix,20),
     showTitle:raw.showTitle!==false,showLegend:raw.showLegend!==false,linkLabel:str(raw.linkLabel,90),compact:raw.compact===true,...(raw.chart?{chart:normalizeChartPresentation(raw.chart)}:{})};
 }

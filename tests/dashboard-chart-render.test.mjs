@@ -125,7 +125,7 @@ test('time series draw separate runs across missing values and use the plot for 
   const data=summary([1,4,3,null,5,7,6].map((value,index)=>({name:'Período '+index,value})));
   const html=render(widget,data);
   assert.equal((html.match(/stroke-width="2.25"/g)??[]).length,2);
-  assert.match(html, /d="M[\d.]+,[\d.]+L/);
+  assert.match(html, /d="M[\d.]+,[\d.]+C/);
   assert.match(html, /role="application"[^>]+tabindex="0"/i);
   assert.match(html, /data-period="Período 3"/);
   assert.match(html, /<linearGradient id=/);
@@ -138,4 +138,19 @@ test('historical timelines allocate horizontal distance to missing calendar mont
   ]));
   assert.match(html, /d="M6,[\d.]+L102,[\d.]+L294,/);
   assert.match(html, /abril de 2026/);
+});
+
+
+test('comparison cards show the aggregate, both series and a signed change',()=>{
+  const widget={...makeWidget('line','companies'),periodOverride:{key:'7d'},compare:true};
+  const data=summary([{name:'2026-12-01',value:1},{name:'2026-12-02',value:2}]);
+  data.summary.value=3;
+  data.summary.previous=2;
+  data.summary.previousPoints=[{name:'2026-11-24',value:0},{name:'2026-11-25',value:2}];
+  const html=render(widget,data);
+  assert.match(html,/omni-chart-metric__value[^>]*>3</);
+  assert.match(html,/\+50 %/);
+  assert.match(html,/aria-label="Períodos comparados"/);
+  assert.match(html,/stroke-dasharray="4 4"/);
+  assert.doesNotMatch(html,/<input[^>]*type="range"/);
 });
