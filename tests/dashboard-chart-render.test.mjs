@@ -120,13 +120,22 @@ test('responsive timeline strokes are set in CSS and markers use fixed pixel siz
 });
 
 
-test('time series interpolate valid runs independently and expose direct inspection',()=>{
+test('time series draw separate runs across missing values and use the plot for inspection',()=>{
   const widget=makeWidget('area','companies');
   const data=summary([1,4,3,null,5,7,6].map((value,index)=>({name:'Período '+index,value})));
   const html=render(widget,data);
   assert.equal((html.match(/stroke-width="2.25"/g)??[]).length,2);
-  assert.match(html, /d="M[\d.]+,[\d.]+C/);
-  assert.match(html, /aria-label="Consultar valor por fecha"/);
-  assert.match(html, /Período 3 · Sin valor/);
-  assert.doesNotMatch(html, /NaN|Infinity/);
+  assert.match(html, /d="M[\d.]+,[\d.]+L/);
+  assert.match(html, /role="application"[^>]+tabindex="0"/i);
+  assert.match(html, /data-period="Período 3"/);
+  assert.match(html, /<linearGradient id=/);
+  assert.doesNotMatch(html, /type="range"|role="slider"|NaN|Infinity/);
+});
+
+test('historical timelines allocate horizontal distance to missing calendar months',()=>{
+  const html=render(makeWidget('line','companies'),summary([
+    {name:'2026-01',value:1},{name:'2026-02',value:2},{name:'2026-04',value:3},
+  ]));
+  assert.match(html, /d="M6,[\d.]+L102,[\d.]+L294,/);
+  assert.match(html, /abril de 2026/);
 });

@@ -16,7 +16,7 @@ En **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar
 
 ## Leer los gráficos
 
-- Las series de línea y área muestran el valor exacto al recorrer el gráfico o usar las flechas del control **Consultar valor por fecha**. Un dato ausente se muestra como un hueco.
+- Las series de línea y área muestran la fecha y el valor junto al punto al pasar el puntero o tocar el gráfico. Con el gráfico enfocado, usa las flechas izquierda y derecha para recorrer los puntos. Escape cierra el detalle. Un dato ausente se muestra como un hueco.
 - El anillo resalta una categoría al pasar el puntero o tocar un segmento. **Más categorías** abre el desglose de los grupos restantes.
 - En actividad por hora puedes seleccionar una columna. Las clasificaciones largas se recorren por páginas. Los widgets guardados como tabla se presentan como barras.
 

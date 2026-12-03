@@ -1,11 +1,11 @@
 import { memo, useMemo, useState } from 'react';
 import { categoryFilter, type ChartActions } from '../lib/dashboard-exploration.ts';
-import { chartScale, chartSegments } from '../lib/dashboard-chart-scale.ts';
-import { arc, area, curveMonotoneX, line, pie } from 'd3-shape';
-import { axisLabel, CategoryLabel, ColumnChart, HorizontalChart, HourHeatmap, chartTicks, chartColor, type ChartRow } from './dashboard-chart-primitives.tsx';
+import { arc, pie } from 'd3-shape';
+import { DashboardTimeline } from './dashboard-timeline.tsx';
+import { CategoryLabel, ColumnChart, HorizontalChart, HourHeatmap, chartColor, type ChartRow } from './dashboard-chart-primitives.tsx';
 import { AdvancedVisualization, ResolvedAdvancedVisualization, formattedValue } from './dashboard-advanced-visualization.tsx';
 import { normalizeAppearance, normalizeChartPresentation, safeDashboardUrl, type ChartPresentation } from '../lib/dashboard-advanced-config.ts';
-import { summarize, formatMetric, metricDelta, type Dataset, type Point, type Summary } from '../lib/dashboard-analytics.ts';
+import { summarize, formatMetric, metricDelta, type Dataset, type Summary } from '../lib/dashboard-analytics.ts';
 import type { NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
 import { type DashboardWidget, type Period } from '../lib/dashboard-model.ts';
 
@@ -79,69 +79,6 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
   </div>;
 }
 
-function Timeline({points,kind,dark,title,accent,format,presentation,wholeValues}:{
-  points:Point[];kind:'line'|'area';dark:boolean;title:string;accent?:string;format:(value:number|null)=>string;presentation:ChartPresentation;wholeValues:boolean;
-}){
-  const [picked,setPicked]=useState<number|null>(null);
-  const [hovered,setHovered]=useState<number|null>(null);
-  const segments=useMemo(()=>chartSegments(points),[points]);
-  const scale=useMemo(()=>chartScale(points.map(point=>point.value),presentation),[points,presentation.minimum,presentation.maximum,presentation.target]);
-  if(!segments.length)return <Empty label="Sin valores para este período" dark={dark}/>;
-  const selected=Math.min(hovered??picked??points.length-1,points.length-1);
-  const current=points[selected];
-  const x=(index:number)=>points.length===1?150:4+index/(points.length-1)*292;
-  const y=(value:number)=>5+(100-scale.position(value))*0.9;
-  const stroke=accent||chartColor(0,dark,presentation.palette);
-  const muted=dark?'#AEBAD1':'#59687D';
-  const ticks=chartTicks(scale,4,wholeValues);
-  const surface=dark?'#20232B':'#FFFFFF';
-  const linePath=line<{index:number;value:number}>().x(p=>x(p.index)).y(p=>y(p.value)).curve(curveMonotoneX);
-  const areaPath=area<{index:number;value:number}>().x(p=>x(p.index)).y0(y(0)).y1(p=>y(p.value)).curve(curveMonotoneX);
-  const markers=segments.filter(segment=>segment.length===1).map(segment=>segment[0]);
-  const currentValue=current.value===null?'Sin valor':format(current.value);
-  const dateLabels=[...new Set([0,Math.floor((points.length-1)/2),points.length-1])];
-  return <div className="omni-chart-timeline" style={{color:muted}}>
-    <div className="omni-chart-readout">
-      <span>{current.name}</span><strong style={{color:stroke}}>{currentValue}</strong>
-      {presentation.target!==null&&<span className="omni-chart-target">Objetivo {format(presentation.target)}</span>}
-    </div>
-    <div className="omni-chart-timeline__grid">
-      <div className="omni-chart-timeline__axis" aria-hidden="true">
-        {ticks.map(value=><span key={value} style={{top:y(value)+'%'}}>{axisLabel(value)}</span>)}
-      </div>
-      <div className="omni-chart-timeline__plot">
-        <svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={title+' · evolución temporal'}
-          style={{display:'block',width:'100%',height:'100%',overflow:'visible'}}>
-          {presentation.grid&&ticks.map(value=><line key={value} x1={0} x2={300} y1={y(value)} y2={y(value)}
-            stroke={dark?'#3A4252':'#E6EAF0'} style={{vectorEffect:'non-scaling-stroke'}}/>)}
-          {presentation.target!==null&&<line x1={0} x2={300} y1={y(presentation.target)} y2={y(presentation.target)}
-            stroke={muted} strokeDasharray="4 4" style={{vectorEffect:'non-scaling-stroke'}}/>}
-          {segments.map((segment,index)=><g key={index}>
-            {kind==='area'&&segment.length>1&&<path d={areaPath(segment)??''} fill={stroke} opacity={0.14}/>}
-            {segment.length>1&&<path d={linePath(segment)??''} fill="none" stroke={stroke} strokeWidth="2.25"
-              strokeLinejoin="round" strokeLinecap="round" style={{vectorEffect:'non-scaling-stroke'}}/>}
-          </g>)}
-          {points.length>1&&<line x1={x(selected)} x2={x(selected)} y1={3} y2={97}
-            stroke={stroke} opacity={0.44} strokeDasharray="3 4" style={{vectorEffect:'non-scaling-stroke'}}/>}
-        </svg>
-        {markers.map(point=><span key={point.index} aria-hidden="true" className="omni-chart-point" style={{left:x(point.index)/3+'%',top:y(point.value)+'%',background:stroke}}/>)}
-        {current.value!==null&&<span aria-hidden="true" className="omni-chart-point omni-chart-point--active"
-          style={{left:x(selected)/3+'%',top:y(current.value)+'%',background:surface,borderColor:stroke}}/>}
-        {points.length>1&&<div aria-hidden="true" className="omni-chart-timeline__targets" onPointerLeave={()=>setHovered(null)}>
-          {points.map((point,index)=><span key={index} onPointerEnter={()=>setHovered(index)}
-            onClick={()=>setPicked(index)} title={point.name+' · '+(point.value===null?'Sin valor':format(point.value))}/>)}
-        </div>}
-      </div>
-      <div className="omni-chart-timeline__dates" aria-hidden="true">
-        {dateLabels.map((i,n)=><span key={i} data-middle={dateLabels.length===3&&n===1?'true':'false'}>{points[i].name}</span>)}
-      </div>
-    </div>
-    {points.length>1&&<input className="omni-chart-timeline__keyboard" type="range" min={0} max={points.length-1} step={1} value={selected}
-      aria-label="Consultar valor por fecha" aria-valuetext={current.name+' · '+currentValue}
-      onChange={event=>{setHovered(null);setPicked(Number(event.target.value));}} style={{accentColor:stroke}}/>}
-  </div>;
-}
-
 // Moving or resizing a tile changes its wrapper. These are the widget inputs
 // used by the chart and its aggregations; CSS handles the available plot width.
 const chartInputs:readonly (keyof DashboardWidget)[]=[
@@ -206,7 +143,7 @@ function ResolvedVisualization({widget,period,summary,dark,actions}:{widget:Dash
   return <div className="omni-chart-content">
     {widget.kind==='donut'&&validDonut?<Donut rows={rows} dark={dark} accent={appearance.accent} showLegend={appearance.showLegend}
       recordCount={widget.aggregation==='count'?summary.value:null} format={format} actions={actions} presentation={chart}/>
-      :widget.kind==='line'||widget.kind==='area'?<Timeline points={summary.points} kind={widget.kind} dark={dark} title={widget.title} accent={appearance.accent} format={format} presentation={chart} wholeValues={wholeValues}/>
+      :widget.kind==='line'||widget.kind==='area'?<DashboardTimeline points={summary.points} kind={widget.kind} dark={dark} title={widget.title} accent={appearance.accent} format={format} presentation={chart} wholeValues={wholeValues}/>
       :widget.kind==='hour'&&chart.hourStyle==='heatmap'?<HourHeatmap rows={rows} series={series} format={format} dark={dark} presentation={chart}/>
       :widget.kind==='hour'?<ColumnChart rows={rows} series={series} format={format} dark={dark} actions={actions} presentation={chart} wholeValues={wholeValues}/>
       :ranking}

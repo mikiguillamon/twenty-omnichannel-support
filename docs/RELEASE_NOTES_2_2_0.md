@@ -6,7 +6,7 @@ Choose a chart from the visual gallery, configure it alongside a live preview an
 
 On small screens, switch between Configure and Preview. Use the card controls to reorder and resize widgets by touch.
 
-Charts use D3 to calculate shapes and scales within Twenty. Inspect exact values along a timeline with a pointer or the keyboard, highlight a donut segment, or click a ranking row to filter by category.
+Charts use D3 to calculate shapes and scales within Twenty. Hover or tap directly on a timeline to see the date and value beside the point. With the chart focused, use the arrow keys to inspect points. You can also highlight a donut segment or click a ranking row to filter by category.
 
 ## Message delivery
 
