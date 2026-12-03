@@ -1,0 +1,17 @@
+# Omnichannel Support 2.2.0
+
+## Dashboard Studio
+
+Choose a chart from the visual gallery, configure it alongside a live preview and apply it to the dashboard. Each applied edit can be undone in one step. The full-width canvas shows where the other widgets will land while you move or resize a card.
+
+On small screens, switch between Configure and Preview. Use the card controls to reorder and resize widgets by touch.
+
+Charts use D3 to calculate shapes and scales within Twenty. Inspect exact values along a timeline with a pointer or the keyboard, highlight a donut segment, or click a ranking row to filter by category.
+
+## Message delivery
+
+Concurrent delivery confirmations preserve the most advanced reported delivery state.
+
+## Updating
+
+On Twenty 2.50.x, open **Settings → Applications → Omnichannel Support** and upgrade from the installed application. Existing dashboards, widget IDs and published links carry over. [Dashboard Studio guide](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/DASHBOARD_STUDIO.md).

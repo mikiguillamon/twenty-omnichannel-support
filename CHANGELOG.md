@@ -1,3 +1,11 @@
+## 2.2.0 — Editor de widgets con vista previa
+
+- Configura cada widget en un editor dedicado con datos del workspace. Aplicar los cambios crea un único paso en el historial del lienzo.
+- La galería muestra ejemplos de cada visualización. El lienzo ocupa todo el ancho y muestra cómo se recolocan las tarjetas durante el arrastre o el redimensionado.
+- En móvil, alterna entre configuración y vista previa sin recorrer el formulario. Los controles táctiles permiten reordenar y cambiar de tamaño.
+- D3 calcula formas y escalas. Las series se pueden recorrer con puntero o teclado, los anillos resaltan segmentos y los rankings se pueden filtrar pulsando una fila.
+- Se conserva el estado de entrega de un mensaje al procesar confirmaciones de entrega concurrentes.
+
 ## 2.1.0 — Rediseño de Dashboard Studio
 
 - La galería crea widgets con un objeto, campos compatibles y un título sugerido. El inspector permite cambiar sus datos, presentación y posición.

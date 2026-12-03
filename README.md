@@ -32,9 +32,9 @@ Omnichannel Support does not include a messaging gateway or an AI service. If yo
 3. In **Políticas por canal**, choose how messages should be grouped into cases.
 4. Connect your provider to n8n and call the app's authenticated ingestion API. Test an incoming message, a retry and a reply before enabling the channel.
 
-## Upgrade to 2.1
+## Upgrade to 2.2
 
-Update the installed app from the Marketplace in your Twenty 2.50.x workspace. Dashboard Studio adds a chart gallery, direct resizing and touch controls. Existing table widgets open as bar charts. [Release notes](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/RELEASE_NOTES_2_1_0.md) · [Dashboard Studio guide](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/DASHBOARD_STUDIO.md).
+In a Twenty 2.50.x workspace, open **Settings → Applications → Omnichannel Support** to upgrade. Dashboard Studio adds a dedicated widget editor with live preview, a full-width canvas that shows the resulting layout while you drag or resize, and separate editing and preview panels on small screens. [Release notes](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/RELEASE_NOTES_2_2_0.md) · [Dashboard Studio guide](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/DASHBOARD_STUDIO.md).
 
 ## Historical migration from beta to 1.0.0
 
