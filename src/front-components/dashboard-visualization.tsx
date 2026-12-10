@@ -2,14 +2,15 @@ import { memo, useMemo } from 'react';
 import { categoryFilter, type ChartActions } from '../lib/dashboard-exploration.ts';
 import { arc, pie } from 'd3-shape';
 import { DashboardIcon } from '../ui/dashboard-icon.tsx';
+import { NavigationIconPreview } from '../ui/navigation-icon-picker.tsx';
 import { DashboardTimeline } from './dashboard-timeline.tsx';
 import { AnswerList, ColumnChart, HorizontalChart, HourHeatmap, chartColor, type ChartRow } from './dashboard-chart-primitives.tsx';
 import { ChartInspectionTooltip, ChartMetricInspection, inspectionText, useChartInspection } from './dashboard-chart-inspection.tsx';
 import { AdvancedVisualization, ResolvedAdvancedVisualization, formattedValue } from './dashboard-advanced-visualization.tsx';
-import { normalizeAppearance, normalizeChartPresentation, safeDashboardUrl, type ChartPresentation } from '../lib/dashboard-advanced-config.ts';
+import { color, normalizeAppearance, normalizeChartPresentation, safeDashboardUrl, type ChartPresentation } from '../lib/dashboard-advanced-config.ts';
 import { summarize, formatMetric, metricDelta, type Dataset, type Summary } from '../lib/dashboard-analytics.ts';
 import type { NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
-import { type DashboardWidget, type Period } from '../lib/dashboard-model.ts';
+import { dashboardLinkUrl, type DashboardWidget, type Period } from '../lib/dashboard-model.ts';
 
 // D3 computes the geometry in the worker. React renders the SVG through Twenty.
 const compact = (value:number) => new Intl.NumberFormat('es-ES',{notation:'compact',maximumFractionDigits:1}).format(value);
@@ -111,7 +112,7 @@ function Donut({rows,dark,recordCount,accent,showLegend,format,actions,presentat
 // used by the chart and its aggregations; CSS handles the available plot width.
 const chartInputs:readonly (keyof DashboardWidget)[]=[
   'id','kind','title','source','aggregation','valueField','groupBy','dateField','filters','ratioField','ratioValue',
-  'compare','periodOverride','text','url','query','appearance',
+  'compare','periodOverride','text','url','query','appearance','links',
 ];
 function sameChartProps(previous:Props,next:Props):boolean{
   return previous.native===next.native&&previous.data===next.data&&previous.dark===next.dark&&previous.sourceError===next.sourceError
@@ -128,6 +129,23 @@ export const DashboardVisualization=memo(function DashboardVisualization({widget
     ?<a href={url} target="_blank" rel="noopener noreferrer" style={{fontSize:13,fontWeight:600,color:appearance.accent||chartColor(0,dark),textDecoration:'underline',textUnderlineOffset:3}}>
       {appearance.linkLabel||'Abrir enlace configurado'}
     </a>:<Empty label="Configura una URL para este acceso directo"/>;
+  if(widget.kind==='links'){
+    const links=(widget.links??[]).flatMap(link=>{
+      const href=dashboardLinkUrl(link.url);
+      return href&&link.title.trim()?[{...link,href}]:[];
+    });
+    if(!links.length)return <Empty label="Añade un enlace con título y destino"/>;
+    return <ul className="omni-dashboard__links" aria-label="Enlaces" style={{textAlign:appearance.alignment}}>
+      {links.map(link=><li key={link.id}>
+        <a href={link.href} target="_blank" rel="noopener noreferrer" style={{color:appearance.accent||chartColor(0,dark)}}>
+          {link.showIcon&&<span className="omni-dashboard__link-icon" style={{color:color(link.color)||undefined}}>
+            <NavigationIconPreview value={link.icon} size={18}/>
+          </span>}
+          <span>{link.title}</span>
+        </a>
+      </li>)}
+    </ul>;
+  }
   if(sourceError)return <div role="alert" style={{color:dark?'#F7A0A0':'#BA3E44',fontSize:12,lineHeight:1.6}}>{sourceError}</div>;
   if(native)return native.kind==='analysis'?<ResolvedAdvancedVisualization widget={widget} result={native.analysis} dark={dark} actions={actions}/>:<ResolvedVisualization widget={widget} period={period} summary={native.summary} dark={dark} actions={actions}/>;
   if(!data)return <div role="status" style={{display:'flex',flexDirection:'column',gap:12,paddingTop:9}}>

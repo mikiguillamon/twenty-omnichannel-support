@@ -1,5 +1,5 @@
 import { defaultAnalysisQuery, safeDashboardUrl } from './dashboard-advanced-config.ts';
-import { isSource, isDashboardField, type Dashboard, type DashboardWidget } from './dashboard-model.ts';
+import { DASHBOARD_LINK_URL_LENGTH, dashboardLinkListProblem, isDataWidget, isSource, isDashboardField, type Dashboard, type DashboardWidget } from './dashboard-model.ts';
 import type { DashboardCatalog, DashboardFieldKind } from './dashboard-metadata.ts';
 import { exportDashboard } from './dashboard-store.ts';
 
@@ -13,7 +13,7 @@ const dateTimeKinds=['dateTime'] as const;
 const numericOperations=['sum','avg','min','max'];
 
 export function dashboardTemplateFields(widget:DashboardWidget,original:DashboardWidget=widget):TemplateField[]{
-  if(widget.kind==='text'||widget.kind==='shortcut')return [];
+  if(!isDataWidget(widget.kind))return [];
   const result:TemplateField[]=[];
   const push=(field:string,originalField:string,label:string,kinds?:readonly DashboardFieldKind[])=>{if(field)result.push({field,originalField,label,kinds});};
   push(widget.dateField,original.dateField,'Fecha de referencia',widget.kind==='hour'?dateTimeKinds:dateKinds);
@@ -45,6 +45,12 @@ export function inspectDashboardTemplate(dashboard:Dashboard,catalog:DashboardCa
       if(!widget.url)issue('link','Configura el destino de este acceso.');
       else if(!safeDashboardUrl(widget.url))issue('link','El destino no es una URL permitida.');
       else if(widget.url.startsWith('/'))issue('link','Revisa este enlace interno: puede apuntar a otro workspace.');
+      continue;
+    }
+    if(widget.kind==='links'){
+      const problem=dashboardLinkListProblem(widget.links);
+      if(problem)issue('link',problem);
+      if(widget.links?.some(link=>link.url.startsWith('/')))issue('link','Revisa los enlaces internos: pueden apuntar a otro workspace.');
       continue;
     }
     const source=catalog.get(widget.source);
@@ -108,13 +114,20 @@ export function remapTemplateField(dashboard:Dashboard,original:DashboardWidget,
 export function remapTemplateRatioValue(dashboard:Dashboard,id:string,value:string):Dashboard{
   return patchWidget(dashboard,id,widget=>({...widget,ratioValue:value}));
 }
-export function remapTemplateLink(dashboard:Dashboard,id:string,url:string):Dashboard{
-  return patchWidget(dashboard,id,widget=>widget.kind==='shortcut'?{...widget,url:url.slice(0,500)}:widget);
+export function remapTemplateLink(dashboard:Dashboard,id:string,url:string,linkId?:string):Dashboard{
+  const destination=url.slice(0,DASHBOARD_LINK_URL_LENGTH);
+  return patchWidget(dashboard,id,widget=>{
+    if(widget.kind==='shortcut')return {...widget,url:destination};
+    if(widget.kind==='links')return {...widget,links:widget.links?.map(link=>link.id===linkId?{...link,url:destination}:link)};
+    return widget;
+  });
 }
 
 /** Portable by default. Configuration is not an export of business records.
  * Titles, labels and text remain intentional content; review them before sharing. */
 export function exportDashboardTemplate(dashboard:Dashboard):string{
-  const portable={...dashboard,isDefault:false,widgets:dashboard.widgets.map(widget=>({...widget,filters:[],ratioValue:'',url:''}))};
+  const portable={...dashboard,isDefault:false,widgets:dashboard.widgets.map(widget=>({...widget,filters:[],ratioValue:'',url:'',
+    ...(widget.kind==='links'?{links:widget.links?.map(link=>({...link,url:''}))}:{}),
+  }))};
   return exportDashboard(portable,{compact:true});
 }

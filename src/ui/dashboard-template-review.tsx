@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { dashboardTemplateFields, inspectDashboardTemplate, isDashboardTemplateBlocker, remapTemplateSource, remapTemplateField, remapTemplateLink, remapTemplateRatioValue } from '../lib/dashboard-template.ts';
 import { safeDashboardUrl } from '../lib/dashboard-advanced-config.ts';
 import type { DashboardCatalog } from '../lib/dashboard-metadata.ts';
-import type { Dashboard } from '../lib/dashboard-model.ts';
+import { DASHBOARD_LINK_URL_LENGTH, dashboardLinkUrl, type Dashboard } from '../lib/dashboard-model.ts';
 
 type Props={dashboard:Dashboard;catalog:DashboardCatalog|null;onChange:(dashboard:Dashboard)=>void;onConfirm:()=>void;onCancel:()=>void;onRetry:()=>void;styles:{card:CSSProperties;field:CSSProperties;btn:CSSProperties;primary:CSSProperties;muted:string}};
 export function DashboardTemplateReview({dashboard,catalog,onChange,onConfirm,onCancel,onRetry,styles}:Props){
@@ -12,7 +12,9 @@ export function DashboardTemplateReview({dashboard,catalog,onChange,onConfirm,on
   const issues=catalog?inspectDashboardTemplate(dashboard,catalog):[];
   const blockers=issues.filter(isDashboardTemplateBlocker);
   const warnings=issues.filter(issue=>!isDashboardTemplateBlocker(issue));
-  const invalidLink=dashboard.widgets.some(widget=>widget.kind==='shortcut'&&widget.url&&!safeDashboardUrl(widget.url));
+  const invalidLink=dashboard.widgets.some(widget=>
+    widget.kind==='shortcut'&&widget.url&&!safeDashboardUrl(widget.url)||
+    widget.kind==='links'&&widget.links?.some(link=>link.url.trim()&&!dashboardLinkUrl(link.url)));
   const sources=catalog?[...catalog.values()].sort((a,b)=>a.label.localeCompare(b.label)):[];
   function update(next:Dashboard){
     setReviewed(false);
@@ -34,7 +36,11 @@ export function DashboardTemplateReview({dashboard,catalog,onChange,onConfirm,on
           <summary style={{cursor:'pointer',fontSize:13,fontWeight:600,padding:'6px 0'}}>{widget.title} · {widgetIssues.length?widgetIssues.length+' por revisar':'Compatible'}</summary>
           <div style={{display:'grid',gap:9,paddingTop:8}}>
             {widgetIssues.map((issue,index)=><p key={index} style={{fontSize:12,color:muted,margin:0}}>{issue.message}</p>)}
-            {widget.kind==='shortcut'?<label style={{fontSize:12}}>Destino del acceso<input style={field} value={widget.url} placeholder="/page/… o https://…" maxLength={500} onChange={event=>update(remapTemplateLink(dashboard,widget.id,event.target.value))}/></label>:<>
+            {widget.kind==='shortcut'?<label style={{fontSize:12}}>Destino del acceso<input style={field} value={widget.url} placeholder="/page/… o https://…" maxLength={DASHBOARD_LINK_URL_LENGTH} onChange={event=>update(remapTemplateLink(dashboard,widget.id,event.target.value))}/></label>:
+            widget.kind==='links'?widget.links?.map(link=><label key={link.id} style={{fontSize:12}}>{link.title}
+              <input style={field} value={link.url} placeholder="/page/… o https://…" maxLength={DASHBOARD_LINK_URL_LENGTH}
+                onChange={event=>update(remapTemplateLink(dashboard,widget.id,event.target.value,link.id))}/>
+            </label>):<>
               <label style={{fontSize:12}}>Objeto de destino<select style={field} value={widget.source} onChange={event=>update(remapTemplateSource(dashboard,widget.id,event.target.value))}>
                 {!source&&<option value={widget.source}>{widget.source} · No disponible</option>}{sources.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
               </select></label>

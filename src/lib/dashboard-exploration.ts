@@ -1,4 +1,4 @@
-import { isDashboardField, isSource, type DashboardFilter, type DashboardWidget, type Dashboard, type Period } from './dashboard-model.ts';
+import { isDashboardField, isDataWidget, isSource, type DashboardFilter, type DashboardWidget, type Dashboard, type Period } from './dashboard-model.ts';
 import { type AnalysisQuery, defaultAnalysisQuery } from './dashboard-advanced-config.ts';
 import type { DashboardCatalog } from './dashboard-metadata.ts';
 
@@ -39,7 +39,7 @@ export function analysisRowFilters(query:AnalysisQuery|undefined,key:string):Das
 }
 export function mergeExplorationFilters(current:ExplorationFilter[],source:string,filters:DashboardFilter[],catalog:DashboardCatalog,dashboard:Dashboard):ExplorationFilter[] {
   const definition=catalog.get(source);
-  if(!isSource(source)||!definition||!dashboard.widgets.some(widget=>widget.source===source&&widget.kind!=='text'&&widget.kind!=='shortcut'))
+  if(!isSource(source)||!definition||!dashboard.widgets.some(widget=>widget.source===source&&isDataWidget(widget.kind)))
     throw Error('DASHBOARD_FILTER_SOURCE_UNAVAILABLE');
   if(!filters.length||filters.some(f=>!definition.fields.has(f.field)||!categoryFilter(f.field,f.value)||!['eq','neq'].includes(f.operator)))
     throw Error('DASHBOARD_FILTER_UNAVAILABLE');
@@ -53,7 +53,7 @@ export function mergeExplorationFilters(current:ExplorationFilter[],source:strin
   return next;
 }
 export function withExploration(widget:DashboardWidget,filters:readonly ExplorationFilter[]):DashboardWidget{
-  if(widget.kind==='text'||widget.kind==='shortcut')return widget;
+  if(!isDataWidget(widget.kind))return widget;
   const matching=filters.filter(filter=>filter.source===widget.source);
   if(!matching.length)return widget;
   return {...widget,filters:[...widget.filters,...matching.map(({field,operator,value})=>({field,operator,value}))]

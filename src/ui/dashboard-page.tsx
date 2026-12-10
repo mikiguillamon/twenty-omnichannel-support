@@ -5,6 +5,7 @@ import { activeViewPeriod, mergeExplorationFilters, withExploration, type Explor
 import { changeWidgetGrouping, changeWidgetSource, createWidgetDraft, referenceDates } from '../lib/dashboard-widget-draft.ts';
 import { WidgetGallery, widgetTypes } from './dashboard-widget-gallery.tsx';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
+import { DashboardLinkListEditor } from './dashboard-link-list-editor.tsx';
 import { DashboardTemplateReview } from './dashboard-template-review.tsx';
 import { DashboardConfirmation } from './dashboard-confirmation.tsx';
 import { DashboardPublishPanel } from './dashboard-publish-panel.tsx';
@@ -20,7 +21,7 @@ import { copyToClipboard, useColorScheme, useLocation, useUserId } from 'twenty-
 import { IDS } from '../constants/ids.ts';
 import {
   WIDGET_LABELS, PERIOD_LABELS, MAX_DASHBOARDS, MAX_WIDGETS, MAX_WIDGET_FILTERS,
-  createDashboard, defaultDashboard, newId, normalizeDashboard, periodFrom,
+  createDashboard, dashboardLinkListProblem, defaultDashboard, isDataWidget, makeDashboardLink, newId, normalizeDashboard, periodFrom,
   layoutDashboard, resizePositionedWidget, createDraftHistory, applyDraftChange, undoDraft, redoDraft, GRID_COLUMNS, MAX_LAYOUT_ROWS,
   type Source, type WidgetKind, type Dashboard, type DashboardWidget, type DashboardFilter, type Period, type StoredDashboard,
 } from '../lib/dashboard-model.ts';
@@ -64,7 +65,7 @@ const filterConditions = {
 };
 
 function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | undefined): string | undefined {
-  if (widget.kind === 'text' || widget.kind === 'shortcut') return undefined;
+  if (!isDataWidget(widget.kind)) return undefined;
   if (!source || workspaceWidgetFields(widget).some(key => !source.fields.has(key))) {
     return 'El objeto o alguno de sus campos ya no está disponible para tu usuario.';
   }
@@ -81,6 +82,12 @@ function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | un
     return 'Selecciona un campo numérico para este cálculo.';
   }
   return undefined;
+}
+
+function widgetLinkProblem(widget:DashboardWidget):string|undefined {
+  if(widget.kind==='links')return dashboardLinkListProblem(widget.links);
+  if(widget.kind==='shortcut'&&widget.url.trim()&&!safeDashboardUrl(widget.url))
+    return 'Usa una URL HTTPS o una ruta interna de Twenty.';
 }
 
 type DashboardPageProps = {
@@ -239,6 +246,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const showPublication=Boolean(isStudio&&enableLinks&&dashboard&&selected?.storage==='dedicated'&&!editing&&!loading&&!loadError&&publishId===dashboard.id);
   const linkedUnavailable=!isStudio&&!previewDashboard&&request.kind!=='list'&&!dashboard&&!loading&&!loadError;
   const widget=widgetSession?.widget??null;
+  const linkProblem=widget?widgetLinkProblem(widget):undefined;
   const canvas=useMemo(()=>dashboard?layoutDashboard(dashboard):null,[dashboard]);
   const canvasWidgets=useMemo(()=>canvas?canvasOrder(canvas.widgets):[],[canvas]);
   const canvasBottom=canvasWidgets.reduce((bottom,w)=>Math.max(bottom,w.position!.y+w.height),0);
@@ -247,7 +255,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const positionTool=canvasWidgets.find(item=>item.id===canvasControls?.id);
   const catalog = catalogState?.catalog ?? builtinDashboardCatalog;
   const availableSources = useMemo(()=>[...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, 'es')),[catalog]);
-  const dashboardSource = dashboard?.widgets.find(item => item.kind !== 'text' && item.kind !== 'shortcut' && catalog.has(item.source))?.source;
+  const dashboardSource = dashboard?.widgets.find(item => isDataWidget(item.kind) && catalog.has(item.source))?.source;
   const addSourceKey = [addSource, dashboardSource, 'supportCases'].find(key => key && catalog.has(key)) ?? availableSources[0]?.key ?? '';
   const sessionFilters=!editing&&exploration.dashboardId===dashboard?.id?exploration.filters:NO_FILTERS;
   const temporaryPeriod=activeViewPeriod(dashboard,viewPeriod,editing);
@@ -259,14 +267,14 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const anyComparison=comparisons??comparable.some(item=>item.compare);
   const effectiveWidgets=useMemo(()=>(previewing?[]:widget?[widget]:dashboard?.widgets??[]).map(item=>{
     const filtered=withExploration(item,sessionFilters);
-    if(comparisons===undefined||!item.dateField||['text','shortcut','analysis','answers'].includes(item.kind))return filtered;
+    if(comparisons===undefined||!item.dateField||!isDataWidget(item.kind)||item.kind==='analysis'||item.kind==='answers')return filtered;
     return item.compare===comparisons?filtered:{...filtered,compare:comparisons};
   }),[previewing,widget,dashboard?.widgets,sessionFilters,comparisons]);
   const canExplore=Boolean(catalogState&&!catalogState.fallback&&!editing);
   const panelTheme={button:btn,field,muted};
   const chartActions=useMemo(()=>{
     const actions=new Map<Source,{filter:(filters:DashboardFilter[])=>void}>();
-    if(canExplore&&dashboard)for(const source of new Set(dashboard.widgets.map(item=>item.source))){
+    if(canExplore&&dashboard)for(const source of new Set(dashboard.widgets.filter(item=>isDataWidget(item.kind)).map(item=>item.source))){
       actions.set(source,{filter:filters=>{applyExploration(source,filters);}});
     }
     return actions;
@@ -274,6 +282,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const nativePlans=useMemo(()=>{
     const plans=new Map<string,NativePlan>();
     if(catalogState&&!catalogState.fallback)for(const item of effectiveWidgets){
+      if(!isDataWidget(item.kind))continue;
       const source=catalogState.catalog.get(item.source);
       if(!source||widgetDataMessage(item,source))continue;
       const plan=createNativePlan(source,item,queryPeriod as Period);
@@ -285,7 +294,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const queries=useMemo(()=>{
     const fieldsBySource = new Map<Source, Set<string>>();
     for (const item of effectiveWidgets) {
-      if (!catalogState || catalogState.fallback || item.kind === 'text' || item.kind === 'shortcut') continue;
+      if (!catalogState || catalogState.fallback || !isDataWidget(item.kind)) continue;
       const plan=nativePlans.get(item.id),result=nativeResults[item.id];
       if(plan&&!(result?.signature===plan.signature&&result.fallback))continue;
       const source = catalog.get(item.source);
@@ -430,7 +439,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     changeWidget(id,w=>({...w,...partial}));
   }
   function applyWidget(){
-    if(!widgetSession||!widget||!widget.title.trim()||busy)return;
+    if(!widgetSession||!widget||!widget.title.trim()||busy||linkProblem)return;
     const placed={...widget,title:widget.title.trim()};
     if(widgetSession.adding){
       mutate(d=>d.widgets.length>=MAX_WIDGETS?d:{...d,widgets:[...d.widgets,placed]});
@@ -536,10 +545,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   async function save(){
     if(!isStudio||!editing||!draft||busy||widgetSession)return;
     clearGesture();
-    const invalidLink=draft.widgets.find(item=>item.kind==='shortcut'&&item.url.trim()&&!safeDashboardUrl(item.url));
-    if(invalidLink){
-      selectWidget(invalidLink.id,'data');
-      setError('Revisa el enlace de «'+invalidLink.title+'». Usa una URL HTTPS o una ruta interna de Twenty.');
+    for(const item of draft.widgets){
+      const problem=widgetLinkProblem(item);
+      if(!problem)continue;
+      selectWidget(item.id,'data');
+      setError('Revisa «'+item.title+'». '+problem);
       return;
     }
     setBusy(true);setError('');
@@ -706,7 +716,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       </>;
     }
     return <section className="omni-dashboard__config-fieldset" style={card} aria-label="Configurar widget">
-      <div className="omni-dashboard__editor-tabs" role="group" aria-label="Configuración del widget">{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?'Datos':tab==='appearance'?'Estilo':'Posición'}</button>)}</div>
+      <div className="omni-dashboard__editor-tabs" role="group" aria-label="Configuración del widget">{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?(w.kind==='links'?'Enlaces':'Datos'):tab==='appearance'?'Estilo':'Posición'}</button>)}</div>
       {editorTab==='appearance'?<AppearanceEditor kind={w.kind} query={w.query} appearance={w.appearance??defaultAppearance()} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
       <label style={{fontSize:12}}>Título del widget<input style={field} value={w.title} maxLength={90}
         onChange={e=>change('title',e.target.value)}/></label>
@@ -715,10 +725,12 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           const kind=e.target.value as WidgetKind;
           if(kind==='answers')modifyWidget(w.id,{kind,aggregation:'count',compare:false,
             groupBy:w.kind==='analysis'?w.query?.dimensions[0]??w.groupBy:w.groupBy});
+          else if(kind==='links')modifyWidget(w.id,{kind,links:w.links?.length?w.links:[makeDashboardLink()]});
           else modifyWidget(w.id,{kind,...(kind==='analysis'?{query:w.query??defaultAnalysisQuery()}:{})});
         }}>{widgetTypes.map(k=><option key={k} value={k}>{WIDGET_LABELS[k]}</option>)}</select></label>
       {w.kind==='text'?<label style={{fontSize:12}}>Contenido<textarea style={{...field,minHeight:120}} value={w.text} maxLength={4000} onChange={e=>change('text',e.target.value)}/></label>:
-      w.kind==='shortcut'?<label style={{fontSize:12}}>URL HTTPS o ruta interna<input style={field} value={w.url} placeholder="/objects/supportCases" onChange={e=>change('url',e.target.value)}/></label>:<>
+      w.kind==='shortcut'?<label style={{fontSize:12}}>URL HTTPS o ruta interna<input style={field} value={w.url} placeholder="/objects/supportCases" onChange={e=>change('url',e.target.value)}/></label>:
+      w.kind==='links'?<DashboardLinkListEditor links={w.links??[]} onChange={links=>change('links',links)} styles={{field,btn,accent}}/>:<>
         <label style={{fontSize:12}}>Objeto de Twenty<select style={field} value={w.source} disabled={!catalogState||catalogState.fallback} onChange={e=>{
           const next = catalog.get(e.target.value);
           if (!next) return;
@@ -1020,7 +1032,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           {canvasWidgets.map((w,slot)=>{
             const box=pendingPositions?.get(w.id)??w;
             const appearance=normalizeAppearance(w.appearance);
-            const compact=['kpi','text','shortcut'].includes(w.kind);
+            const compact=w.kind==='kpi'||!isDataWidget(w.kind);
             const height=Math.max(compact?116:278,box.height*(compact?32:44));
             return <section key={slot} className="omni-dashboard__widget" data-wide={w.width>=8?'true':'false'}
               data-selected={canvasControls?.id===w.id||gesturePreview?.id===w.id?'true':'false'} data-gesture={gesturePreview?.id===w.id?'true':'false'}
@@ -1077,7 +1089,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           </div>
           <div className="omni-dashboard__tools">
             <button type="button" style={btn} onClick={closeInspector}>Cancelar</button>
-            <button type="button" style={primary} disabled={!widget.title.trim()||(widget.kind==='answers'&&!widget.groupBy)||Boolean(widget.url.trim()&&widget.kind==='shortcut'&&!safeDashboardUrl(widget.url))}
+            <button type="button" style={primary} disabled={!widget.title.trim()||(widget.kind==='answers'&&!widget.groupBy)||Boolean(linkProblem)}
               onClick={applyWidget}>{widgetSession.adding?'Añadir al dashboard':'Aplicar al dashboard'}</button>
           </div>
           <div className="omni-dashboard__mobile-panels" role="group" aria-label="Panel del editor">
@@ -1086,18 +1098,18 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           </div>
         </header>
         {error&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>{error}</p>}
-        {widget.kind==='shortcut'&&widget.url.trim()&&!safeDashboardUrl(widget.url)&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>Usa una URL HTTPS o una ruta interna de Twenty.</p>}
+        {linkProblem&&<p role="status" style={{color:muted,margin:0,fontSize:13}}>{linkProblem}</p>}
         <div className="omni-dashboard__config" data-panel={mobilePanel} style={{colorScheme:dark?'dark':'light'}}>
           <div className="omni-dashboard__config-preview">
             <div className="omni-dashboard__preview-meta">
-              <div><h3>Vista previa</h3><span>{PERIOD_LABELS[(widget.periodOverride??queryPeriod).key]}</span></div>
+              <div><h3>Vista previa</h3>{widget.kind!=='links'&&<span>{PERIOD_LABELS[(widget.periodOverride??queryPeriod).key]}</span>}</div>
               <div className="omni-dashboard__preview-controls" role="group" aria-label="Ancho de la vista previa">
                 <button type="button" style={btn} aria-pressed={!compactPreview} onClick={()=>setCompactPreview(false)}>Amplia</button>
                 <button type="button" style={btn} aria-pressed={compactPreview} onClick={()=>setCompactPreview(true)}>Compacta</button>
               </div>
             </div>
             <div className="omni-dashboard__preview-plot" data-compact={compactPreview?'true':'false'} style={{...tileStyle(widget),
-              minHeight:['kpi','text','shortcut'].includes(widget.kind)?140:340}}>
+              minHeight:widget.kind==='kpi'||!isDataWidget(widget.kind)?140:340}}>
               {renderWidgetTitle(widget)}
               <div className="omni-dashboard__widget-space omni-chart-slot" style={{marginTop:12}}><Fragment key={widget.id}>{renderChart(widget)}</Fragment></div>
             </div>

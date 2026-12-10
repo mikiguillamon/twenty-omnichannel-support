@@ -243,3 +243,18 @@ test('comparison cards show the aggregate, both series and a signed change',()=>
   assert.match(html,/stroke-dasharray="4 4"/);
   assert.doesNotMatch(html,/<input[^>]*type="range"/);
 });
+
+test('link lists show ordered titles and honor the icon color and visibility of each link', () => {
+  const widget={...makeWidget('links'),links:[
+    {id:'link-help',title:'Ayuda',url:'https://example.com/help',icon:'IconHelp',color:'#113377',showIcon:true},
+    {id:'link-cases',title:'Casos',url:'/objects/supportCases',icon:'IconInbox',color:'#336644',showIcon:false},
+    {id:'link-invalid',title:'No publicable',url:'javascript:alert(1)',icon:'IconLink',color:'',showIcon:true},
+  ]};
+  const html=render(widget);
+  const links=[...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)];
+  assert.deepEqual(links.map(match=>match[1]),['https://example.com/help','/objects/supportCases']);
+  assert.match(links[0][2],/color:#113377[^]*<svg[^]*Ayuda/);
+  assert.match(links[1][2],/Casos/);
+  assert.doesNotMatch(links[1][2],/<svg/);
+  assert.doesNotMatch(html,/javascript:|No publicable/);
+});

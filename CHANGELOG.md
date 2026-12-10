@@ -1,3 +1,7 @@
+## 2.2.3 — Lista de enlaces en Dashboard Studio
+
+- Añade uno o varios enlaces a un dashboard. Cada entrada tiene un título, un destino HTTPS o una ruta de Twenty, y un icono que puedes personalizar con un color u ocultar.
+
 ## 2.2.2 — Detalles de gráficos y respuestas únicas
 
 - Los gráficos muestran la categoría, fecha o valor al pasar el puntero, enfocar o tocar un elemento. Las series y los gráficos por hora se recorren con las flechas.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Dashboard, DashboardFilter } from '../lib/dashboard-model.ts';
+import { isDataWidget, type Dashboard, type DashboardFilter } from '../lib/dashboard-model.ts';
 import { fieldLabel, fieldOptions, displayDashboardValue, type DashboardCatalog, type DashboardSource } from '../lib/dashboard-metadata.ts';
 import { MAX_EXPLORATION_FILTERS, type ExplorationFilter } from '../lib/dashboard-exploration.ts';
 import type { CSSProperties } from 'react';
@@ -9,7 +9,7 @@ export function ExplorationBar({dashboard,catalog,filters,onApply,onRemove,onCle
   dashboard:Dashboard;catalog:DashboardCatalog;filters:ExplorationFilter[];
   onApply:(source:string,filters:DashboardFilter[])=>boolean;onRemove:(index:number)=>void;onClear:()=>void;theme:Theme;disabled?:boolean;
 }){
-  const sources=[...new Set(dashboard.widgets.filter(w=>w.kind!=='text'&&w.kind!=='shortcut').map(w=>w.source))].map(key=>catalog.get(key)).filter((source):source is DashboardSource=>Boolean(source));
+  const sources=[...new Set(dashboard.widgets.filter(w=>isDataWidget(w.kind)).map(w=>w.source))].map(key=>catalog.get(key)).filter((source):source is DashboardSource=>Boolean(source));
   const [expanded,setExpanded]=useState(false);
   const [draft,setDraft]=useState({source:'',field:'',value:'',operator:'eq' as DashboardFilter['operator']});
   const source=sources.find(item=>item.key===draft.source);

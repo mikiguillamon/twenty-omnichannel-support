@@ -1,6 +1,6 @@
 import { analysisFields, defaultAnalysisQuery } from './dashboard-advanced-config.ts';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { fieldsFor, isBuiltinSource, type DashboardWidget, type Period, type Source } from './dashboard-model.ts';
+import { fieldsFor, isBuiltinSource, isDataWidget, type DashboardWidget, type Period, type Source } from './dashboard-model.ts';
 import { builtinDashboardCatalog, displayDashboardValue, type DashboardField, type DashboardSource } from './dashboard-metadata.ts';
 import { hasTag, stringTags, tagKey } from './tag-values.ts';
 
@@ -53,7 +53,7 @@ export function fetchDataset(source:Source,api:RestApiClient,signal?:{cancelled:
 }
 
 export function workspaceWidgetFields(widget: DashboardWidget): string[] {
-  if (widget.kind === 'text' || widget.kind === 'shortcut') return [];
+  if (!isDataWidget(widget.kind)) return [];
   if(widget.kind==='analysis')return [...new Set([widget.dateField,...analysisFields(widget.query??defaultAnalysisQuery()),...widget.filters.map(filter=>filter.field)].filter(Boolean))];
   if(widget.kind==='answers')return [...new Set([widget.dateField,widget.groupBy,...widget.filters.map(filter=>filter.field)].filter(Boolean))];
   const group = widget.kind === 'bar' || widget.kind === 'donut' || widget.kind === 'table' ? widget.groupBy : '';

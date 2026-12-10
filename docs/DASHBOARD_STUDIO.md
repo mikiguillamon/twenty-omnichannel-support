@@ -14,6 +14,10 @@ En el lienzo, arrastra el asa para mover una tarjeta o su esquina inferior para 
 
 En **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar su configuración e importar una plantilla. El JSON contiene la definición del dashboard.
 
+## Lista de enlaces
+
+En **Añadir widget → Lista de enlaces**, escribe un título y una URL HTTPS o ruta interna de Twenty para cada destino. Usa **Añadir enlace** para crear más entradas. Cada una tiene su propio selector de icono, color y opción **Mostrar icono**. Los enlaces se abren en una pestaña nueva desde el dashboard.
+
 ## Leer los gráficos
 
 Las tarjetas resumen la métrica del período seleccionado. Pasa el puntero, toca o enfoca un elemento del gráfico para ver sus datos. En las series temporales y en los gráficos por hora, usa las flechas para recorrer los puntos. Escape cierra el detalle.

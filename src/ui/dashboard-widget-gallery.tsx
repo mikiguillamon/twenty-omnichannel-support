@@ -1,14 +1,14 @@
 import type { CSSProperties } from 'react';
-import { WIDGET_LABELS, type WidgetKind } from '../lib/dashboard-model.ts';
+import { isDataWidget, WIDGET_LABELS, type WidgetKind } from '../lib/dashboard-model.ts';
 import type { DashboardSource } from '../lib/dashboard-metadata.ts';
 
-export const widgetTypes = ['kpi','bar','line','donut','area','hour','analysis','answers','text','shortcut'] as const;
+export const widgetTypes = ['kpi','bar','line','donut','area','hour','analysis','answers','text','shortcut','links'] as const;
 type GalleryKind = typeof widgetTypes[number];
 
 const descriptions: Record<GalleryKind,string> = {
   kpi:'Una cifra destacada', bar:'Comparar categorías', line:'Evolución por fecha', donut:'Partes de un total',
   area:'Volumen en el tiempo', hour:'Actividad por hora', analysis:'Combinar métricas', text:'Una nota en el panel', shortcut:'Un enlace de consulta',
-  answers:'Valores distintos de un campo',
+  answers:'Valores distintos de un campo', links:'Enlaces con título e icono opcional',
 };
 
 function WidgetSample({kind,accent}:{kind:GalleryKind;accent:string}){
@@ -33,6 +33,8 @@ function WidgetSample({kind,accent}:{kind:GalleryKind;accent:string}){
     {kind==='answers'&&<><path d="M26 14h64m-64 12h74m-74 12h53" stroke={accent} strokeWidth="2.5" strokeLinecap="round"/>
       {[14,26,38].map(y=><circle key={y} cx="17" cy={y} r="2" fill={accent}/>)}</>}
     {kind==='shortcut'&&<path d="M57 15h15v15m0-15L53 34m8-18H42v23h24" stroke={accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>}
+    {kind==='links'&&<><path d="M28 17h59m-59 18h47" stroke={accent} strokeWidth="2.5" strokeLinecap="round"/>
+      <path d="M13 21l8-8m-8 22l8-8" transform="translate(0 1)" stroke={accent} strokeWidth="3" strokeLinecap="round"/></>}
   </svg>;
 }
 
@@ -63,7 +65,7 @@ export function WidgetGallery({sources,sourceKey,onSource,onAdd,onClose,ready,di
     <div className="omni-dashboard__library" role="group" aria-label="Tipo de widget">
       {widgetTypes.map(kind=><button key={kind} type="button"
         style={{...btn,display:'grid',alignContent:'start',gap:7,textAlign:'left',minHeight:108,padding:10}}
-        aria-label={'Añadir '+WIDGET_LABELS[kind]} disabled={disabled||Boolean(unavailable(kind))||(!ready&&kind!=='text'&&kind!=='shortcut')}
+        aria-label={'Añadir '+WIDGET_LABELS[kind]} disabled={disabled||Boolean(unavailable(kind))||(!ready&&isDataWidget(kind))}
         onClick={()=>onAdd(kind)}>
         <div style={{background:'var(--omni-hover)',borderRadius:5,display:'grid',placeItems:'center'}}><WidgetSample kind={kind} accent={accent}/></div>
         <span style={{display:'grid',gap:3,minWidth:0}}>

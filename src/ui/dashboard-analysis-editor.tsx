@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { ANALYSIS_AGGREGATIONS, MAX_ANALYSIS_DIMENSIONS, MAX_ANALYSIS_METRICS, analysisVisual, defaultAnalysisQuery, type AnalysisQuery, type AnalysisMetric, type WidgetAppearance, normalizeChartPresentation, type ChartPresentation } from '../lib/dashboard-advanced-config.ts';
 import { chartColor } from '../front-components/dashboard-chart-primitives.tsx';
-import type { WidgetKind } from '../lib/dashboard-model.ts';
+import { isDataWidget, type WidgetKind } from '../lib/dashboard-model.ts';
 import type { DashboardField } from '../lib/dashboard-metadata.ts';
 
 const calculations:Record<AnalysisMetric['aggregation'],string>={count:'Contar registros',distinct:'Contar valores únicos',sum:'Suma',avg:'Media',min:'Mínimo',max:'Máximo'};
@@ -89,7 +89,7 @@ export function AppearanceEditor({kind,query,appearance,onChange,styles}:{kind:W
   const patch=<K extends keyof WidgetAppearance>(key:K,value:WidgetAppearance[K])=>onChange({...appearance,[key]:value});
   const chart=normalizeChartPresentation(appearance.chart);
   const patchChart=<K extends keyof ChartPresentation>(key:K,value:ChartPresentation[K])=>patch('chart',normalizeChartPresentation({...chart,[key]:value}));
-  const metric = kind !== 'text' && kind !== 'shortcut' && kind !== 'answers';
+  const metric = isDataWidget(kind) && kind !== 'answers';
   const visual=kind==='analysis'?analysisVisual(query??defaultAnalysisQuery()):undefined;
   const heatmap=kind==='hour'&&chart.hourStyle==='heatmap';
   const analysisBars=visual==='horizontal'||visual==='vertical'||visual==='grouped'||visual==='groupedVertical';
