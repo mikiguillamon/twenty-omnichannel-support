@@ -1,4 +1,5 @@
-import { defaultAnalysisQuery, normalizeAnalysisQuery, normalizeAppearance, safeDashboardUrl, type AnalysisQuery, type WidgetAppearance } from './dashboard-advanced-config.ts';
+import { color, defaultAnalysisQuery, normalizeAnalysisQuery, normalizeAppearance, safeDashboardUrl, type AnalysisQuery, type WidgetAppearance } from './dashboard-advanced-config.ts';
+import { NAVIGATION_ICONS, type NavigationIcon } from './navigation-icons.ts';
 /**
  * Workspace dashboard definitions. Persisted as versioned JSON in the existing
  * supportDashboards object with legacy supportSettings read during migration.
@@ -50,12 +51,18 @@ export const SOURCES = {
 
 type BuiltinSource = keyof typeof SOURCES;
 export type Source = string;
-export type WidgetKind = 'kpi'|'bar'|'donut'|'line'|'area'|'table'|'hour'|'shortcut'|'text'|'analysis'|'answers';
+export type WidgetKind = 'kpi'|'bar'|'donut'|'line'|'area'|'table'|'hour'|'shortcut'|'text'|'analysis'|'answers'|'links';
+export const isDataWidget = (kind:WidgetKind) => kind!=='text'&&kind!=='shortcut'&&kind!=='links';
 export type Aggregation = 'count'|'sum'|'avg'|'min'|'max'|'distinct'|'ratio';
 export type PeriodKey = 'today'|'yesterday'|'7d'|'30d'|'90d'|'thisMonth'|'previousMonth'|'all'|'custom';
 export type Period = { key: PeriodKey; start?: string; end?: string };
 export type DashboardFilter = { field: string; operator: 'eq'|'neq'; value: string };
 export type WidgetPosition = { x:number; y:number };
+export type DashboardLink = {
+  id:string; title:string; url:string; icon:NavigationIcon; color:string; showIcon:boolean;
+};
+export const DASHBOARD_LINK_TITLE_LENGTH=90;
+export const DASHBOARD_LINK_URL_LENGTH=500;
 export type DashboardWidget = {
   id: string; title: string; kind: WidgetKind; source: Source;
   aggregation: Aggregation; valueField: string; groupBy: string; dateField: string;
@@ -64,6 +71,7 @@ export type DashboardWidget = {
   position?: WidgetPosition;
   periodOverride: Period|null; text: string; url: string;
   query?: AnalysisQuery; appearance?: WidgetAppearance;
+  links?: DashboardLink[];
 };
 export type Dashboard = {
   id: string; title: string; description: string; icon: string; period: Period;
@@ -72,7 +80,7 @@ export type Dashboard = {
 export type StoredDashboard = { settingId: string|null; dashboard: Dashboard; storage?: 'dedicated'|'legacy' };
 
 const PERIODS: PeriodKey[] = ['today','yesterday','7d','30d','90d','thisMonth','previousMonth','all','custom'];
-const KINDS: WidgetKind[] = ['kpi','bar','donut','line','area','table','hour','shortcut','text','analysis','answers'];
+const KINDS: WidgetKind[] = ['kpi','bar','donut','line','area','table','hour','shortcut','text','analysis','answers','links'];
 const AGGREGATIONS: Aggregation[] = ['count','sum','avg','min','max','distinct','ratio'];
 const WIDTH_PRESETS = [3,4,6,8,12];
 export const MIN_WIDGET_WIDTH = 3;
@@ -80,7 +88,7 @@ export const MIN_WIDGET_HEIGHT = 2;
 export const MAX_WIDGET_HEIGHT = 12;
 export const GRID_COLUMNS = 12;
 export const MAX_LAYOUT_ROWS = MAX_WIDGETS * MAX_WIDGET_HEIGHT;
-const initialHeight = (kind: WidgetKind) => kind === 'kpi' || kind === 'shortcut' ? 3 : kind === 'text' ? 4 : 6;
+const initialHeight = (kind: WidgetKind) => kind === 'kpi' || kind === 'shortcut' ? 3 : !isDataWidget(kind) ? 4 : 6;
 const safeHeight = (value: unknown, kind: WidgetKind) => typeof value === 'number' && Number.isFinite(value)
   ? Math.max(MIN_WIDGET_HEIGHT, Math.min(MAX_WIDGET_HEIGHT, Math.round(value))) : initialHeight(kind);
 const safeText = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0,max) : '';
@@ -89,6 +97,35 @@ const oneOf = <T extends string>(value:unknown, allowed: readonly T[], fallback:
   typeof value==='string' && allowed.includes(value as T) ? value as T : fallback;
 export const newId = ():string =>
   'd'+Date.now().toString(36)+Math.random().toString(36).slice(2,12);
+export const makeDashboardLink = ():DashboardLink =>
+  ({id:newId(),title:'',url:'',icon:'IconLink',color:'',showIcon:true});
+
+export function dashboardLinkUrl(value:unknown):string {
+  return typeof value==='string'&&value.trim().length<=DASHBOARD_LINK_URL_LENGTH
+    ?safeDashboardUrl(value.trim()):'';
+}
+
+export function dashboardLinkListProblem(links:readonly DashboardLink[] = []):string|undefined {
+  if(!links.length)return 'Añade al menos un enlace.';
+  const invalid=links.findIndex(link=>!link.title.trim()||!dashboardLinkUrl(link.url));
+  if(invalid>=0)return 'Completa el título y el destino del enlace '+(invalid+1)+'. Usa una URL HTTPS o una ruta interna de Twenty.';
+}
+
+function normalizeDashboardLinks(value:unknown):DashboardLink[] {
+  if(!Array.isArray(value))return [];
+  const ids=new Set<string>();
+  const links:DashboardLink[]=[];
+  for(const entry of value){
+    const raw=object(entry);
+    const title=safeText(raw.title,DASHBOARD_LINK_TITLE_LENGTH);
+    if(!title)continue;
+    const id=typeof raw.id==='string'&&/^[a-zA-Z0-9-]{4,70}$/.test(raw.id)&&!ids.has(raw.id)?raw.id:newId();
+    ids.add(id);
+    links.push({id,title,url:dashboardLinkUrl(raw.url),icon:NAVIGATION_ICONS.find(icon=>icon.id===raw.icon)?.id??'IconLink',
+      color:color(raw.color),showIcon:raw.showIcon!==false});
+  }
+  return links;
+}
 export const isSource = (value:unknown):value is Source =>
   typeof value === 'string' && /^[a-z][a-zA-Z0-9]{0,63}$/.test(value) && !Object.hasOwn(Object.prototype, value);
 export const isBuiltinSource = (value:unknown):value is BuiltinSource =>
@@ -106,10 +143,11 @@ export function periodFrom(value:unknown):Period {
   return key==='custom' ? {key,start:start||undefined,end:end||undefined} : {key};
 }
 export function makeWidget(kind:WidgetKind='kpi',source:Source='supportCases',title?:string):DashboardWidget {
-  return {id:newId(),title:title||('Nuevo '+(kind==='kpi'?'indicador':'gráfico')),kind,source,
+  return {id:newId(),title:title||(kind==='links'?WIDGET_LABELS.links:'Nuevo '+(kind==='kpi'?'indicador':'gráfico')),kind,source,
     aggregation:'count',valueField:'',groupBy:fieldsFor(source,'dimensions')[0]||'',
     dateField:dateFor(source),filters:[],ratioField:'',ratioValue:'',width:kind==='kpi'?3:6,
-    height:kind==='kpi'||kind==='shortcut'?2:kind==='text'?3:5,compare:kind==='kpi'||kind==='line'||kind==='area',periodOverride:null,text:'',url:'',...(kind==='analysis'?{query:defaultAnalysisQuery()}:{})};
+    height:kind==='kpi'||kind==='shortcut'?2:!isDataWidget(kind)?3:5,compare:kind==='kpi'||kind==='line'||kind==='area',periodOverride:null,text:'',url:'',
+    ...(kind==='analysis'?{query:defaultAnalysisQuery()}:{}),...(kind==='links'?{links:[makeDashboardLink()]}:{})};
 }
 export function normalizeWidget(value:unknown):DashboardWidget {
   const raw=object(value);
@@ -138,6 +176,7 @@ export function normalizeWidget(value:unknown):DashboardWidget {
     compare:kind!=='answers'&&raw.compare===true,periodOverride:raw.periodOverride?periodFrom(raw.periodOverride):null,
     text:safeText(raw.text,4000),url:safeUrl,
     ...(kind==='analysis'?{query:normalizeAnalysisQuery(raw.query)}:{}),
+    ...(kind==='links'?{links:normalizeDashboardLinks(raw.links)}:{}),
     ...(raw.appearance?{appearance:normalizeAppearance(raw.appearance)}:{}),
   };
 }
@@ -345,7 +384,7 @@ export function defaultDashboard():Dashboard {
 }
 export const WIDGET_LABELS:Record<WidgetKind,string>={
   kpi:'Indicador',bar:'Barras',donut:'Anillo',line:'Línea',area:'Área',table:'Barras',hour:'Actividad horaria',shortcut:'Acceso directo',text:'Texto',analysis:'Análisis avanzado',
-  answers:'Respuestas únicas',
+  answers:'Respuestas únicas',links:'Lista de enlaces',
 };
 export const PERIOD_LABELS:Record<PeriodKey,string>={
   today:'Hoy',yesterday:'Ayer','7d':'Últimos 7 días','30d':'Últimos 30 días','90d':'Últimos 90 días',

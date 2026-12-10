@@ -23,7 +23,7 @@ function suggestedTitle(widget:DashboardWidget,source:DashboardSource):string {
     case 'answers': return widget.groupBy?fieldLabel(source,widget.groupBy):WIDGET_LABELS.answers;
     case 'bar': case 'donut': case 'table':
       return widget.groupBy ? source.label+' por '+fieldLabel(source,widget.groupBy) : source.label;
-    case 'text': case 'shortcut': return WIDGET_LABELS[widget.kind];
+    case 'text': case 'shortcut': case 'links': return WIDGET_LABELS[widget.kind];
     default: return source.label;
   }
 }

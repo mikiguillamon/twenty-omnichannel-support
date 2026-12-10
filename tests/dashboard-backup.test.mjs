@@ -63,3 +63,20 @@ test('checks clipboard size before parsing, separately from the normalized defin
   assert.equal(importDashboard(json.padEnd(256 * 1024)).widgets.length, 0);
   assert.throws(() => importDashboard(json.padEnd(256 * 1024 + 1)), /IMPORT_TOO_LARGE/);
 });
+
+test('link list backups retain their order and appearance, and portable templates omit destinations', () => {
+  const links = [
+    {id:'link-help',title:'Ayuda',url:'https://example.com/help',icon:'IconHelp',color:'#113377',showIcon:true},
+    {id:'link-cases',title:'Casos',url:'/objects/supportCases',icon:'IconInbox',color:'#336644',showIcon:false},
+  ];
+  const original = {...createDashboard('Recursos'),widgets:[{...makeWidget('links'),links}]};
+  const copy = importDashboard(exportDashboard(original));
+  assert.equal(copy.widgets[0].kind,'links');
+  assert.deepEqual(copy.widgets[0].links,links);
+
+  const portable = importDashboard(exportDashboardTemplate(original));
+  assert.deepEqual(portable.widgets[0].links,[
+    {...links[0],url:''},
+    {...links[1],url:''},
+  ]);
+});

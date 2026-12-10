@@ -1,11 +1,11 @@
 import { useState, type CSSProperties } from 'react';
-import { NAVIGATION_ICONS } from '../lib/navigation-icons.ts';
+import { NAVIGATION_ICONS, type NavigationIcon } from '../lib/navigation-icons.ts';
 
 export function NavigationIconPreview({value,size=20}:{value:string;size?:number}){
   const icon=NAVIGATION_ICONS.find(item=>item.id===value);
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={icon?.path??'M4 4h16v16H4z M8 8h8v8H8z'}/></svg>;
 }
-export function NavigationIconPicker({value,onChange,disabled=false,field,btn,accent='#5363E9'}:{value:string;onChange:(value:string)=>void;disabled?:boolean;field:CSSProperties;btn:CSSProperties;accent?:string}){
+export function NavigationIconPicker({value,onChange,disabled=false,field,btn,accent='#5363E9'}:{value:string;onChange:(value:NavigationIcon)=>void;disabled?:boolean;field:CSSProperties;btn:CSSProperties;accent?:string}){
   const [search,setSearch]=useState('');
   const normalize=(text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const term=normalize(search.trim());

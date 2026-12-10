@@ -36,6 +36,13 @@ export const dashboardStyles = `
   display: flex; flex-direction: column; min-height: 0; min-width: 0;
   flex: 1 1 0; overflow: auto; scrollbar-width: thin;
 }
+.omni-dashboard__links { margin: 0; padding: 0 2px; list-style: none; }
+.omni-dashboard__links li + li { border-top: 1px solid var(--omni-rule); }
+.omni-dashboard__links a {
+  display: inline-flex; gap: 8px; align-items: start; max-width: 100%; padding: 8px 0;
+  font-size: 13px; font-weight: 600; line-height: 1.5; text-underline-offset: 3px; overflow-wrap: anywhere;
+}
+.omni-dashboard__link-icon { display: flex; flex: none; }
 .omni-dashboard__widget[data-selected='true'] {
   outline: 2px solid var(--omni-accent); outline-offset: -2px;
 }
