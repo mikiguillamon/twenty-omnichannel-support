@@ -79,6 +79,7 @@ function countValue(value:unknown):number{
   return n;
 }
 type Group={tuple:(string|null)[];count:number;values:(number|null)[]};
+type GroupRead = { rows: Group[] } | { error: unknown };
 function decodeMetric(row:Row,key:string,count:number):number|null{
   if(!Object.hasOwn(row,key))throw Error('DASHBOARD_NATIVE_MISSING_METRIC');
   if(key==='totalCount')return count;
@@ -171,16 +172,24 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
       if(rows.length!==1)throw Error('DASHBOARD_NATIVE_INCOMPLETE_TOTAL');
       return rows[0];
     }
-    async function groups(dimensions:string[],aggregate:string[],filters:string[],count:number):Promise<Group[]>{
-      const rows=await read(dimensions,aggregate,filters);
+    async function groups(dimensions:string[],aggregate:string[],filters:string[],count:number, pending?:Promise<GroupRead>):Promise<Group[]>{
+      const result = pending ? await pending : { rows: await read(dimensions,aggregate,filters) };
+      if ('error' in result) throw result.error;
+      const {rows}=result;
       // The REST endpoint does not expose a cursor or an explicit truncated
       // flag. Compare its entire partition with an independently computed count.
       if(rows.reduce((sum,row)=>sum+row.count,0)!==count)throw Error('DASHBOARD_NATIVE_INCOMPLETE_GROUPS');
       return rows;
     }
-    const total=await overall(keys,current);
+    const totalRequest=overall(keys,current);
+    // A summary chart can fetch its single partition while the total is in flight.
+    // Keep an early failure handled even if an empty total makes it unnecessary.
+    const summaryGroups = !analysis && dims.length
+      ? read(dims,keys,current).then(rows=>({rows}),error=>({error}))
+      : undefined;
+    const total=await totalRequest;
     if(answers){
-      const entries=total.count?await groups(dims,keys,current,total.count):[];
+      const entries=total.count?await groups(dims,keys,current,total.count,summaryGroups):[];
       const unique=uniqueDashboardAnswers(entries.map(row=>row.tuple[0]??''),source.fields.get(widget.groupBy));
       return {kind:'summary',summary:{...unique,value:null,previous:null,complete:true,total:total.count,overlappingGroups:false}};
     }
@@ -223,7 +232,7 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
     const totalValue=await value(total,current);
     if(widget.kind!=='kpi'&&total.count){
       if(dims.length){
-        const entries=sortRows((await groups(dims,keys,current,total.count)).map(row=>({label:formatTuple(source,dims,row.tuple,t('Uncategorized')),values:row.values,key:row.tuple[0]??''})));
+        const entries=sortRows((await groups(dims,keys,current,total.count,summaryGroups)).map(row=>({label:formatTuple(source,dims,row.tuple,t('Uncategorized')),values:row.values,key:row.tuple[0]??''})));
         points=entries.map(row=>({name:row.label,value:row.values[0]}));groupValues=entries.map(row=>row.key);
       }else points=[{name:t('All records'),value:totalValue}];
     }
