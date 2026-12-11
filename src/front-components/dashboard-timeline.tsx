@@ -1,11 +1,13 @@
+import { chartColor } from '../lib/dashboard-theme.ts';
 import { t, useLocale } from 'twenty-sdk/front-component';
 import { useMemo } from 'react';
 import { area, curveLinear, curveMonotoneX, line } from 'd3-shape';
 import type { Point } from '../lib/dashboard-analytics.ts';
 import { chartScale, chartSegments } from '../lib/dashboard-chart-scale.ts';
-import type { ChartPresentation } from '../lib/dashboard-advanced-config.ts';
-import { axisLabel, chartColor, chartTicks } from './dashboard-chart-primitives.tsx';
+import type { ChartPresentation, WidgetPagination, WidgetVisibility } from '../lib/dashboard-advanced-config.ts';
+import { axisLabel, chartTicks } from './dashboard-chart-primitives.tsx';
 import { ChartInspectionKeyboard, ChartInspectionTooltip, useChartInspection, type InspectionDetail } from './dashboard-chart-inspection.tsx';
+import { WidgetPager, useWidgetPage } from './dashboard-widget-page.tsx';
 
 type Props = {
   points: Point[];
@@ -17,6 +19,9 @@ type Props = {
   format: (value: number | null) => string;
   presentation: ChartPresentation;
   wholeValues: boolean;
+  showLegend?: boolean;
+  pagination?: WidgetPagination | null;
+  visibility?: Partial<WidgetVisibility>;
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -47,15 +52,25 @@ function positions(points: Point[]) {
   return times.map((value, index) => 2 + 96 * (ordered ? (value - times[0]) / (times[last] - times[0]) : index / last));
 }
 
-export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,format,presentation,wholeValues}: Props) {
+export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,format,presentation,wholeValues,showLegend=true,pagination,visibility}: Props) {
   const locale=useLocale();
-  const inspection=useChartInspection<number>();
+  const comparison=visibility?.comparison===false?undefined:previousPoints;
+  const target=visibility?.target===false?null:presentation.target;
+  const showAxis=visibility?.valueAxis!==false;
+  const showTooltip=visibility?.tooltips!==false;
+  const {page,pageCount,first,visibleRows,setPage}=useWidgetPage(points,null,pagination);
+  const end=first+visibleRows.length;
+  const inspection=useChartInspection<number>(showTooltip);
   const fillId = 'omni-fill-' + inspection.hintId.replace(/[^\w-]/g, '');
+  const {scale,hasData}=useMemo(()=>{
+    const values=[...points,...(comparison??[])].map(point=>point.value);
+    return {scale:chartScale(values,{...presentation,target}),hasData:points.length>0&&values.some(Number.isFinite)};
+  },[points,comparison,presentation,target]);
   const geometry = useMemo(() => {
-    const segments = chartSegments(points);
-    const previousSegments=previousPoints?chartSegments(previousPoints):[];
-    const scale = chartScale([...points,...(previousPoints??[])].map(point => point.value), presentation);
-    const x = positions(points);
+    const pagePoints=points.slice(first,end);
+    const segments = chartSegments(pagePoints);
+    const previousSegments=comparison?chartSegments(comparison.slice(first,end)):[];
+    const x = positions(pagePoints);
     const y = (value: number) => 6 + (100-scale.position(value))*0.88;
     type Vertex = {index:number;value:number};
     const trace = line<Vertex>().x(point => x[point.index]*3).y(point => y(point.value)).curve(kind==='area'?curveMonotoneX:curveLinear);
@@ -67,22 +82,22 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
       previousPaths:previousSegments.filter(run=>run.length>1).map(run=>trace(run)),
       previousDots:previousSegments.filter(run=>run.length===1).map(run=>run[0]),
       dots: segments.filter(run => run.length === 1).map(run => run[0]),
-      hasData: segments.length > 0 || previousSegments.length > 0,
     };
-  },[points,previousPoints,presentation,wholeValues,kind]);
-  if (!geometry.hasData) return <p role="status" className="omni-chart-empty">{t('No values for this period')}</p>;
+  },[points,comparison,first,end,scale,wholeValues,kind]);
+  if (!hasData&&pageCount===1) return <p role="status" className="omni-chart-empty">{t('No values for this period')}</p>;
 
-  const last = points.length - 1;
-  const index = inspection.active === undefined ? undefined : Math.min(inspection.active,last);
+  const last = visibleRows.length - 1;
+  const onPage=(index:number|undefined): index is number=>index!==undefined&&index>=first&&index<end;
+  const index = onPage(inspection.active)?inspection.active:undefined;
   const current = index === undefined ? undefined : points[index];
-  const reference=index===undefined?undefined:previousPoints?.[index];
-  const currentX = index === undefined ? 50 : geometry.x[index];
+  const reference=index===undefined?undefined:comparison?.[index];
+  const currentX = index === undefined ? 50 : geometry.x[index-first];
   const currentY = current?.value == null ? 50 : geometry.y(current.value);
-  const stroke = accent || chartColor(0, dark, presentation.palette);
+  const stroke = accent || chartColor(0, dark, presentation.palette, presentation.customColors);
   const referenceColor=dark?'#A1B1C9':'#72839A';
   const dates = [...new Set([0, ...[0.25, 0.5, 0.75].map(fraction => Math.round(last*fraction)), last])];
   function detailAt(at:number){
-    const point=points[at],prior=previousPoints?.[at];
+    const point=points[at],prior=comparison?.[at];
     const values:InspectionDetail['values']=[
       {value:point.value===null?t('No value'):format(point.value),color:stroke},
     ];
@@ -91,20 +106,20 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
   }
 
   return <div className="omni-chart-timeline">
-    {presentation.target!==null&&<span className="omni-chart-target">{t('Target') + ' '}{format(presentation.target)}</span>}
-    <div className="omni-chart-timeline__grid">
-      <div className="omni-chart-timeline__axis" aria-hidden="true">
+    {target!==null&&<span className="omni-chart-target">{t('Target') + ' '}{format(target)}</span>}
+    <div className="omni-chart-timeline__grid" style={showAxis?undefined:{gridTemplateColumns:'0 minmax(0,1fr)',columnGap:0}}>
+      {showAxis&&<div className="omni-chart-timeline__axis" aria-hidden="true">
         {geometry.ticks.map(tick=><span key={tick} style={{top:geometry.y(tick)+'%'}}>{axisLabel(tick,locale)}</span>)}
-      </div>
+      </div>}
       <div className="omni-chart-timeline__plot" role="application" aria-label={title+(' ' + t('· time chart'))}
-        {...inspection.keyboard(points.map((_,i)=>i),last)}>
+        {...inspection.keyboard(visibleRows.map((_,i)=>first+i),last)}>
         <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
           {kind==='area'&&<defs><linearGradient id={fillId} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor={stroke} stopOpacity=".23"/><stop offset="100%" stopColor={stroke} stopOpacity=".04"/>
           </linearGradient></defs>}
           {presentation.grid&&geometry.ticks.map(tick=><line key={tick} x1={0} x2={300} y1={geometry.y(tick)} y2={geometry.y(tick)}
             stroke={dark?'#3A4252':'#E6EAF0'} style={{vectorEffect:'non-scaling-stroke'}}/>)}
-          {presentation.target!==null&&<line x1={0} x2={300} y1={geometry.y(presentation.target)} y2={geometry.y(presentation.target)}
+          {target!==null&&<line x1={0} x2={300} y1={geometry.y(target)} y2={geometry.y(target)}
             stroke="currentColor" opacity=".58" strokeDasharray="4 4" style={{vectorEffect:'non-scaling-stroke'}}/>}
           {geometry.previousPaths.map((path,i)=><path key={'previous-'+i} d={path??''} fill="none"
             stroke={referenceColor} strokeWidth="1.5" strokeDasharray="4 4" style={{vectorEffect:'non-scaling-stroke'}}/>)}
@@ -125,28 +140,30 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
         {current&&current.value!==null&&<span aria-hidden="true" className="omni-chart-point omni-chart-point--active"
           style={{left:currentX+'%', top:currentY+'%', borderColor:stroke}}/>}
         <div className="omni-chart-timeline__targets" aria-hidden="true">
-          {points.map((point,i)=>{
+          {visibleRows.map((point,i)=>{
             const left = i === 0 ? 0 : (geometry.x[i-1]+geometry.x[i])/2;
             const right = i === last ? 100 : (geometry.x[i]+geometry.x[i+1])/2;
-            return <span key={i} style={{left:left+'%',width:(right-left)+'%'}} {...inspection.point(i)}
+            return <span key={first+i} style={{left:left+'%',width:(right-left)+'%'}} {...inspection.point(first+i)}
               data-period={point.name}/>;
           })}
         </div>
-        <ChartInspectionTooltip detail={index===undefined?undefined:detailAt(index)} x={currentX} y={currentY}/>
-        <ChartInspectionKeyboard hintId={inspection.hintId} detail={inspection.focused===undefined?undefined:detailAt(Math.min(inspection.focused,last))}/>
+        <ChartInspectionTooltip enabled={showTooltip} detail={index===undefined?undefined:detailAt(index)} x={currentX} y={currentY}/>
+        <ChartInspectionKeyboard hintId={inspection.hintId} detail={onPage(inspection.focused)?detailAt(inspection.focused):undefined}/>
       </div>
-      <div className="omni-chart-timeline__dates" aria-hidden="true">
+      {visibility?.categoryLabels!==false&&<div className="omni-chart-timeline__dates" aria-hidden="true">
         {dates.map((i,n)=>{
           const edge=n===0?'start':n===dates.length-1?'end':'inside';
           const minor=edge==='inside'&&i!==Math.round(last*0.5);
-          return <span key={i} data-edge={points.length===1?'inside':edge} data-minor={minor?'true':'false'}
-            style={{left:geometry.x[i]+'%'}} title={label(locale,points[i].name,true)}>{label(locale,points[i].name)}</span>;
+          const point=visibleRows[i];
+          return <span key={i} data-edge={visibleRows.length===1?'inside':edge} data-minor={minor?'true':'false'}
+            style={{left:geometry.x[i]+'%'}} title={showTooltip?label(locale,point.name,true):undefined}>{label(locale,point.name)}</span>;
         })}
-      </div>
+      </div>}
     </div>
-    {previousPoints&&<div className="omni-chart-period-legend" aria-label={t('Compared periods')}>
+    {comparison&&showLegend&&<div className="omni-chart-period-legend" aria-label={t('Compared periods')}>
       <span><i aria-hidden="true" style={{borderColor:stroke}}/>{t('Current')}</span>
       <span><i aria-hidden="true" style={{borderColor:referenceColor,borderTopStyle:'dashed'}}/>{t('Previous')}</span>
     </div>}
+    <WidgetPager page={page} pageCount={pageCount} first={first} shown={visibleRows.length} total={points.length} setPage={setPage} dark={dark} showRange={visibility?.pagerRange}/>
   </div>;
 }

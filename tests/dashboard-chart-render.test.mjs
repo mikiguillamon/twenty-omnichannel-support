@@ -266,3 +266,116 @@ test('link lists show ordered titles and honor the icon color and visibility of 
   assert.doesNotMatch(links[1][2],/<svg/);
   assert.doesNotMatch(html,/javascript:|No publicable/);
 });
+
+test('widget page size applies to rankings, timelines, hourly widgets, responses, and link lists', () => {
+  const cases = [
+    ['bar', ['First category', 'Second category', 'Third category']],
+    ['line', ['2026-12-01', '2026-12-02', '2026-12-03']],
+    ['area', ['2026-12-01', '2026-12-02', '2026-12-03']],
+    ['hour', ['00:00', '01:00', '02:00']],
+    ['answers', ['First answer', 'Second answer', 'Third answer']],
+    ['links', ['First link', 'Second link', 'Third link']],
+  ];
+  for (const [kind, labels] of cases) {
+    const points = labels.map((name, index) => ({ name, value: index + 1 }));
+    const widget = makeWidget(kind, 'companies');
+    if (kind === 'links') widget.links = labels.map((title, index) => ({
+      id: 'link-id-' + index, title, url: 'https://example.com/' + index, icon: 'IconLink', showIcon: true,
+    }));
+    const paged = render({ ...widget, appearance: { pagination: { enabled: true, size: 2 } } }, summary(points));
+    assert.match(paged, /1–2 de 3/, kind);
+    assert(!paged.includes(labels[2]), kind + ' hides later items on the first page');
+
+    const unpaged = render({ ...widget, appearance: { pagination: { enabled: false, size: 2 } } }, summary(points));
+    assert.doesNotMatch(unpaged, /1–2 de 3|omni-widget-pager/, kind);
+    assert(unpaged.includes(labels[2]), kind + ' includes later items with pagination disabled');
+  }
+});
+
+test('widgets can hide independent counts and notes while keeping their data visible', () => {
+  const query = { ...defaultAnalysisQuery(), mode: 'distribution', visual: 'vertical' };
+  const native = {
+    kind: 'analysis',
+    analysis: {
+      recordCount: 67,
+      overlap: true,
+      columns: [{ label: 'Records', aggregation: 'count' }],
+      rows: [{ key: 'activity', label: 'Cycling', values: [27] }],
+    },
+  };
+  const widget = { ...makeWidget('analysis'), query };
+  const countHidden = render({ ...widget, appearance: { visibility: { recordCount: false } } }, native);
+  assert.doesNotMatch(countHidden, /67 registros/);
+  assert.match(countHidden, /Un registro puede pertenecer a varias categorías/);
+  assert.match(countHidden, /Cycling/);
+
+  const noteHidden = render({ ...widget, appearance: { visibility: { overlapNote: false } } }, native);
+  assert.match(noteHidden, /67 registros/);
+  assert.doesNotMatch(noteHidden, /Un registro puede pertenecer a varias categorías/);
+  assert.match(noteHidden, /Cycling/);
+});
+
+test('explicit analysis pagination reaches groups beyond the saved legacy category limit', () => {
+  const query = { ...defaultAnalysisQuery(), mode: 'distribution', visual: 'vertical', maxRows: 2 };
+  const native = {
+    kind: 'analysis',
+    analysis: {
+      recordCount: 30,
+      overlap: false,
+      columns: [{ label: 'Records', aggregation: 'count' }],
+      rows: Array.from({ length: 10 }, (_, index) => ({ key: String(index), label: 'Category ' + index, values: [3] })),
+    },
+  };
+  const widget = { ...makeWidget('analysis'), query };
+  assert.doesNotMatch(render(widget, native), /Category 9/);
+  const pager = render({ ...widget, appearance: { pagination: { enabled: true, size: 4 } } }, native);
+  assert.match(pager, /1–4 de 10/);
+  assert.match(pager, /Category 3/);
+  assert.doesNotMatch(pager, /Category 4/);
+  const unpaged = render({ ...widget, appearance: { pagination: { enabled: false, size: 4 } } }, native);
+  assert.match(unpaged, /Category 9/);
+  assert.doesNotMatch(unpaged, /omni-widget-pager/);
+});
+
+test('advanced metrics can be hidden without changing formats or the labels of remaining metrics', () => {
+  const query = {
+    ...defaultAnalysisQuery(),
+    visual: 'kpis',
+    metrics: [
+      { field: '', aggregation: 'count', label: 'Hidden count', visible: false },
+      { field: 'score', aggregation: 'avg', label: 'Visible mean' },
+    ],
+  };
+  const native = {
+    kind: 'analysis',
+    analysis: {
+      recordCount: 22,
+      overlap: false,
+      columns: [{ label: 'Value', aggregation: 'count' }],
+      rows: [
+        { key: '0', label: 'Hidden count', values: [22] },
+        { key: '1', label: 'Visible mean', values: [4.25] },
+      ],
+    },
+  };
+  const html = render({ ...makeWidget('analysis'), query }, native);
+  assert.doesNotMatch(html, /Hidden count/);
+  assert.match(html, /Visible mean/);
+  assert.match(html, />4,25</);
+});
+
+test('dashboard colors are inherited and can be overridden by a widget',()=>{
+  const points=[{name:'East',value:9},{name:'West',value:3}];
+  const theme={accent:'#A92C72',palette:'custom',customColors:['#9E0018','#032C95']};
+  const input={native:summary(points),period:{key:'all'},dark:false,theme};
+  const donut=makeWidget('donut');
+  const html=renderChart({...input,widget:donut});
+  assert.match(html,/fill="#9E0018"/);
+  assert.match(html,/fill="#032C95"/);
+  assert.doesNotMatch(html,/fill="#A92C72"/);
+  const local=renderChart({...input,widget:{...donut,appearance:{accent:'#187146',chart:{palette:'custom',customColors:['#342D73','#6C396F']}}}});
+  assert.match(local,/fill="#187146"/);
+  assert.match(local,/fill="#6C396F"/);
+  assert.doesNotMatch(local,/fill="#(A92C72|9E0018|032C95)"/);
+  assert.match(renderChart({...input,widget:makeWidget('bar')}),/background:#A92C72/);
+});
