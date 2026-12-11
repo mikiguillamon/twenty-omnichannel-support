@@ -1,5 +1,6 @@
 import { t } from 'twenty-sdk/front-component';
 import { color, defaultAnalysisQuery, normalizeAnalysisQuery, normalizeAppearance, safeDashboardUrl, type AnalysisQuery, type WidgetAppearance } from './dashboard-advanced-config.ts';
+import { normalizeDashboardTheme, type DashboardTheme } from './dashboard-theme.ts';
 import { NAVIGATION_ICONS, type NavigationIcon } from './navigation-icons.ts';
 /**
  * Workspace dashboard definitions. Persisted as versioned JSON in the existing
@@ -77,6 +78,7 @@ export type DashboardWidget = {
 export type Dashboard = {
   id: string; title: string; description: string; icon: string; period: Period;
   widgets: DashboardWidget[]; isDefault: boolean; updatedAt: string;
+  theme?: DashboardTheme;
 };
 export type StoredDashboard = { settingId: string|null; dashboard: Dashboard; storage?: 'dedicated'|'legacy' };
 
@@ -187,9 +189,10 @@ export function normalizeDashboard(value:unknown):Dashboard {
   if(raw.widgets.length>MAX_WIDGETS)throw Error('DASHBOARD_TOO_MANY_WIDGETS');
   const widgets=raw.widgets.map(normalizeWidget);
   if(new Set(widgets.map(w=>w.id)).size!==widgets.length)throw Error('DASHBOARD_DUPLICATE_WIDGETS');
+  const theme=normalizeDashboardTheme(raw.theme);
   const dashboard:Dashboard={id:typeof raw.id==='string'&&/^[a-zA-Z0-9-]{4,70}$/.test(raw.id)?raw.id:newId(),
     title:safeText(raw.title,90)||t('New dashboard'),description:safeText(raw.description,240),
-    icon:safeText(raw.icon,8)||'📊',period:periodFrom(raw.period),widgets,
+    icon:safeText(raw.icon,8)||'📊',period:periodFrom(raw.period),widgets,...(theme?{theme}:{}),
     isDefault:raw.isDefault===true,
     updatedAt:typeof raw.updatedAt==='string'&&!Number.isNaN(Date.parse(raw.updatedAt))?raw.updatedAt:new Date().toISOString()};
   return widgets.some(widget=>widget.position)?layoutDashboard(dashboard):dashboard;

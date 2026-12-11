@@ -1,3 +1,9 @@
+## 2.4.0 — Paginación, visibilidad y colores de los dashboards
+
+- Activa o desactiva la paginación y elige cuántos elementos muestra cada página desde el panel de Estilo del widget.
+- Elige qué elementos se muestran en cada widget, como el recuento de registros, las notas, las etiquetas y la leyenda. También puedes ocultar métricas individuales de un análisis.
+- Configura un color principal y una paleta para cada dashboard. Usa colores predefinidos o personalizados y ajusta la paleta de un widget si lo necesitas.
+
 ## 2.3.0 — Preguntas sin respuesta e idiomas
 
 - Los accesos del menú abren el dashboard publicado directamente. La selección de dashboards está en Studio.

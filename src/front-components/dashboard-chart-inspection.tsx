@@ -11,7 +11,7 @@ export function inspectionText({label,values}: InspectionDetail) {
   return [label,...values.map(item=>item.label?item.label+': '+item.value:item.value)].join(' · ');
 }
 
-export function useChartInspection<Key extends PointKey>() {
+export function useChartInspection<Key extends PointKey>(showTooltip=true) {
   const [hovered,setHovered]=useState<Key>();
   const [focused,setFocused]=useState<Key>();
   const [pinned,setPinned]=useState<Key>();
@@ -47,7 +47,7 @@ export function useChartInspection<Key extends PointKey>() {
       onClick:()=>{
         const touch=pointer.current?.key===key&&pointer.current.type==='touch';
         pointer.current=undefined;
-        if(activate&&(!touch||pinned===key)){
+        if(activate&&(!touch||!showTooltip||pinned===key)){
           setPinned(undefined);
           setHovered(undefined);
           activate();
@@ -93,33 +93,34 @@ export function ChartInspectionKeyboard({hintId,detail}:{hintId:string;detail?:I
   </>;
 }
 
-export function ChartInspectionTooltip({detail,x=100,y,compact=false,touchFilter=false}:{
-  detail?:InspectionDetail;x?:number;y?:number;compact?:boolean;touchFilter?:boolean;
+export function ChartInspectionTooltip({detail,x=100,y,compact=false,touchFilter=false,enabled=true}:{
+  detail?:InspectionDetail;x?:number;y?:number;compact?:boolean;touchFilter?:boolean;enabled?:boolean;
 }){
+  if(!enabled)return null;
   const preferred=x<50?'calc('+x+'% + 10px)':'calc('+x+'% - var(--omni-tooltip-width) - 10px)';
-  return <div className="omni-chart-tooltip" hidden={!detail} aria-hidden="true" data-compact={compact}
+  return <span className="omni-chart-tooltip" hidden={!detail} aria-hidden="true" data-compact={compact}
     style={{left:'clamp(4px, '+preferred+', max(4px, calc(100% - var(--omni-tooltip-width) - 4px)))',
       top:compact?0:y===undefined?4:'clamp(4px, '+y+'%, max(4px, calc(100% - '+(detail&&detail.values.length>1?104:72)+'px)))'}}>
     {detail&&<>
       <span className="omni-chart-tooltip__date">{detail.label}</span>
-      {detail.values.map((item,index)=><div className="omni-chart-tooltip__value" key={index}>
+      {detail.values.map((item,index)=><span className="omni-chart-tooltip__value" key={index}>
         {item.color&&<span className="omni-chart-swatch" style={{background:item.color}}/>}
         {item.label&&<span>{item.label}</span>}
         <strong>{item.value}</strong>
-      </div>)}
+      </span>)}
       {touchFilter&&<span className="omni-chart-tooltip__date">{t('Tap again to filter')}</span>}
     </>}
-  </div>;
+  </span>;
 }
 
-export function ChartMetricInspection({label,values,children,style}:{
-  label:string;values:InspectionDetail['values'];children:ReactNode;style?:CSSProperties;
+export function ChartMetricInspection({label,values,children,style,showTooltip=true}:{
+  label:string;values:InspectionDetail['values'];children:ReactNode;style?:CSSProperties;showTooltip?:boolean;
 }){
-  const inspection=useChartInspection<string>();
+  const inspection=useChartInspection<string>(showTooltip);
   const detail={label,values};
   return <div className="omni-chart-metric__inspect"
     {...inspection.point(label)} role="group" tabIndex={0} aria-label={inspectionText(detail)} style={style}>
     {children}
-    <ChartInspectionTooltip detail={inspection.active===label?detail:undefined} compact/>
+    <ChartInspectionTooltip detail={inspection.active===label?detail:undefined} compact enabled={showTooltip}/>
   </div>;
 }
