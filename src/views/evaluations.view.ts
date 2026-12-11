@@ -1,7 +1,7 @@
 import { defineView } from 'twenty-sdk/define';
 import { IDS } from '../constants/ids.ts';
 export default defineView({
-  universalIdentifier:IDS.VIEW_EVALUATIONS, name:'Evaluaciones', objectUniversalIdentifier:IDS.EVALUATION_OBJECT,
+  universalIdentifier:IDS.VIEW_EVALUATIONS, name:'Evaluations', objectUniversalIdentifier:IDS.EVALUATION_OBJECT,
   icon:'IconClipboardCheck', position:0,
   fields:[
     {universalIdentifier:IDS.VIEWCOL_EVAL_VERDICT,fieldMetadataUniversalIdentifier:IDS.EVALUATION_VERDICT,position:0,isVisible:true,size:150},

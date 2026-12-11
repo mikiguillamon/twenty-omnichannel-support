@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useColorScheme, openCommandConfirmationModal } from 'twenty-sdk/front-component';
+import { t, useColorScheme, openCommandConfirmationModal } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import { effectivePolicy, getChannels, updateChannelPolicy, validatePolicy, channelPolicyChanged } from '../lib/support-channels.ts';
 import type { ChannelPolicy, ChannelType, SupportChannel } from '../lib/support-channels.ts';
 
 const channelLabel:Record<ChannelType,string> = {
-  EMAIL:'Email',WHATSAPP:'WhatsApp',INSTAGRAM:'Instagram',TELEGRAM:'Telegram',PHONE:'Llamadas',
+  EMAIL:'Email',WHATSAPP:'WhatsApp',INSTAGRAM:'Instagram',TELEGRAM:'Telegram',PHONE:'Calls',
 };
 
 export function ChannelPolicies() {
@@ -32,7 +32,7 @@ export function ChannelPolicies() {
   useEffect(()=>{
     let live=true;setLoading(true);setLoadError('');
     getChannels().then(rows=>{if(live)setChannels(rows.sort((a,b)=>(a.name||a.code||'').localeCompare(b.name||b.code||'')));})
-      .catch(()=>{if(live)setLoadError('No se pudieron cargar los canales. Comprueba los permisos de Twenty.');})
+      .catch(()=>{if(live)setLoadError(t('Could not load channels. Check your Twenty permissions.'));})
       .finally(()=>{if(live)setLoading(false);});
     return()=>{live=false;};
   },[revision]);
@@ -43,7 +43,7 @@ export function ChannelPolicies() {
     if(lock.current||saving||loading||id===selected)return;
     if(dirty){
       lock.current=true;
-      try{const answer=await openCommandConfirmationModal({title:'¿Descartar cambios?',subtitle:'La política del canal actual tiene cambios sin guardar.',confirmButtonText:'Descartar',confirmButtonAccent:'danger'});if(answer!=='confirm')return;}finally{lock.current=false;}
+      try{const answer=await openCommandConfirmationModal({title:t('Discard changes?'),subtitle:t('The current channel policy has unsaved changes.'),confirmButtonText:t('Discard'),confirmButtonAccent:'danger'});if(answer!=='confirm')return;}finally{lock.current=false;}
     }
     setSelected(id);setError('');setFeedback('');
     const channel=channels.find(c=>c.id===id);
@@ -61,96 +61,78 @@ export function ChannelPolicies() {
     try {
       await updateChannelPolicy(current.id,kind,policy);
       setInitial({...policy});
-      setFeedback('Configuración guardada. Omnichannel aplicará automáticamente la continuidad y reapertura al registrar mensajes nuevos.');
+      setFeedback(t('Settings saved. Omnichannel will apply continuity and reopening rules automatically when it logs new messages.'));
       setRevision(n=>n+1);
     }catch {
-      setError('No se pudo guardar. Comprueba los permisos y que el workspace tenga el esquema actualizado.');
+      setError(t('Could not save. Check the permissions and make sure the workspace schema is up to date.'));
     }finally {lock.current=false;setSaving(false);}
   }
   return <div style={{padding:'20px 22px 24px',background:canvas,color:fg,fontFamily:'inherit',minHeight:'100%',display:'flex',flexDirection:'column',gap:16}}>
     <header>
-      <h1 style={{fontSize:22,fontWeight:650,margin:0,letterSpacing:'-0.02em'}}>Gestión de consultas por canal</h1>
-      <p style={{fontSize:13,color:muted}}>La API de Omnichannel aplica estas reglas al recibir cada mensaje nuevo. No necesitas buscar previamente la conversación desde n8n. La clasificación semántica con IA, si se utiliza, sigue siendo externa.</p>
+      <h1 style={{fontSize:22,fontWeight:650,margin:0,letterSpacing:'-0.02em'}}>{t('Conversation management by channel')}</h1>
+      <p style={{fontSize:13,color:muted}}>{t('The Omnichannel API applies these rules and looks up the conversation when it receives a new message. If you use AI-based semantic classification, it runs externally.')}</p>
     </header>
-    {loading&&<p>Cargando canales…</p>}
-    {loadError&&<div role="alert">{loadError} <button type="button" style={button} onClick={()=>setRevision(n=>n+1)}>Reintentar</button></div>}
-    {!loading&&!loadError&&channels.length===0&&<p>Crea un canal antes de configurar sus consultas.</p>}
+    {loading&&<p>{t('Loading channels…')}</p>}
+    {loadError&&<div role="alert">{loadError} <button type="button" style={button} onClick={()=>setRevision(n=>n+1)}>{t('Retry')}</button></div>}
+    {!loading&&!loadError&&channels.length===0&&<p>{t('Create a channel before configuring its conversation rules.')}</p>}
     {!loading&&!loadError&&channels.length>0&&<>
-      <label>Canal
-        <select style={field} value={selected} disabled={saving} onChange={e=>void choose(e.target.value)}>
-          <option value="">Selecciona un canal…</option>
-          {channels.map(ch=><option key={ch.id} value={ch.id}>{ch.name||ch.code||'Canal'} ({channelLabel[ch.channelType??'EMAIL']})</option>)}
+      <label>{t('Channel')}<select style={field} value={selected} disabled={saving} onChange={e=>void choose(e.target.value)}>
+          <option value="">{t('Select a channel…')}</option>
+          {channels.map(ch=><option key={ch.id} value={ch.id}>{ch.name||ch.code||t('Channel')} ({t(channelLabel[ch.channelType??'EMAIL'])})</option>)}
         </select>
       </label>
       {current&&policy&&<fieldset disabled={saving} style={{background:surface,border:'1px solid '+border,borderRadius:10,padding:16,display:'flex',flexDirection:'column',gap:15}}>
         <div>
-          <strong>{current.name||current.code||'Canal'}</strong>
-          <p style={{fontSize:12,color:muted}}>{channelLabel[kind]} · {current.code||'Sin código'} · Estado {current.status||'DISABLED'}</p>
+          <strong>{current.name||current.code||t('Channel')}</strong>
+          <p style={{fontSize:12,color:muted}}>{t(channelLabel[kind])} · {current.code||t('No code')}{' ' + t('· Status') + ' '}{current.status||'DISABLED'}</p>
         </div>
-        <label>Estrategia de agrupación
-          <select style={field} value={policy.groupingMode} onChange={e=>setValue('groupingMode',e.target.value as ChannelPolicy['groupingMode'])}>
+        <label>{t('Grouping strategy')}<select style={field} value={policy.groupingMode} onChange={e=>setValue('groupingMode',e.target.value as ChannelPolicy['groupingMode'])}>
             {kind==='EMAIL'?<>
-              <option value="THREAD">Una consulta por hilo de correo (recomendado)</option>
-              <option value="MESSAGE">Una consulta por correo entrante</option>
-              <option value="MANUAL">Decisión manual</option>
+              <option value="THREAD">{t('One conversation per email thread (recommended)')}</option>
+              <option value="MESSAGE">{t('One conversation per incoming email')}</option>
+              <option value="MANUAL">{t('Manual decision')}</option>
             </>:<>
-              <option value="HYBRID">Agrupación automática: identidad y continuidad (recomendado)</option>
-              <option value="SESSION">Agrupación por sesión de actividad</option>
-              <option value="MESSAGE">Una consulta por mensaje entrante</option>
-              <option value="MANUAL">Decisión manual</option>
+              <option value="HYBRID">{t('Automatic grouping by identity and continuity (recommended)')}</option>
+              <option value="SESSION">{t('Group by activity session')}</option>
+              <option value="MESSAGE">{t('One conversation per incoming message')}</option>
+              <option value="MANUAL">{t('Manual decision')}</option>
             </>}
           </select>
         </label>
-        {kind!=='EMAIL'&&<p style={{fontSize:12,color:muted,margin:0}}>En Agrupación automática, Twenty conserva el hilo del mismo contacto y canal si existe una única conversación compatible dentro de la ventana de continuidad. Las notificaciones automáticas también pueden continuarla; cuando hay varias conversaciones posibles, aplica la política de dudas. Las consultas resueltas solo se reabren dentro de la ventana indicada y con un nuevo estado activo. La app no clasifica semánticamente el contenido.</p>}
-        {kind==='EMAIL'&&<p style={{fontSize:12,color:muted,margin:0}}>
-          Por hilo: el correo original y sus respuestas se guardan en una consulta, usando el identificador de hilo o cabeceras del proveedor.
-          Por mensaje: cada correo entrante inicia una consulta, pero las respuestas a ese correo deben vincularse a su consulta.
-        </p>}
+        {kind!=='EMAIL'&&<p style={{fontSize:12,color:muted,margin:0}}>{t('With automatic grouping, Twenty keeps messages in the same thread for the same contact and channel when exactly one conversation matches within the continuity window. Automatic notifications can also continue the thread. When multiple conversations match, Twenty follows the ambiguity policy. Resolved conversations only reopen within the specified window and move to an active status. Semantic classification is handled outside the app.')}</p>}
+        {kind==='EMAIL'&&<p style={{fontSize:12,color:muted,margin:0}}>{t('By thread: the original email and its replies are stored in one conversation using the thread ID or provider headers. By message: each incoming email starts a conversation, and replies to that email must link to the same conversation.')}</p>}
         {kind!=='EMAIL'&&policy.groupingMode!=='MANUAL'&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(185px,1fr))',gap:12}}>
-          <label>Continuidad de actividad (horas)
-            <input type="number" min={1} max={8760} step={1} value={policy.continuationHours} style={field}
+          <label>{t('Activity continuity (hours)')}<input type="number" min={1} max={8760} step={1} value={policy.continuationHours} style={field}
               onChange={e=>setValue('continuationHours',Number(e.target.value))}/>
           </label>
-          <label>Ventana de reapertura (horas)
-            <input type="number" min={0} max={8760} step={1} value={policy.reopenHours} style={field}
+          <label>{t('Reopening window (hours)')}<input type="number" min={0} max={8760} step={1} value={policy.reopenHours} style={field}
               onChange={e=>setValue('reopenHours',Number(e.target.value))}/>
           </label>
         </div>}
         {policy.groupingMode==='HYBRID'&&<label style={{display:'flex',gap:9,alignItems:'center'}}>
-          <input type="checkbox" checked={policy.semanticClassification} onChange={e=>setValue('semanticClassification',e.target.checked)}/>
-          Consultar un clasificador en n8n si hay dudas sobre el asunto
-        </label>}
-        {policy.groupingMode==='HYBRID'&&policy.semanticClassification&&<label>
-          Confianza mínima ({Math.round(policy.minClassificationConfidence*100)} %)
+          <input type="checkbox" checked={policy.semanticClassification} onChange={e=>setValue('semanticClassification',e.target.checked)}/>{t('Consult an n8n classifier if the subject is unclear')}</label>}
+        {policy.groupingMode==='HYBRID'&&policy.semanticClassification&&<label>{t('Minimum confidence (')}{Math.round(policy.minClassificationConfidence*100)} %)
           <input type="range" style={{width:'100%'}} min={50} max={100} step={5}
             value={Math.round(policy.minClassificationConfidence*100)}
             onChange={e=>setValue('minClassificationConfidence',Number(e.target.value)/100)}/>
         </label>}
-        <label>Cuando no se pueda asociar con seguridad
-          <select style={field} value={policy.ambiguousAction}
+        <label>{t('If a match cannot be determined confidently')}<select style={field} value={policy.ambiguousAction}
             onChange={e=>setValue('ambiguousAction',e.target.value as ChannelPolicy['ambiguousAction'])}>
-            <option value="REVIEW">Enviar a revisión sin perder el mensaje</option>
-            <option value="NEW">Crear una consulta independiente</option>
+            <option value="REVIEW">{t('Send for review and keep the message')}</option>
+            <option value="NEW">{t('Create a separate conversation')}</option>
           </select>
         </label>
         {policy.groupingMode!=='MANUAL'&&<label style={{display:'flex',gap:9,alignItems:'center'}}>
-          <input type="checkbox" checked={policy.autoCloseEnabled} onChange={e=>setValue('autoCloseEnabled',e.target.checked)}/>
-          Permitir cierre por inactividad mediante un workflow externo
-        </label>}
-        {policy.groupingMode!=='MANUAL'&&policy.autoCloseEnabled&&<label>
-          Días sin actividad para cerrar
-          <input type="number" min={1} max={365} step={1} style={field} value={policy.autoCloseDays}
+          <input type="checkbox" checked={policy.autoCloseEnabled} onChange={e=>setValue('autoCloseEnabled',e.target.checked)}/>{t('Allow an external workflow to close inactive conversations')}</label>}
+        {policy.groupingMode!=='MANUAL'&&policy.autoCloseEnabled&&<label>{t('Days of inactivity before closing')}<input type="number" min={1} max={365} step={1} style={field} value={policy.autoCloseDays}
             onChange={e=>setValue('autoCloseDays',Number(e.target.value))}/>
         </label>}
-        <p style={{fontSize:12,color:muted,margin:0}}>
-          Nunca cerrar automáticamente consultas HUMAN_REQUIRED. Los parámetros de inactividad no son límites impuestos por WhatsApp o Telegram.
-          Las respuestas que citan un mensaje conocido deben recuperar su consulta antes de aplicar reglas de tiempo.
-        </p>
+        <p style={{fontSize:12,color:muted,margin:0}}>{t('HUMAN_REQUIRED conversations must be closed manually. Inactivity settings are independent of WhatsApp or Telegram limits. If a reply quotes a known message, look up its conversation before applying timing rules.')}</p>
         {error&&<p role="alert" style={{fontSize:13,color:'#DC2626'}}>{error}</p>}
         {feedback&&<p role="status" style={{fontSize:13,color:dark?'#86EFAC':'#166534'}}>{feedback}</p>}
-        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><button type="button" style={{...button,background:'#4354CB',borderColor:'#4354CB',color:'#fff'}} disabled={saving||!dirty} onClick={()=>void save()}>{saving?'Guardando…':'Guardar configuración'}</button><button type="button" style={button} disabled={saving||!dirty} onClick={()=>{setPolicy(initial);setError('');setFeedback('');}}>Descartar cambios</button><span role="status" style={{fontSize:12,color:muted}}>{dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span></div>
+        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><button type="button" style={{...button,background:'#4354CB',borderColor:'#4354CB',color:'#fff'}} disabled={saving||!dirty} onClick={()=>void save()}>{saving?t('Saving…'):t('Save settings')}</button><button type="button" style={button} disabled={saving||!dirty} onClick={()=>{setPolicy(initial);setError('');setFeedback('');}}>{t('Discard changes')}</button><span role="status" style={{fontSize:12,color:muted}}>{dirty?t('Unsaved changes'):t('No pending changes')}</span></div>
       </fieldset>}
     </>}
-    {channels.length>=100&&<p style={{fontSize:12,color:muted}}>Se muestran hasta 100 canales. Usa la tabla nativa para acceder al resto.</p>}
+    {channels.length>=100&&<p style={{fontSize:12,color:muted}}>{t('Up to 100 channels are shown. Use the native table to see the rest.')}</p>}
   </div>;
 }

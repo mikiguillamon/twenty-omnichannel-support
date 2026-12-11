@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {IDS} from '../src/constants/ids.ts';
+import appRole from '../src/roles/default-role.ts';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
@@ -26,8 +28,19 @@ test('confirmation requires stopped external workflows and exact code',()=>{
   assert.match(source,/destroyDisabledChannel\(row\.id,row\.code\?\?null\)/);
 });
 
-test('app role grants Destroy only for channel records',()=>{
-  const source=read('src/roles/default-role.ts');
-  assert.match(source,/IDS\.CHANNEL_OBJECT, canReadObjectRecords: true, canUpdateObjectRecords: true, canSoftDeleteObjectRecords: false, canDestroyObjectRecords: true/);
-  assert.match(source,/IDS\.CASE_OBJECT, canReadObjectRecords: true, canUpdateObjectRecords: true, canSoftDeleteObjectRecords: false, canDestroyObjectRecords: false/);
+test('app role limits Destroy to channels and grants soft deletion for FAQs', () => {
+  assert.equal(appRole.success,true);
+  const { canDestroyAllObjectRecords, canSoftDeleteAllObjectRecords, objectPermissions } = appRole.config;
+  assert.equal(canDestroyAllObjectRecords, false);
+  assert.equal(canSoftDeleteAllObjectRecords, false);
+  const destroyable = objectPermissions.filter(permission => permission.canDestroyObjectRecords);
+  assert.deepEqual(destroyable.map(permission => permission.objectUniversalIdentifier), [IDS.CHANNEL_OBJECT]);
+  const faq = objectPermissions.find(permission => permission.objectUniversalIdentifier === IDS.FAQ_OBJECT);
+  assert.equal(faq.canSoftDeleteObjectRecords, true);
+  for (const id of [IDS.CHANNEL_OBJECT, IDS.CASE_OBJECT]) {
+    const permission = objectPermissions.find(entry => entry.objectUniversalIdentifier === id);
+    assert.equal(permission.canReadObjectRecords, true);
+    assert.equal(permission.canUpdateObjectRecords, true);
+    assert.equal(permission.canSoftDeleteObjectRecords, false);
+  }
 });

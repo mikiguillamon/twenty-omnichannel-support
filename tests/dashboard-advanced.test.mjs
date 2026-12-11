@@ -19,15 +19,15 @@ test('hiding the operation in automatic labels preserves custom names and surviv
   const before=widget({metrics:items});
   const saved=normalizeWidget({...before,query:{...before.query,showMetricOperation:false}});
   assert.equal(saved.query.showMetricOperation,false);
-  assert.deepEqual(summarizeAdvanced(data,before,all).rows.map(row=>row.label),['Media: Atención','Media personalizada','Recuento']);
-  assert.deepEqual(summarizeAdvanced(data,saved,all).rows.map(row=>row.label),['Atención','Media personalizada','Recuento']);
+  assert.deepEqual(summarizeAdvanced(data,before,all).rows.map(row=>row.label),['Mean: Atención','Media personalizada','Count']);
+  assert.deepEqual(summarizeAdvanced(data,saved,all).rows.map(row=>row.label),['Atención','Media personalizada','Count']);
 });
 test('groups by more than one field; counts unique memberships and preserves missing means',()=>{
   const w=widget({mode:'grouped',dimensions:['branch','answers'],includeEmpty:true,metrics});
   const r=summarizeAdvanced(data,w,all);
   assert.equal(r.overlap,true);
   assert.equal(r.rows.length,4);
-  assert.deepEqual(r.rows.find(row=>row.label==='Norte · Sin respuesta').values,[null,null]);
+  assert.deepEqual(r.rows.find(row=>row.label==='Norte · Unanswered').values,[null,null]);
   assert.deepEqual(r.rows.find(row=>row.label==='Norte · a').values,[0,5]);
 });
 test('distribution uses the record denominator and union deduplicates across fields',()=>{

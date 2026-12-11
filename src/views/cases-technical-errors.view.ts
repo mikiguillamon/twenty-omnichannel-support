@@ -1,7 +1,7 @@
 import { defineView, ViewFilterOperand } from 'twenty-sdk/define';
 import { IDS } from '../constants/ids.ts';
 export default defineView({
-  universalIdentifier:IDS.VIEW_CASE_TECHNICAL_ERRORS, name:'Errores técnicos', objectUniversalIdentifier:IDS.CASE_OBJECT,
+  universalIdentifier:IDS.VIEW_CASE_TECHNICAL_ERRORS, name:'Technical errors', objectUniversalIdentifier:IDS.CASE_OBJECT,
   icon:'IconAlertCircle', position:5,
   fields:[
     {universalIdentifier:IDS.VIEWCOL_CASE_ERROR_SUBJECT,fieldMetadataUniversalIdentifier:IDS.CASE_SUBJECT,position:0,isVisible:true,size:300},

@@ -253,6 +253,10 @@ En **Omnichannel → Resumen** los KPIs se consultan por REST, y puedes elegir l
 Documentación relacionada: [API Reference](API_REFERENCE.md), [Arquitectura](ARQUITECTURA.md), [Políticas por canal](POLITICAS_CONVERSACION.md), [Seguridad](SEGURIDAD.md) y [Checklist de pruebas](CHECKLIST_PILOTO.md).
 
 
+## Registrar preguntas sin respuesta
+
+Crea un registro en `supportFaqs` con `question`, `status: "UNANSWERED"`, `preguntado: 1` y `ultima` con la fecha y hora ISO 8601. Si tu flujo detecta que ya existe la misma pregunta pendiente, actualiza el contador y la última fecha en ese registro. Puedes indicar también `language`, `categoryId` y `scopeTags` para preparar la publicación. La pestaña **Preguntas sin respuesta** permite publicar una respuesta en el mismo registro o descartarlo con confirmación.
+
 ## Formato HTTP de la búsqueda de FAQs
 
 No hay que dar de alta bots ni generar claves adicionales. El endpoint acepta la **misma credencial Bearer del workspace** que ya utilizas con Twenty. El campo `scopeTags` delimita qué FAQs consultar, y siempre se suma `GENERAL`.

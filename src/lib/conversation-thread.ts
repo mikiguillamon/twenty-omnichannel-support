@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { RestApiClientError, type RestApiClient } from 'twenty-client-sdk/rest';
 import { readRestCollection } from './rest-collections.ts';
 import { sortMessagesChronologically } from './sort-support-messages.ts';
@@ -75,15 +76,15 @@ export function proposalDecisionError(error: unknown): string {
   if (error instanceof RestApiClientError) {
     const body = error.body as { error?: { code?: string } } | undefined;
     switch (body?.error?.code) {
-      case 'PROPOSAL_DECISION_IN_PROGRESS': return 'La decisión se está enviando. Actualiza el historial en unos segundos.';
-      case 'N8N_WAIT_RETRYABLE': return 'Wait rechazó la solicitud. Comprueba que la ejecución está en espera y reintenta la misma decisión.';
-      case 'N8N_WAIT_UNCERTAIN': return 'n8n no confirmó la recepción. Comprueba la ejecución antes de intentar enviarla de nuevo.';
-      case 'PROPOSAL_ALREADY_DECIDED': return 'Esta propuesta ya tiene una decisión. Actualiza el historial.';
+      case 'PROPOSAL_DECISION_IN_PROGRESS': return t("The decision is being sent. Refresh the history in a few seconds.");
+      case 'N8N_WAIT_RETRYABLE': return t("Wait rejected the request. Check that the execution is waiting, then retry the same decision.");
+      case 'N8N_WAIT_UNCERTAIN': return t("n8n did not confirm receipt. Check the execution before trying again.");
+      case 'PROPOSAL_ALREADY_DECIDED': return t("This suggestion already has a decision. Refresh the history.");
     }
     if (error.status === 401 || error.status === 403) return 'Tu usuario necesita permiso para editar este mensaje.';
-    if (error.status === 409) return 'La propuesta tiene otra decisión en curso o pendiente de verificar. Actualiza el hilo y comprueba la ejecución en n8n.';
-    if (error.status === 404) return 'No se encontró la propuesta o su ejecución de n8n. Actualiza el hilo y comprueba el nodo Wait.';
-    if (error.status === 422) return 'Revisa el texto de la propuesta y la configuración de n8n.';
+    if (error.status === 409) return t("The reply has another decision in progress or awaiting verification. Refresh the conversation and check the execution in n8n.");
+    if (error.status === 404) return t("Could not find the suggested reply or its n8n execution. Refresh the conversation and check the Wait node.");
+    if (error.status === 422) return t("Check the suggested reply text and the n8n settings.");
   }
-  return 'No se pudo verificar la decisión. Comprueba la ejecución en n8n antes de reintentar.';
+  return t("Could not verify the decision. Check the execution in n8n before trying again.");
 }

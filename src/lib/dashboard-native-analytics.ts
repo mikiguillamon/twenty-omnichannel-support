@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { getRange, previousDashboardRange, uniqueDashboardAnswers, workspaceWidgetFields, type Range, type Summary, type Point } from './dashboard-analytics.ts';
 import { analysisMetricLabel, validateAnalysis, type AnalysisResult, type AnalysisRow } from './dashboard-advanced-analytics.ts';
 import { defaultAnalysisQuery, type AnalysisMetric } from './dashboard-advanced-config.ts';
@@ -111,7 +112,7 @@ function sortRows<T extends {label:string;values:(number|null)[]}>(rows:T[]):T[]
     return x===null?(y===null?a.label.localeCompare(b.label,'es'):1):y===null?-1:y-x||a.label.localeCompare(b.label,'es');
   });
 }
-function formatTuple(source:DashboardSource,dimensions:string[],tuple:(string|null)[],empty='Sin respuesta'):string{
+function formatTuple(source:DashboardSource,dimensions:string[],tuple:(string|null)[],empty=t('Unanswered')):string{
   return tuple.map((value,index)=>value===null?empty:displayDashboardValue(source.fields.get(dimensions[index]),value)).join(' · ');
 }
 export function createNativePlan(source:DashboardSource,widget:DashboardWidget,period:Period,now=new Date()):NativePlan|null{
@@ -186,18 +187,18 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
     if(analysis){
       const result:AnalysisResult={columns:[],rows:[],recordCount:total.count,overlap:false};
       if(analysis.mode==='metrics'){
-        result.columns=[{label:'Valor',aggregation:analysis.metrics[0]?.aggregation??'count'}];
+        result.columns=[{label:t('Value'),aggregation:analysis.metrics[0]?.aggregation??'count'}];
         result.rows=analysis.metrics.map((_,index)=>({key:String(index),label:labels[index],values:[total.values[index]]}));
       }else if(distribution){
         const percent=analysis.distributionValue==='percent';
-        result.columns=[{label:percent?'% de registros':'Registros',aggregation:percent?'percent':'count'}];
+        result.columns=[{label:percent?t('% of records'):t('Records'),aggregation:percent?'percent':'count'}];
         const rows:AnalysisRow[]=[];
         for(const dimension of dims){
           const grouped=await groups([dimension],['totalCount'],current,total.count);
           for(const row of grouped){
             const value=row.tuple[0];
             if(value===null&&!analysis.includeEmpty)continue;
-            rows.push({key:analysis.mode==='union'?JSON.stringify(value):JSON.stringify([dimension,value]),label:analysis.mode==='union'?(value??'Sin respuesta'):fieldLabel(source,dimension)+' · '+formatTuple(source,[dimension],row.tuple),values:[percent?100*row.count/total.count:row.count]});
+            rows.push({key:analysis.mode==='union'?JSON.stringify(value):JSON.stringify([dimension,value]),label:analysis.mode==='union'?(value??t('Unanswered')):fieldLabel(source,dimension)+' · '+formatTuple(source,[dimension],row.tuple),values:[percent?100*row.count/total.count:row.count]});
           }
         }
         result.rows=sortRows(rows);
@@ -222,9 +223,9 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
     const totalValue=await value(total,current);
     if(widget.kind!=='kpi'&&total.count){
       if(dims.length){
-        const entries=sortRows((await groups(dims,keys,current,total.count)).map(row=>({label:formatTuple(source,dims,row.tuple,'Sin clasificar'),values:row.values,key:row.tuple[0]??''})));
+        const entries=sortRows((await groups(dims,keys,current,total.count)).map(row=>({label:formatTuple(source,dims,row.tuple,t('Uncategorized')),values:row.values,key:row.tuple[0]??''})));
         points=entries.map(row=>({name:row.label,value:row.values[0]}));groupValues=entries.map(row=>row.key);
-      }else points=[{name:'Todos los registros',value:totalValue}];
+      }else points=[{name:t('All records'),value:totalValue}];
     }
     return {kind:'summary',summary:{value:totalValue,points,previous:previousValue,complete:true,total:total.count,overlappingGroups:false,...(groupValues?{groupValues}:{})}};
   }};

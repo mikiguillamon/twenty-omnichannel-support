@@ -28,8 +28,8 @@ test('categories with identical names or inaccessible metadata remain distinct',
   assert.equal(groups.length,4);
   assert.deepEqual(groups.find(group=>group.id==='a').rows.map(row=>row.id),['e','a']);
   assert.equal(groups.find(group=>group.id==='b').name,'Igual');
-  assert.equal(groups.find(group=>group.id==='missing').name,'Categoría no disponible');
-  assert.equal(groups.find(group=>group.id==='').name,'Sin categoría');
+  assert.equal(groups.find(group=>group.id==='missing').name,'Category unavailable');
+  assert.equal(groups.find(group=>group.id==='').name,'No category');
   assert.equal(rows[0].id,'a');
 });
 test('channel search combines actual state and type; counts describe only loaded records',()=>{
@@ -65,7 +65,7 @@ test('n8n draft changes track secret edits without exposing stored secrets',()=>
 });
 test('operational surfaces use category filtering, removable filters and per-channel activation',()=>{
   assert.match(read('src/ui/faq-manager-page.tsx'),/groupFaqsByCategory\(/);
-  assert.match(read('src/ui/faq-manager-page.tsx'),/aria-label="Categoría"/);
+  assert.match(read('src/ui/faq-manager-page.tsx'),/aria-label=\{t\('Category'\)\}/);
   assert.match(read('src/ui/conversation-inbox-page.tsx'),/activeConversationFilterKeys\(/);
   assert.match(read('src/ui/channel-setup-page.tsx'),/isChannelActivationConfirmed\(/);
   assert.match(read('src/ui/channel-policies-page.tsx'),/channelPolicyChanged\(/);

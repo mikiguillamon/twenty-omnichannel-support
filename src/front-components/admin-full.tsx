@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
-import { useSelectedObjectMetadata, useUserId } from 'twenty-sdk/front-component';
+import { t, useSelectedObjectMetadata, useUserId } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import { canManageApplications } from '../lib/admin-navigation.ts';
 import { FaqManagerEntry } from '../ui/faq-manager-page.tsx';
@@ -33,14 +33,14 @@ function AdminFull() {
   return (
     <AdminFrame>
       <section className="omni-admin__notice">
-        {status === 'loading' && <p role="status">Comprobando permisos de administración…</p>}
-        {status === 'denied' && <p>Esta página requiere el permiso de Twenty «Aplicaciones del workspace».</p>}
+        {status === 'loading' && <p role="status">{t('Checking administration permissions…')}</p>}
+        {status === 'denied' && <p>{t('This page requires the Twenty “Workspace Apps” permission.')}</p>}
         {status === 'failed' && <>
-          <p role="alert">No se pudo comprobar el permiso de administración.</p>
+          <p role="alert">{t('Could not check the administration permission.')}</p>
           <button className="omni-admin__button" type="button" onClick={() => {
             setCheck(undefined);
             setAttempt(attempt + 1);
-          }}>Reintentar</button>
+          }}>{t('Retry')}</button>
         </>}
       </section>
     </AdminFrame>
@@ -50,6 +50,6 @@ function AdminFull() {
 export default defineFrontComponent({
   universalIdentifier: IDS.FRONT_ADMIN_FULL,
   name: 'omnichannel-admin-full',
-  description: 'Administración de Omnichannel a página completa.',
+  description: 'Full-page Omnichannel administration.',
   component: AdminFull,
 });

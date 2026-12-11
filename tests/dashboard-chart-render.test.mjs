@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { makeWidget } from '../src/lib/dashboard-model.ts';
 import { defaultAnalysisQuery } from '../src/lib/dashboard-advanced-config.ts';
+import { withFrontComponentLocale } from './fixtures/front-component-locale.mjs';
 
 const loader=registerHooks({load(url,context,next){
   if(!url.endsWith('.tsx'))return next(url,context);
@@ -17,12 +18,14 @@ const loader=registerHooks({load(url,context,next){
 }});
 const { DashboardVisualization }=await import('../src/front-components/dashboard-visualization.tsx');
 loader.deregister();
-const render=(widget,native)=>renderToStaticMarkup(createElement(DashboardVisualization,{
+const renderChart=(props,locale='es-ES')=>withFrontComponentLocale(locale,
+  ()=>renderToStaticMarkup(createElement(DashboardVisualization,props)));
+const render=(widget,native)=>renderChart({
   widget,native,period:{key:'all'},dark:false,actions:{filter(){}},
-}));
+});
 const summary=(points)=>({kind:'summary',summary:{points,value:9,previous:null,complete:true,total:4,
   overlappingGroups:false,groupValues:points.map(p=>p.name)}});
-const noGrid=html=>assert.doesNotMatch(html,/<table\b|\bCSV\b|en tabla|Ver registros/i);
+const noGrid=html=>assert.doesNotMatch(html,/<table\b|\bCSV\b|en tabla|Ver registros|View records/i);
 
 test('the answers widget renders complete text in a paginated list without a chart',()=>{
   const content='Pregunta completa.\nUna segunda línea sin abreviar.';
@@ -48,12 +51,17 @@ test('saved columns compare questions from different fields on one scale, in bot
   const data={complete:true,total:1,fields:new Map(metrics.map(metric=>[metric.field,{label:metric.label,kind:'number'}])),
     rows:[Object.fromEntries(metrics.map((metric,index)=>[metric.field,values[index]]))]};
   for(const props of [{native},{data}]) {
-    const html=renderToStaticMarkup(createElement(DashboardVisualization,{widget,...props,period:{key:'all'},dark:false}));
+    const input={widget,...props,period:{key:'all'},dark:false};
+    const html=renderChart(input);
     assert.equal((html.match(/aria-label="Gráfico de columnas"/g)??[]).length,1);
     assert.equal((html.match(/class="omni-chart-columns__value"/g)??[]).length,4);
     assert.match(html,/background:#114488/);
     assert.match(html,/Satisfacció de les expectatives/);
     assert.match(html,/>4,68</);
+    const english=renderChart(input,'en');
+    assert.match(english,/aria-label="Column chart"/);
+    assert.match(english,/Satisfacció de les expectatives/);
+    assert.match(english,/>4\.68</);
   }
 });
 

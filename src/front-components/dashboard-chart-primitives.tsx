@@ -1,3 +1,4 @@
+import { t, useLocale } from 'twenty-sdk/front-component';
 import { useState } from 'react';
 import { ticks } from 'd3-array';
 import type { CSSProperties } from 'react';
@@ -24,8 +25,7 @@ export function chartColor(index: number, dark: boolean, theme:ChartPresentation
   const palette = theme==='auto'?(dark?DARK:LIGHT):PALETTES[theme][dark?'dark':'light'];
   return palette[index % palette.length];
 }
-const axisFormat = new Intl.NumberFormat('es-ES',{notation:'compact',maximumFractionDigits:3});
-export const axisLabel = (value:number) => axisFormat.format(value);
+export const axisLabel = (value:number, locale:string) => new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:3}).format(value);
 export function chartTicks(scale: ReturnType<typeof chartScale>, count: number, wholeValues = false): number[] {
   const density=wholeValues?Math.min(count,Math.max(1,Math.floor(scale.max-scale.min))):count;
   const values = ticks(scale.min, scale.max, density);
@@ -36,7 +36,7 @@ const border = (dark:boolean) => dark ? '#46536A' : '#DCE3ED';
 
 function rowDetails(row:ChartRow,series:ChartSeries[],format:ChartFormat,index:number):InspectionDetail{
   return {label:row.label,values:row.values.map((value,column)=>({
-    value:value===null?'Sin valor':format(value,column,index),
+    value:value===null?t('No value'):format(value,column,index),
     label:series.length>1?series[column].label:undefined,
     color:row.color||series[column].color,
   }))};
@@ -61,10 +61,10 @@ function ChartPager({page,count,first,shown,total,setPage,dark}:{
 }){
   if(count<=1)return null;
   return <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',fontSize:12,color:neutral(dark)}}>
-      <span aria-live="polite">{first+1}–{first+shown} de {total}</span>
+      <span aria-live="polite">{t('{start}–{end} of {total}', { start: first + 1, end: first + shown, total })}</span>
       <span style={{display:'flex',gap:6}}>
-        <button type="button" style={buttonStyle} disabled={page===0} onClick={()=>setPage(page-1)}>Anterior</button>
-        <button type="button" style={buttonStyle} disabled={page+1===count} onClick={()=>setPage(page+1)}>Siguiente</button>
+        <button type="button" style={buttonStyle} disabled={page===0} onClick={()=>setPage(page-1)}>{t('Previous')}</button>
+        <button type="button" style={buttonStyle} disabled={page+1===count} onClick={()=>setPage(page+1)}>{t('Next')}</button>
       </span>
     </div>;
 }
@@ -72,7 +72,7 @@ function ChartPager({page,count,first,shown,total,setPage,dark}:{
 export function AnswerList({answers,dark}:{answers:string[];dark:boolean}){
   const {page,pageCount,first,visibleRows,setPage}=useRowPage(answers,5);
   return <div className="omni-chart-answers">
-    <ul key={page} role="list" aria-label="Respuestas únicas" tabIndex={0}>
+    <ul key={page} role="list" aria-label={t('Unique responses')} tabIndex={0}>
       {visibleRows.map((answer,index)=><li key={first+index}>{answer}</li>)}
     </ul>
     <ChartPager page={page} count={pageCount} first={first} shown={visibleRows.length} total={answers.length} setPage={setPage} dark={dark}/>
@@ -81,13 +81,14 @@ export function AnswerList({answers,dark}:{answers:string[];dark:boolean}){
 
 function ValueLabel({value,text,visible=true}:{value:ChartValue;text:string;visible?:boolean}){
   return <span style={visible?{fontVariantNumeric:'tabular-nums',overflowWrap:'anywhere',fontWeight:600}:hiddenText}>
-    {value===null?'Sin valor':text}
+    {value===null?t('No value'):text}
   </span>;
 }
 
 export function HorizontalChart({rows,series,format,dark,showLegend=true,muted:customMuted,actions,presentation}:{
   rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;showLegend?:boolean;muted?:string;actions?:ChartActions;presentation?:ChartPresentation;
 }){
+  const locale = useLocale();
   const chart=normalizeChartPresentation(presentation);
   const scale=chartScale(rows.flatMap(row=>row.values),chart);
   const {page,pageCount,first,visibleRows,setPage}=useRowPage(rows,series.length>1?3:rankPageSize);
@@ -95,9 +96,9 @@ export function HorizontalChart({rows,series,format,dark,showLegend=true,muted:c
   const inspection=useChartInspection<string>();
   const activeIndex=visibleRows.findIndex(row=>row.key===inspection.active);
   const activeRow=visibleRows[activeIndex];
-  return <div role="group" aria-label="Gráfico de barras" className="omni-chart-ranking">
+  return <div role="group" aria-label={t('Bar chart')} className="omni-chart-ranking">
     {series.length>1&&showLegend&&<ChartLegend series={series}/>}
-    {chart.target!==null&&<span className="omni-chart-target">Objetivo {axisLabel(chart.target)}</span>}
+    {chart.target!==null&&<span className="omni-chart-target">{t('Target') + ' '}{axisLabel(chart.target,locale)}</span>}
     {visibleRows.map((row,index)=>{
       const filters=row.filters;
       const filter=actions&&filters?.length?()=>actions.filter(filters):undefined;
@@ -124,7 +125,7 @@ export function HorizontalChart({rows,series,format,dark,showLegend=true,muted:c
         })}</span>
       </>;
       return <button type="button" className="omni-chart-ranking__row" key={row.key} {...inspection.point(row.key,filter)}
-        aria-label={filter?'Filtrar por '+label:label}>{content}</button>;
+        aria-label={filter?(t('Filter by') + ' ')+label:label}>{content}</button>;
     })}
     <ChartInspectionTooltip detail={activeRow?rowDetails(activeRow,series,format,first+activeIndex):undefined}
       touchFilter={Boolean(actions&&activeRow?.filters?.length&&inspection.pinned===activeRow.key)}/>
@@ -141,6 +142,7 @@ export function ChartLegend({series}:{series:ChartSeries[]}){
 export function ColumnChart({rows,series,format,dark,showLegend=true,actions,presentation,wholeValues=false,hourly=false}:{
   rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;showLegend?:boolean;actions?:ChartActions;presentation?:ChartPresentation;wholeValues?:boolean;hourly?:boolean;
 }){
+  const locale = useLocale();
   const chart=normalizeChartPresentation(presentation);
   const scale=chartScale(rows.flatMap(row=>row.values),chart);
   const {page,pageCount,first,visibleRows,setPage}=useRowPage(rows,hourly?24:series.length>3?3:6);
@@ -154,12 +156,12 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
   const labels=visibleRows.map((row,index)=>row.values.map((value,column)=>format(value,column,first+index)));
   return <div className="omni-chart-columns">
     {series.length>1&&showLegend&&<ChartLegend series={series}/>}
-    {chart.target!==null&&<span className="omni-chart-target">Objetivo {axisLabel(chart.target)}</span>}
+    {chart.target!==null&&<span className="omni-chart-target">{t('Target') + ' '}{axisLabel(chart.target,locale)}</span>}
     <div className="omni-chart-columns__grid">
       <div className="omni-chart-columns__axis" aria-hidden="true">
-        {marks.map(tick=><span key={tick} style={{bottom:scale.position(tick)+'%'}}>{axisLabel(tick)}</span>)}
+        {marks.map(tick=><span key={tick} style={{bottom:scale.position(tick)+'%'}}>{axisLabel(tick,locale)}</span>)}
       </div>
-      <div className="omni-chart-columns__plot" role={hourly?'application':'group'} aria-label={hourly?'Horas del día':'Gráfico de columnas'}
+      <div className="omni-chart-columns__plot" role={hourly?'application':'group'} aria-label={hourly?t('Hours of the day'):t('Column chart')}
         {...(hourly?inspection.keyboard(visibleRows.map(row=>row.key)):{})}
         data-hourly={hourly} style={{gridTemplateColumns}}>
         {chart.grid&&marks.map(tick=><span key={tick} className="omni-chart-columns__rule" aria-hidden="true"
@@ -180,7 +182,7 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
           });
           return hourly?<div key={row.key} className="omni-chart-columns__bars" {...inspection.point(row.key)} role="img" aria-label={label}>{bars}</div>
             :<button key={row.key} type="button" className="omni-chart-columns__bars" {...inspection.point(row.key,filter)}
-              aria-label={filter?'Filtrar por '+label:label}>{bars}</button>;
+              aria-label={filter?(t('Filter by') + ' ')+label:label}>{bars}</button>;
         })}
         <ChartInspectionTooltip detail={activeDetail} x={100*(activeIndex+.5)/Math.max(1,visibleRows.length)}
           touchFilter={Boolean(!hourly&&actions&&activeRow?.filters?.length&&inspection.pinned===activeRow.key)}/>
@@ -203,6 +205,7 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
 }
 
 export function StackedChart({rows,series,format,dark,percent,showLegend=true,actions}:{rows:ChartRow[];series:ChartSeries[];format:ChartFormat;dark:boolean;percent:boolean;showLegend?:boolean;actions?:ChartActions}){
+  const locale = useLocale();
   const {page,pageCount,first,visibleRows,setPage}=useRowPage(rows,4);
   const inspection=useChartInspection<string>();
   const stacks=stackChartValues(rows.map(row=>row.values),percent);
@@ -211,19 +214,19 @@ export function StackedChart({rows,series,format,dark,percent,showLegend=true,ac
   const details=visibleRows.map((row,offset)=>rowDetails(row,series,(value,column,index)=>{
     const text=format(value,column,index);
     const {start,end}=stacks[index][column];
-    return percent?text+' · '+axisLabel(end-start)+' %':text;
+    return percent?text+' · '+axisLabel(end-start,locale)+' %':text;
   },first+offset));
   const activeIndex=visibleRows.findIndex(row=>row.key===inspection.active);
   const activeRow=visibleRows[activeIndex];
-  return <div role="group" aria-label={percent?'Barras apiladas al 100 %':'Barras apiladas'} className="omni-chart-stacked">
+  return <div role="group" aria-label={percent?t('100% stacked bars'):t('Stacked bars')} className="omni-chart-stacked">
     {showLegend&&<ChartLegend series={series}/>}
-    <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:neutral(dark)}}><span>0</span><span>{percent?'100 %':axisLabel(scale.max)}</span></div>
+    <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:neutral(dark)}}><span>0</span><span>{percent?'100 %':axisLabel(scale.max,locale)}</span></div>
     {visibleRows.map((row,offset)=>{
       const index=first+offset,filters=row.filters;
       const filter=actions&&filters?.length?()=>actions.filter(filters):undefined;
       const label=inspectionText(details[offset]);
       return <button key={row.key} type="button" className="omni-chart-stacked__row"
-        {...inspection.point(row.key,filter)} aria-label={filter?'Filtrar por '+label:label}>
+        {...inspection.point(row.key,filter)} aria-label={filter?(t('Filter by') + ' ')+label:label}>
         <span>{row.label}</span>
         <span style={{position:'relative',height:22,background:dark?'#303B4B':'#EFF2F6',borderRadius:4,overflow:'hidden'}}>{stacks[index].map((segment,column)=><span key={column} aria-hidden="true" style={{position:'absolute',left:scale.position(segment.start)+'%',width:(scale.position(segment.end)-scale.position(segment.start))+'%',height:'100%',background:series[column].color,borderRight:segment.end>segment.start?'1px solid '+(dark?'#252D38':'#FFFFFF'):undefined}}/>)}</span>
         <span style={{display:'flex',gap:'4px 12px',flexWrap:'wrap',fontSize:11,color:neutral(dark)}}>{row.values.map((value,column)=><span key={column}>{series[column].label}: {format(value,column,index)}</span>)}</span>
@@ -243,20 +246,20 @@ export function HourHeatmap({rows,series,format,dark,presentation}:{rows:ChartRo
   const details=rows.map((row,index)=>rowDetails(row,series,format,index));
   const activeIndex=rows.findIndex(row=>row.key===inspection.active);
   const focusedIndex=rows.findIndex(row=>row.key===inspection.focused);
-  return <div role="group" aria-label="Actividad por hora" style={{display:'grid',gap:8}}>
-    <div className="omni-chart-heatmap__cells" role="application" aria-label="Horas del mapa de calor"
+  return <div role="group" aria-label={t('Hourly activity')} style={{display:'grid',gap:8}}>
+    <div className="omni-chart-heatmap__cells" role="application" aria-label={t('Heatmap hours')}
       {...inspection.keyboard(rows.map(row=>row.key))}>
       {rows.map((row,index)=>{
         const value=row.values[0],geometry=barGeometry(value,scale);
         return <div key={row.key} role="img" aria-label={inspectionText(details[index])} {...inspection.point(row.key)}
           className="omni-chart-heatmap__cell" style={{borderColor:border(dark)}}>
           {geometry&&<span aria-hidden="true" style={{position:'absolute',inset:0,background:color,opacity:.06+.44*geometry.size/100}}/>}
-          <span style={{position:'relative',fontSize:11}}>{row.label}</span><strong className="omni-chart-heatmap__value">{value===null?'Sin valor':format(value,0,index)}</strong>
+          <span style={{position:'relative',fontSize:11}}>{row.label}</span><strong className="omni-chart-heatmap__value">{value===null?t('No value'):format(value,0,index)}</strong>
         </div>;
       })}
       <ChartInspectionTooltip detail={details[activeIndex]}/>
       <ChartInspectionKeyboard hintId={inspection.hintId} detail={details[focusedIndex]}/>
     </div>
-    <div style={{display:'flex',alignItems:'center',gap:6,fontSize:11,color:neutral(dark)}}><span>Magnitud baja</span>{[.06,.20,.34,.50].map(opacity=><span key={opacity} style={{width:15,height:12,background:color,opacity,border:'1px solid '+border(dark)}}/>)}<span>Alta</span></div>
+    <div style={{display:'flex',alignItems:'center',gap:6,fontSize:11,color:neutral(dark)}}><span>{t('Low magnitude')}</span>{[.06,.20,.34,.50].map(opacity=><span key={opacity} style={{width:15,height:12,background:color,opacity,border:'1px solid '+border(dark)}}/>)}<span>{t('High')}</span></div>
   </div>;
 }

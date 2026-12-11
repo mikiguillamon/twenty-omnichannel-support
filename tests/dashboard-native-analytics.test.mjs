@@ -23,7 +23,7 @@ test('native analysis uses the same label preference and invalidates the resolve
   assert(visible&&hidden);
   assert.notEqual(hidden.signature,visible.signature);
   const api={async get(){return [row([],2,{avgScore:8,avgQuality:4})];}};
-  assert.deepEqual((await visible.execute(api)).analysis.rows.map(row=>row.label),['Media: Nota','Calidad']);
+  assert.deepEqual((await visible.execute(api)).analysis.rows.map(row=>row.label),['Mean: Nota','Calidad']);
   assert.deepEqual((await hidden.execute(api)).analysis.rows.map(row=>row.label),['Nota','Calidad']);
 });
 
@@ -65,7 +65,7 @@ test('native grouped query verifies complete partitions and preserves missing me
   }};
   const result=await plan.execute(api);
   assert.equal(result.analysis.recordCount,15000);
-  assert.deepEqual(result.analysis.rows.map(r=>[r.label,r.values]),[['Norte',[9,4.5]],['Sur',[6,3]],['Sin respuesta',[null,null]]]);
+  assert.deepEqual(result.analysis.rows.map(r=>[r.label,r.values]),[['Norte',[9,4.5]],['Sur',[6,3]],['Unanswered',[null,null]]]);
   await assert.rejects(plan.execute({async get(path,opts){const rows=await api.get(path,opts);return rows.length>1?rows.slice(0,1):rows;}}),/INCOMPLETE_GROUPS/);
 });
 test('scalar response distribution uses filtered records, not the sum of displayed rows',async()=>{

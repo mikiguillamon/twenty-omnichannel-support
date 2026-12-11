@@ -1,3 +1,4 @@
+import { t, useLocale } from 'twenty-sdk/front-component';
 import { useMemo } from 'react';
 import { analysisRowFilters, type ChartActions } from '../lib/dashboard-exploration.ts';
 import { ColumnChart, HorizontalChart, StackedChart, chartColor, type ChartFormat, type ChartRow, type ChartSeries } from './dashboard-chart-primitives.tsx';
@@ -8,10 +9,10 @@ import { canStackMetrics, stackChartValues } from '../lib/dashboard-chart-scale.
 import { type Dataset } from '../lib/dashboard-analytics.ts';
 import type { DashboardWidget, Period } from '../lib/dashboard-model.ts';
 
-export function formattedValue(value:number|null,appearance:WidgetAppearance,aggregation:string):string {
-  if(value===null||!Number.isFinite(value))return 'Sin valor';
+export function formattedValue(value:number|null,appearance:WidgetAppearance,aggregation:string,locale:string):string {
+  if(value===null||!Number.isFinite(value))return t('No value');
   const digits=appearance.decimals<0?(aggregation==='count'||aggregation==='distinct'?0:2):appearance.decimals;
-  const text=new Intl.NumberFormat('es-ES',{notation:appearance.compact?'compact':'standard',maximumFractionDigits:digits,...(appearance.decimals>=0?{minimumFractionDigits:digits}:{})}).format(value);
+  const text=new Intl.NumberFormat(locale,{notation:appearance.compact?'compact':'standard',maximumFractionDigits:digits,...(appearance.decimals>=0?{minimumFractionDigits:digits}:{})}).format(value);
   return appearance.prefix+text+(aggregation==='percent'||aggregation==='ratio'?' %':'')+appearance.suffix;
 }
 export function AdvancedVisualization({widget,data,period,dark,actions}:{widget:DashboardWidget;data:Dataset;period:Period;dark:boolean;actions?:ChartActions}){
@@ -21,23 +22,24 @@ export function AdvancedVisualization({widget,data,period,dark,actions}:{widget:
     try{return {result:summarizeAdvanced(data,widget,period)};}
     catch(error){return {error:error instanceof Error?error.message:'DASHBOARD_ANALYSIS_INVALID'};}
   },[data,widget,period]);
-  if(!calculation.result)return <p role="alert" style={{fontSize:12,color:muted}}>{calculation.error==='DASHBOARD_ANALYSIS_LIMIT'?'Demasiadas combinaciones. Reduce campos o aplica filtros.':'No se puede calcular esta consulta. Revisa los campos y las métricas.'}</p>;
+  if(!calculation.result)return <p role="alert" style={{fontSize:12,color:muted}}>{calculation.error==='DASHBOARD_ANALYSIS_LIMIT'?t('Too many combinations. Use fewer fields or apply filters.'):t('Could not calculate this query. Check the fields and metrics.')}</p>;
   return <ResolvedAdvancedVisualization widget={widget} result={calculation.result} dark={dark} actions={actions}/>;
 }
 
 export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widget:DashboardWidget;result:AnalysisResult;dark:boolean;actions?:ChartActions}){
+  const locale=useLocale();
   const appearance=normalizeAppearance(widget.appearance),query=widget.query??defaultAnalysisQuery();
   const muted=appearance.foreground||(dark?'#AEBAD1':'#59687D');
   const metricRows=query.mode==='metrics';
   const visual=analysisVisual(query);
-  if(!result.rows.length)return <div role="status" className="omni-chart-empty">Sin resultados para los filtros seleccionados</div>;
+  if(!result.rows.length)return <div role="status" className="omni-chart-empty">{t('No results match the selected filters')}</div>;
   const chart=normalizeChartPresentation(appearance.chart);
   const metricColor=(index:number)=>query.metrics[index]?.color||(index===0?appearance.accent:undefined)||chartColor(index,dark,chart.palette);
   const rows:ChartRow[]=(metricRows?result.rows:result.rows.slice(0,query.maxRows)).map((row,index)=>({
     ...row,filters:analysisRowFilters(query,row.key),...(metricRows?{color:metricColor(index)}:{}),
   }));
   const format=(value:number|null,column:number,row:number)=>formattedValue(value,appearance,
-    metricRows?(query.metrics[row]?.aggregation??'count'):(result.columns[column]?.aggregation??'count'));
+    metricRows?(query.metrics[row]?.aggregation??'count'):(result.columns[column]?.aggregation??'count'),locale);
   const operations=metricRows?query.metrics.map(metric=>metric.aggregation):result.columns.map(column=>column.aggregation);
   const fields=query.metrics.map(metric=>metric.field);
   const mixed=new Set(operations).size>1;
@@ -49,15 +51,15 @@ export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widg
   const series=result.columns.map((column,index)=>({label:column.label,
     color:query.mode==='grouped'?metricColor(index):appearance.accent||chartColor(index,dark,chart.palette)}));
   const footer=<div className="omni-chart-analysis__note" style={{color:muted}}>
-    {result.recordCount.toLocaleString('es-ES')} registros
-    {result.rows.length>rows.length&&' · '+rows.length+' de '+result.rows.length+' resultados'}
-    {result.overlap&&<div>Un registro puede pertenecer a varias categorías.</div>}
+    {t('{count} records', { count: result.recordCount.toLocaleString(locale) })}
+    {result.rows.length > rows.length && ' · ' + t('{shown} of {total} results', { shown: rows.length, total: result.rows.length })}
+    {result.overlap&&<div>{t('A record can belong to multiple categories.')}</div>}
   </div>;
   if(visual==='kpis'){
     return <div className="omni-chart-analysis">
       <div className="omni-chart-analysis__cards">
         {rows.map((row,index)=><ChartMetricInspection key={row.key} label={row.label}
-          values={[{value:formattedValue(row.values[0],{...appearance,compact:false},operations[index]??'count')}]}
+          values={[{value:formattedValue(row.values[0],{...appearance,compact:false},operations[index]??'count',locale)}]}
           style={{minWidth:0,textAlign:appearance.alignment}}>
           <div className="omni-chart-analysis__label" style={{color:muted}}>{row.label}</div>
           <strong className="omni-chart-metric__value" data-missing={row.values[0]===null}
@@ -78,11 +80,11 @@ export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widg
   const splitMetrics=metricRows&&mixed;
   return <div className="omni-chart-analysis">
     {splitMetrics||independent?<div className="omni-chart-analysis__scales">
-      <div className="omni-chart-analysis__note">{stacked?'No se pueden apilar estas métricas. Escalas independientes.':'Escalas independientes'}</div>
+      <div className="omni-chart-analysis__note">{stacked?t('These metrics use independent scales because they cannot be stacked.'):t('Independent scales')}</div>
       <div className="omni-chart-analysis__panels">
         {splitMetrics?rows.map((row,index)=><section key={row.key} aria-label={row.label}>
           <strong className="omni-chart-analysis__label">{row.label}</strong>
-          {renderBars([{...row,label:'Valor'}],series,value=>format(value,0,index),['count','distinct'].includes(operations[index]))}
+          {renderBars([{...row,label:t('Value')}],series,value=>format(value,0,index),['count','distinct'].includes(operations[index]))}
         </section>):series.map((item,column)=><section key={column} aria-label={item.label}>
           <strong className="omni-chart-analysis__label">{item.label}</strong>
           {renderBars(rows.map(row=>({...row,values:[row.values[column]]})),[item],(value,_column,row)=>format(value,column,row),

@@ -3,7 +3,7 @@ import { IDS } from '../constants/ids.ts';
 
 export default definePageLayout({
   universalIdentifier: IDS.LAYOUT_FAQ_MANAGER,
-  name: 'Gestión visual de FAQs',
+  name: 'Visual FAQ management',
   type: 'STANDALONE_PAGE',
   tabs: [{
     universalIdentifier: IDS.LAYOUT_FAQ_MANAGER_TAB,
@@ -13,7 +13,7 @@ export default definePageLayout({
     layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,
     widgets: [{
       universalIdentifier: IDS.LAYOUT_FAQ_MANAGER_WIDGET,
-      title: 'Gestión de FAQs',
+      title: 'FAQ management',
       type: 'FRONT_COMPONENT',
       heightBehavior: 'TAB_VIEWPORT',
       configuration: {

@@ -1,12 +1,15 @@
 /** Stable, workspace-specific dashboard deep links; no additional routes or permissions. */
 export const DASHBOARD_QUERY_KEY = 'omniDashboard';
+export const DASHBOARD_SHORTCUT_KEY = 'omniShortcut';
+export const MANAGED_DASHBOARD_SHORTCUT = 'managed-v1';
 const validId = (value:string) => /^[a-zA-Z0-9-]{4,70}$/.test(value);
 
 export type DashboardRequest = {kind:'list'} | {kind:'dashboard';id:string} | {kind:'invalid'};
 
 export function readDashboardRequest(search:string):DashboardRequest {
-  const ids=new URLSearchParams(search).getAll(DASHBOARD_QUERY_KEY);
-  if(!ids.length)return {kind:'list'};
+  const params=new URLSearchParams(search);
+  const ids=params.getAll(DASHBOARD_QUERY_KEY);
+  if(!ids.length)return params.has(DASHBOARD_SHORTCUT_KEY)?{kind:'invalid'}:{kind:'list'};
   return ids.length===1&&validId(ids[0])?{kind:'dashboard',id:ids[0]}:{kind:'invalid'};
 }
 

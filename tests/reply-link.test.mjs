@@ -41,14 +41,14 @@ test('Telegram and Instagram require public usernames rather than opaque provide
 test('phone can open an international dialer and unsupported channels stay disabled', () => {
   assert.equal(replyLinkFor({ ...base, channel:'PHONE', originPhone:'+34 600111222' })?.href,'tel:+34600111222');
   assert.equal(replyLinkFor({ ...base, channel:'OTHER' }), null);
-  assert.match(replyUnavailableReason('WHATSAPP'), /número internacional/);
+  assert.match(replyUnavailableReason('WHATSAPP'), /international number/);
 });
 
 test('conversation component contains a visible reply action and avoids outbound API writes', async () => {
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('../src/front-components/case-timeline.tsx',import.meta.url),'utf8');
   assert.match(source, /replyLinkFor\(replyCase, replyIdentity, replyAliases\)/);
-  assert.match(source, /Responder ·/);
+  assert.match(source, /t\('Reply ·'\)/);
   assert.match(source, /href=\{reply.href\}/);
   assert.doesNotMatch(source, /api\.post\(|api\.patch\(/);
 });

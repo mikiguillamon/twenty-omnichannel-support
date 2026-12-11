@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { AppPath, copyToClipboard, navigate, useColorScheme, useLocation } from 'twenty-sdk/front-component';
+import { t, AppPath, copyToClipboard, navigate, useColorScheme, useLocale, useLocation } from 'twenty-sdk/front-component';
 import {
   CONVERSATION_PAGE_SIZE, CONVERSATION_SEARCH_LIMIT, CONVERSATION_VIEW_NAME_LIMIT,
   conversationChannels, conversationFollowUps, conversationStatuses, conversationTagLabels, isRecordUuid,
@@ -25,22 +25,23 @@ const channelOptions = Object.entries(conversationChannels);
 const statusOptions = Object.entries(conversationStatuses);
 const followUpOptions = Object.entries(conversationFollowUps);
 
-function catalogOptions(items: ConversationCatalogItem[], current?: string): Array<[string, string]> {
+function catalogOptions(locale: string, items: ConversationCatalogItem[], current?: string): Array<[string, string]> {
   const options = items.map((item): [string, string] => [item.id, conversationCatalogLabel(item)])
-    .sort((a, b) => a[1].localeCompare(b[1], 'es'));
-  if (current && !options.some(([id]) => id === current)) options.unshift([current, 'Selección guardada']);
+    .sort((a, b) => a[1].localeCompare(b[1], locale));
+  if (current && !options.some(([id]) => id === current)) options.unshift([current, t('Saved selection')]);
   return options;
 }
 
 function listError(error: unknown): string {
   if (error && typeof error === 'object' && 'status' in error && (error.status === 401 || error.status === 403)) {
-    return 'Tu rol no tiene acceso a estas conversaciones.';
+    return t('Your role does not have access to these conversations.');
   }
-  return 'No se pudo consultar la bandeja. Puedes volver a intentarlo con los mismos filtros.';
+  return t('Could not load the inbox. Try again with the same filters.');
 }
 
 export function ConversationInbox() {
   const theme = useColorScheme();
+  const locale = useLocale();
   const location = useLocation();
   const pathname = location?.pathname ?? '';
   const linkedViewId = readConversationViewId(location?.search ?? '');
@@ -81,7 +82,7 @@ export function ConversationInbox() {
   const hasTagFilters = Boolean(filters.tag || filters.customTag);
   const activeKeys=activeConversationFilterKeys({...filters,search,customTag:customTagText});
   const hasFilters=activeKeys.length>0;
-  const filterLabels:Record<string,string>={search:'Búsqueda',channel:'Canal',status:'Estado',channelInstanceId:'Cuenta',caseTypeId:'Tipo',categoryId:'Categoría',followUp:'Seguimiento',tag:'Etiqueta',customTag:'Etiqueta propia'};
+  const filterLabels:Record<string,string>={search:t('Search'),channel:t('Channel'),status:t('Status'),channelInstanceId:t('Account'),caseTypeId:t('Type'),categoryId:t('Category'),followUp:t('Follow-up'),tag:t('Tag'),customTag:t('Custom tag')};
   function removeFilter(key:typeof activeKeys[number]){
     if(key==='search')setSearch('');
     changeFilter(key,undefined);
@@ -142,7 +143,7 @@ export function ConversationInbox() {
     if (!views || linkedViewId === appliedLink) return;
     const target = views.find(item => item.id === linkedViewId);
     changeView(target);
-    setLinkNotice(target ? '' : 'La vista del enlace ya no está disponible o tu rol no permite consultarla.');
+    setLinkNotice(target ? '' : t('The linked view is no longer available or your role does not have access.'));
     setAppliedLink(linkedViewId);
   }, [views, linkedViewId, appliedLink]);
 
@@ -210,13 +211,13 @@ export function ConversationInbox() {
     try {
       const item = await saveConversationView(new RestApiClient(), editor.name, { ...filters, search, customTag: customTagText }, editor.id);
       setViews(current => [...(current ?? []).filter(view => view.id !== item.id), item]
-        .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })));
+        .sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: 'base' })));
       setViewId(item.id);
       setEditor(null);
       setSharedLink('');
-      setAction({ level: 'success', text: 'Vista guardada.' });
+      setAction({ level: 'success', text: t('View saved.') });
     } catch {
-      setAction({ level: 'error', text: 'No se pudo guardar la vista. Comprueba los permisos del objeto Vistas de conversaciones.' });
+      setAction({ level: 'error', text: t('Could not save the view. Check the permissions for the Conversation Views object.') });
     } finally {
       setWorking(null);
     }
@@ -229,10 +230,10 @@ export function ConversationInbox() {
     setSharedLink('');
     try {
       await copyToClipboard(location?.origin ? new URL(link, location.origin).href : link);
-      setAction({ level: 'success', text: 'Enlace de la vista copiado.' });
+      setAction({ level: 'success', text: t('View link copied.') });
     } catch {
       setSharedLink(link);
-      setAction({ level: 'error', text: 'Selecciona el enlace de la vista para copiarlo.' });
+      setAction({ level: 'error', text: t('Select the view link to copy it.') });
     }
   }
 
@@ -244,9 +245,9 @@ export function ConversationInbox() {
     try {
       const publication = await publishConversationViewLink(pathname, currentView, undefined, menuName);
       setMenuName(null);
-      setAction({ level: 'success', text: publication === 'created' ? 'Vista añadida al menú del workspace.' : 'La vista ya tiene un acceso. Puedes renombrarlo desde Administración → Accesos.' });
+      setAction({ level: 'success', text: publication === 'created' ? t('View added to the workspace menu.') : t('The view already has a shortcut. You can rename it under Administration → Shortcuts.') });
     } catch {
-      setAction({ level: 'error', text: 'No se pudo añadir al menú. Comprueba si tienes permiso de Diseños o copia el enlace para añadirlo desde el menú de Twenty.' });
+      setAction({ level: 'error', text: t('Could not add it to the menu. Check whether you have the Layouts permission or copy the link to add it from the Twenty menu.') });
     } finally {
       setWorking(null);
     }
@@ -258,17 +259,17 @@ export function ConversationInbox() {
   }
 
   const availableAccounts = catalogs.channels.filter(item => !filters.channel || item.channelType === filters.channel);
-  const accountLabel = filters.channel === 'EMAIL' ? 'Buzón' : filters.channel === 'PHONE' ? 'Línea' : 'Cuenta o número';
-  const searchHint = filters.channel === 'EMAIL' ? 'Buscar por asunto o correo' : filters.channel === 'PHONE'
-    ? 'Buscar por teléfono o resumen' : 'Buscar por asunto, correo o teléfono';
+  const accountLabel = filters.channel === 'EMAIL' ? t('Mailbox') : filters.channel === 'PHONE' ? t('Line') : t('Account or number');
+  const searchHint = filters.channel === 'EMAIL' ? t('Search by subject or email') : filters.channel === 'PHONE'
+    ? t('Search by phone or summary') : t('Search by subject, email, or phone');
   const shareAvailable = currentView ? Boolean(conversationViewLink(pathname, currentView.id)) : false;
   const hasUnsavedFilters = currentView && JSON.stringify(normalizeConversationFilters({ ...filters, search, customTag: customTagText })) !== JSON.stringify(currentView.filters);
-  const tagOptions = new Map(Object.entries(conversationTagLabels));
+  const tagOptions = new Map(Object.entries(conversationTagLabels).map(([value, label]) => [value, t(label)]));
   for (const tag of stringTags([...(page?.rows.flatMap(row => row.tags ?? []) ?? []), filters.tag])) {
     if (!tagOptions.has(tag)) tagOptions.set(tag, tag);
   }
   const visibleCustomTags = stringTags(result && 'data' in result ? result.data.rows.flatMap(row => row.customTags ?? []) : [])
-    .sort((a, b) => a.localeCompare(b, 'es'));
+    .sort((a, b) => a.localeCompare(b, locale));
   const selectedCustomTag = visibleCustomTags.find(tag => tagKey(tag) === tagKey(customTagText.trim())) ?? '';
   const pageStart = cursors.length * CONVERSATION_PAGE_SIZE + 1;
   const pageEnd = pageStart + (page?.rows.length ?? 0) - 1;
@@ -277,100 +278,99 @@ export function ConversationInbox() {
     <ConversationInboxStyles />
     <fieldset className="omni-inbox__background" disabled={Boolean(selected)}>
       <header className="omni-inbox__heading">
-        <h1 ref={inboxHeading} tabIndex={-1}>Conversaciones</h1>
+        <h1 ref={inboxHeading} tabIndex={-1}>{t('Conversations')}</h1>
         <button className="omni-inbox__control" type="button" onClick={refresh} disabled={loading}>
-          <InboxIcon name="refresh" />Actualizar
-        </button>
+          <InboxIcon name="refresh" />{t('Refresh')}</button>
       </header>
 
-      <div className="omni-inbox__toolbar" aria-label="Vistas de conversaciones">
-        <InboxSelect label="Vista" value={viewId ?? ''} allLabel="Todas las conversaciones" options={(views ?? []).map(view => [view.id, view.name])}
+      <div className="omni-inbox__toolbar" aria-label={t('Conversation views')}>
+        <InboxSelect label={t('View')} value={viewId ?? ''} allLabel={t('All conversations')} options={(views ?? []).map(view => [view.id, view.name])}
           disabled={views === null || working !== null} onChange={selectView} />
         <div className="omni-inbox__actions">
-          {hasUnsavedFilters && <span className="omni-inbox__note">Filtros sin guardar</span>}
-          {currentView && <button type="button" className="omni-inbox__control" disabled={working !== null} onClick={() => { setMenuName(null); setEditor({ id: currentView.id, name: currentView.name }); }}>Editar vista</button>}
-          {currentView && <button type="button" className="omni-inbox__control" disabled={!shareAvailable || working !== null} onClick={() => void copyView()}>Copiar enlace</button>}
+          {hasUnsavedFilters && <span className="omni-inbox__note">{t('Unsaved filters')}</span>}
+          {currentView && <button type="button" className="omni-inbox__control" disabled={working !== null} onClick={() => { setMenuName(null); setEditor({ id: currentView.id, name: currentView.name }); }}>{t('Edit view')}</button>}
+          {currentView && <button type="button" className="omni-inbox__control" disabled={!shareAvailable || working !== null} onClick={() => void copyView()}>{t('Copy link')}</button>}
           {currentView && <button type="button" className="omni-inbox__control" disabled={!shareAvailable || working !== null}
-            onClick={() => { setEditor(null); setAction(null); setMenuName(currentView.name); }}>Añadir al menú</button>}
+            onClick={() => { setEditor(null); setAction(null); setMenuName(currentView.name); }}>{t('Add to menu')}</button>}
           <button type="button" className="omni-inbox__control" data-primary="true" disabled={views === null || viewsError || working !== null}
-            onClick={() => { setAction(null); setMenuName(null); setEditor({ name: '' }); }}>Guardar vista</button>
+            onClick={() => { setAction(null); setMenuName(null); setEditor({ name: '' }); }}>{t('Save view')}</button>
         </div>
       </div>
 
       {editor && <form className="omni-inbox__view-editor" onSubmit={event => void submitView(event)}>
-        <label className="omni-inbox__field"><span>Nombre de la vista</span>
+        <label className="omni-inbox__field"><span>{t('View name')}</span>
           <input className="omni-inbox__input" value={editor.name} maxLength={CONVERSATION_VIEW_NAME_LIMIT}
-            placeholder="Por ejemplo, correo en curso" onChange={event => setEditor({ ...editor, name: event.target.value })} required disabled={working === 'save'} />
+            placeholder={t('For example, ongoing email')} onChange={event => setEditor({ ...editor, name: event.target.value })} required disabled={working === 'save'} />
         </label>
-        <button type="submit" className="omni-inbox__control" data-primary="true" disabled={!editor.name.trim() || working !== null}>{working === 'save' ? 'Guardando…' : 'Guardar filtros'}</button>
-        <button type="button" className="omni-inbox__control" disabled={working === 'save'} onClick={() => setEditor(null)}>Cancelar</button>
+        <button type="submit" className="omni-inbox__control" data-primary="true" disabled={!editor.name.trim() || working !== null}>{working === 'save' ? t('Saving…') : t('Save filters')}</button>
+        <button type="button" className="omni-inbox__control" disabled={working === 'save'} onClick={() => setEditor(null)}>{t('Cancel')}</button>
       </form>}
       {menuName !== null && <form className="omni-inbox__view-editor" onSubmit={event => void addViewToMenu(event)}>
-        <label className="omni-inbox__field"><span>Nombre en el menú</span>
+        <label className="omni-inbox__field"><span>{t('Menu name')}</span>
           <input className="omni-inbox__input" value={menuName} maxLength={CONVERSATION_VIEW_NAME_LIMIT}
             onChange={event => setMenuName(event.target.value)} required disabled={working === 'menu'} />
         </label>
         <button type="submit" className="omni-inbox__control" data-primary="true"
-          disabled={menuName.trim().length < 2 || working !== null}>{working === 'menu' ? 'Añadiendo…' : 'Crear acceso'}</button>
-        <button type="button" className="omni-inbox__control" disabled={working === 'menu'} onClick={() => setMenuName(null)}>Cancelar</button>
+          disabled={menuName.trim().length < 2 || working !== null}>{working === 'menu' ? t('Adding…') : t('Create shortcut')}</button>
+        <button type="button" className="omni-inbox__control" disabled={working === 'menu'} onClick={() => setMenuName(null)}>{t('Cancel')}</button>
       </form>}
       {action && <p className={action.level === 'error' ? 'omni-inbox__alert' : 'omni-inbox__notice'} role={action.level === 'error' ? 'alert' : 'status'}>{action.text}</p>}
-      {sharedLink && <label className="omni-inbox__field" style={{ marginBottom: 12 }}><span>Enlace de la vista</span><input className="omni-inbox__input" readOnly value={sharedLink} /></label>}
-      {viewsError && <p className="omni-inbox__alert" role="status">Las vistas guardadas no están disponibles. Puedes seguir usando los filtros de esta bandeja.</p>}
+      {sharedLink && <label className="omni-inbox__field" style={{ marginBottom: 12 }}><span>{t('View link')}</span><input className="omni-inbox__input" readOnly value={sharedLink} /></label>}
+      {viewsError && <p className="omni-inbox__alert" role="status">{t('Saved views are unavailable. You can still use the inbox filters.')}</p>}
       {linkNotice && <p className="omni-inbox__alert" role="status">{linkNotice}</p>}
 
-      <section className="omni-inbox__filterbar" aria-label="Filtrar conversaciones">
+      <section className="omni-inbox__filterbar" aria-label={t('Filter conversations')}>
         <div className="omni-inbox__controls">
           <label className="omni-inbox__search"><InboxIcon name="search" />
-            <input className="omni-inbox__input" type="search" aria-label="Buscar por asunto, correo, teléfono o resumen" placeholder={searchHint}
+            <input className="omni-inbox__input" type="search" aria-label={t('Search by subject, email, phone, or summary')} placeholder={searchHint}
               value={search} onChange={event => { setSearch(event.target.value); setSelected(null); }} maxLength={CONVERSATION_SEARCH_LIMIT} />
           </label>
-          <label className="omni-inbox__visually-hidden" htmlFor="omni-inbox-order">Orden de actividad</label>
+          <label className="omni-inbox__visually-hidden" htmlFor="omni-inbox-order">{t('Activity order')}</label>
           <select className="omni-inbox__select" id="omni-inbox-order" value={filters.sort ?? 'recent'} onChange={event => changeFilter('sort', event.target.value as ConversationFilters['sort'])}>
-            <option value="recent">Más recientes</option><option value="oldest">Más antiguas</option>
+            <option value="recent">{t('Newest first')}</option><option value="oldest">{t('Oldest first')}</option>
           </select>
-          <button type="button" className="omni-inbox__control" aria-pressed={compact} onClick={()=>setCompact(v=>!v)}>{compact?'Vista detallada':'Vista compacta'}</button>
-          {hasFilters && <button type="button" className="omni-inbox__control" onClick={clearFilters}>Limpiar filtros</button>}
+          <button type="button" className="omni-inbox__control" aria-pressed={compact} onClick={()=>setCompact(v=>!v)}>{compact?t('Detailed view'):t('Compact view')}</button>
+          {hasFilters && <button type="button" className="omni-inbox__control" onClick={clearFilters}>{t('Clear filters')}</button>}
         </div>
         <div className="omni-inbox__filters">
-          <InboxSelect label="Canal" value={filters.channel ?? ''} allLabel="Todos" options={channelOptions} onChange={value => changeFilter('channel', value as ConversationFilters['channel'])} />
-          <InboxSelect label={accountLabel} value={filters.channelInstanceId ?? ''} allLabel="Todas" options={catalogOptions(availableAccounts, filters.channelInstanceId)} onChange={value => changeFilter('channelInstanceId', value)} />
-          <InboxSelect label="Estado" value={filters.status ?? ''} allLabel="Todos" options={statusOptions} onChange={value => changeFilter('status', value as ConversationFilters['status'])} />
+          <InboxSelect label={t('Channel')} value={filters.channel ?? ''} allLabel={t('All')} options={channelOptions.map(([value, label]) => [value, t(label)])} onChange={value => changeFilter('channel', value as ConversationFilters['channel'])} />
+          <InboxSelect label={accountLabel} value={filters.channelInstanceId ?? ''} allLabel={t('All')} options={catalogOptions(locale, availableAccounts, filters.channelInstanceId)} onChange={value => changeFilter('channelInstanceId', value)} />
+          <InboxSelect label={t('Status')} value={filters.status ?? ''} allLabel={t('All')} options={statusOptions.map(([value, label]) => [value, t(label)])} onChange={value => changeFilter('status', value as ConversationFilters['status'])} />
         </div>
-        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:10}}><button type="button" className="omni-inbox__control" aria-expanded={advancedFilters} onClick={()=>setAdvancedFilters(v=>!v)}>{advancedFilters?'Menos filtros':'Más filtros'}</button>{activeKeys.map(key=><button type="button" key={key} className="omni-inbox__pill omni-inbox__tag-action" aria-label={'Quitar filtro: '+filterLabels[key]} onClick={()=>removeFilter(key)}>{filterLabels[key]} <span aria-hidden="true">×</span></button>)}</div>
+        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:10}}><button type="button" className="omni-inbox__control" aria-expanded={advancedFilters} onClick={()=>setAdvancedFilters(v=>!v)}>{advancedFilters?t('Fewer filters'):t('More filters')}</button>{activeKeys.map(key=><button type="button" key={key} className="omni-inbox__pill omni-inbox__tag-action" aria-label={(t('Remove filter:') + ' ')+filterLabels[key]} onClick={()=>removeFilter(key)}>{filterLabels[key]} <span aria-hidden="true">×</span></button>)}</div>
         {advancedFilters&&<div className="omni-inbox__filters">
-          <InboxSelect label="Tipo" value={filters.caseTypeId ?? ''} allLabel="Todos" options={catalogOptions(catalogs.types, filters.caseTypeId)} onChange={value => changeFilter('caseTypeId', value)} />
-          <InboxSelect label="Categoría" value={filters.categoryId ?? ''} allLabel="Todas" options={catalogOptions(catalogs.categories, filters.categoryId)} onChange={value => changeFilter('categoryId', value)} />
-          <InboxSelect label="Seguimiento" value={filters.followUp ?? ''} allLabel="Todos" options={followUpOptions} onChange={value => changeFilter('followUp', value as ConversationFilters['followUp'])} />
-          <InboxSelect label="Etiqueta" value={filters.tag ?? ''} allLabel="Todas" options={[...tagOptions]} onChange={value => changeFilter('tag', value)} />
-          <label className="omni-inbox__field"><span>Etiqueta propia</span>
-            <input className="omni-inbox__input" value={customTagText} maxLength={120} placeholder="Nombre exacto"
+          <InboxSelect label={t('Type')} value={filters.caseTypeId ?? ''} allLabel={t('All')} options={catalogOptions(locale, catalogs.types, filters.caseTypeId)} onChange={value => changeFilter('caseTypeId', value)} />
+          <InboxSelect label={t('Category')} value={filters.categoryId ?? ''} allLabel={t('All')} options={catalogOptions(locale, catalogs.categories, filters.categoryId)} onChange={value => changeFilter('categoryId', value)} />
+          <InboxSelect label={t('Follow-up')} value={filters.followUp ?? ''} allLabel={t('All')} options={followUpOptions.map(([value, label]) => [value, t(label)])} onChange={value => changeFilter('followUp', value as ConversationFilters['followUp'])} />
+          <InboxSelect label={t('Tag')} value={filters.tag ?? ''} allLabel={t('All')} options={[...tagOptions]} onChange={value => changeFilter('tag', value)} />
+          <label className="omni-inbox__field"><span>{t('Custom tag')}</span>
+            <input className="omni-inbox__input" value={customTagText} maxLength={120} placeholder={t('Exact name')}
               onChange={event => { setCustomTagText(event.target.value); setSelected(null); }} />
           </label>
-          {visibleCustomTags.length > 0 && <InboxSelect label="Etiquetas propias visibles" value={selectedCustomTag}
-            allLabel="Seleccionar etiqueta" options={visibleCustomTags.map(tag => [tag, tag])} onChange={value => changeFilter('customTag', value)} />}
+          {visibleCustomTags.length > 0 && <InboxSelect label={t('Visible custom tags')} value={selectedCustomTag}
+            allLabel={t('Select a tag')} options={visibleCustomTags.map(tag => [tag, tag])} onChange={value => changeFilter('customTag', value)} />}
         </div>}
-        {catalogProblem && <p role="status" className="omni-inbox__note" style={{ marginTop: 8 }}>Algunos filtros de catálogo no están disponibles para tu rol.</p>}
+        {catalogProblem && <p role="status" className="omni-inbox__note" style={{ marginTop: 8 }}>{t('Some catalog filters are unavailable for your role.')}</p>}
       </section>
-      <section className="omni-inbox__list" aria-label="Resultados de conversaciones">
+      <section className="omni-inbox__list" aria-label={t('Conversation results')}>
         {(loading || Boolean(page?.rows.length)) && <ConversationTable rows={page?.rows ?? []} loading={loading} catalogs={catalogs}
           onSelect={(row, trigger) => { subjectButton.current = trigger; setSelected(row); }}
           onFilterTag={changeFilter} selectedId={selected?.id ?? null} />}
-        {error && <InboxState title="No se pudieron cargar las conversaciones">
-          <p className="omni-inbox__note">{error}</p><button type="button" className="omni-inbox__control" onClick={() => setListVersion(n => n + 1)}>Reintentar</button>
+        {error && <InboxState title={t('Could not load conversations')}>
+          <p className="omni-inbox__note">{error}</p><button type="button" className="omni-inbox__control" onClick={() => setListVersion(n => n + 1)}>{t('Retry')}</button>
         </InboxState>}
-        {page && page.rows.length === 0 && <InboxState title={page.nextCursor ? 'Sin coincidencias en este tramo' : hasFilters ? 'Ninguna conversación coincide' : 'Todavía no hay conversaciones'}>
-          {page.nextCursor && <p className="omni-inbox__note">Usa Siguiente para seguir buscando en las conversaciones restantes.</p>}
-          {hasFilters && <button type="button" className="omni-inbox__control" onClick={clearFilters}>Limpiar filtros</button>}
+        {page && page.rows.length === 0 && <InboxState title={page.nextCursor ? t('No matches in this batch') : hasFilters ? t('No matching conversations') : t('No conversations yet')}>
+          {page.nextCursor && <p className="omni-inbox__note">{t('Select Next to continue searching the remaining conversations.')}</p>}
+          {hasFilters && <button type="button" className="omni-inbox__control" onClick={clearFilters}>{t('Clear filters')}</button>}
         </InboxState>}
         {page && (page.rows.length > 0 || cursors.length > 0 || page.nextCursor) && <footer className="omni-inbox__pager">
-          <span role="status">{hasTagFilters ? `${page.rows.length} ${page.rows.length === 1 ? 'coincidencia' : 'coincidencias'} en esta página` :
-            page.rows.length > 0 ? `${pageStart}–${pageEnd}${page.totalCount === null ? '' : ` de ${page.totalCount}`}` : `Página ${cursors.length + 1}`}</span>
+          <span role="status">{hasTagFilters ? (page.rows.length === 1 ? t('1 match on this page') : t('{count} matches on this page', { count: page.rows.length })) :
+            page.rows.length > 0 ? (page.totalCount === null ? `${pageStart}–${pageEnd}` : t('{start}–{end} of {total}', { start: pageStart, end: pageEnd, total: page.totalCount })) : t('Page {number}', { number: cursors.length + 1 })}</span>
           <div className="omni-inbox__actions">
-            <button type="button" className="omni-inbox__control" disabled={!cursors.length} onClick={() => setPagination({ key: filterKey, cursors: cursors.slice(0, -1) })}><InboxIcon name="left" />Anterior</button>
+            <button type="button" className="omni-inbox__control" disabled={!cursors.length} onClick={() => setPagination({ key: filterKey, cursors: cursors.slice(0, -1) })}><InboxIcon name="left" />{t('Previous')}</button>
             <button type="button" className="omni-inbox__control" disabled={!page.nextCursor || cursors.includes(page.nextCursor)} onClick={() => {
               if (page.nextCursor) setPagination({ key: filterKey, cursors: [...cursors, page.nextCursor] });
-            }}>Siguiente<InboxIcon name="right" /></button>
+            }}>{t('Next')}<InboxIcon name="right" /></button>
           </div>
         </footer>}
       </section>

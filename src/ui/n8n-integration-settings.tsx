@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { useEffect, useRef, useState } from 'react';
 import { MetadataApiClient } from 'twenty-client-sdk/metadata';
 import { IDS } from '../constants/ids.ts';
@@ -58,22 +59,20 @@ function SecretField({ label, configured, value, clear, disabled, onValue, onCle
     <label className="omni-n8n__field">{label}
       <input type="password" autoComplete="new-password" value={value}
         disabled={disabled || clear} maxLength={512}
-        placeholder={configured ? 'Configurado · deja vacío para conservarlo' : 'Introduce un secreto nuevo'}
+        placeholder={configured ? t('Configured · leave blank to keep it') : t('Enter a new secret')}
         onChange={event => onValue(event.target.value)} />
-      <small>{configured ? 'Hay un valor guardado. No se muestra ni se recupera en claro.' : 'Todavía no hay un valor guardado.'} Usa al menos 16 caracteres sin espacios.</small>
+      <small>{configured ? t('A value is stored. It stays hidden and cannot be retrieved in plain text.') : t('No value has been saved yet.')}{' ' + t('Use at least 16 characters with no spaces.')}</small>
     </label>
     {configured && <label className="omni-n8n__check">
-      <input type="checkbox" checked={clear} disabled={disabled || Boolean(value)} onChange={event => onClear(event.target.checked)} />
-      Eliminar el secreto guardado al guardar
-    </label>}
+      <input type="checkbox" checked={clear} disabled={disabled || Boolean(value)} onChange={event => onClear(event.target.checked)} />{t('Remove the stored secret when saving')}</label>}
   </>;
 }
 
 const validationMessages: Record<string, string> = {
-  INVALID_N8N_ORIGIN: 'Introduce la URL HTTPS pública de n8n, sin credenciales, parámetros ni fragmentos.',
-  INVALID_N8N_FINGERPRINT: 'La huella debe tener 64 caracteres hexadecimales. Copia fingerprint desde el nodo de n8n.',
-  INVALID_N8N_SECRET: 'Los secretos nuevos deben tener entre 16 y 512 caracteres imprimibles, sin espacios.',
-  N8N_SECRET_CLEAR_CONFLICT: 'No puedes sustituir y eliminar un secreto a la vez.',
+  INVALID_N8N_ORIGIN: 'Enter the public n8n HTTPS URL without credentials, parameters, or fragments.',
+  INVALID_N8N_FINGERPRINT: 'The fingerprint must contain 64 hexadecimal characters. Copy the fingerprint field from the n8n node.',
+  INVALID_N8N_SECRET: 'New secrets must contain 16–512 printable characters with no spaces.',
+  N8N_SECRET_CLEAR_CONFLICT: 'Choose whether to replace or remove the secret.',
 };
 
 export function N8nIntegrationSettings() {
@@ -95,7 +94,7 @@ export function N8nIntegrationSettings() {
       if (!active) return;
       setStored(result); setDraft(n8nDraft(result.snapshot));
     }).catch(() => {
-      if (active) setMessage({ error: true, text: 'No se pudieron leer los ajustes de la aplicación. Comprueba el permiso de aplicaciones y la versión instalada de Omnichannel.' });
+      if (active) setMessage({ error: true, text: t('Could not read the app settings. Check the Apps permission and the installed Omnichannel version.') });
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [attempt]);
@@ -109,10 +108,10 @@ export function N8nIntegrationSettings() {
     try { changes = buildN8nChanges(stored.snapshot, draft); }
     catch (error) {
       const code = error instanceof Error ? error.message : '';
-      setMessage({ error: true, text: validationMessages[code] ?? 'Revisa los valores antes de guardar.' });
+      setMessage({ error: true, text: t(validationMessages[code] ?? 'Review the values before saving.') });
       return;
     }
-    if (!changes.length) { setMessage({ error: false, text: 'No hay cambios pendientes.' }); return; }
+    if (!changes.length) { setMessage({ error: false, text: t('No pending changes.') }); return; }
     lock.current = true;
     setSaving(true); setMessage(undefined);
     let completed = 0;
@@ -134,11 +133,11 @@ export function N8nIntegrationSettings() {
         const latest = await readSettings();
         setStored(latest); setDraft(n8nDraft(latest.snapshot));
         setMessage(completed === changes.length
-          ? { error: false, text: 'Ajustes guardados y comprobados en este workspace.' }
-          : { error: true, text: 'Se guardaron ' + completed + ' de ' + changes.length + ' ajustes. Revisa los valores guardados e inténtalo de nuevo.' });
+          ? { error: false, text: t('Settings saved and verified in this workspace.') }
+          : { error: true, text: t('Saved {completed} of {total} settings. Review the saved values and try again.', { completed, total: changes.length }) });
       } catch {
         setStored(undefined); setDraft(undefined);
-        setMessage({ error: true, text: 'No se pudo comprobar el resultado del guardado. Vuelve a cargar los ajustes antes de reintentar.' });
+        setMessage({ error: true, text: t('Could not verify the save. Reload the settings before trying again.') });
       }
       setSaving(false); lock.current = false;
     }
@@ -146,54 +145,52 @@ export function N8nIntegrationSettings() {
 
   const status = stored ? n8nConfigurationStatus(stored.snapshot) : undefined;
   const dirty=Boolean(stored&&draft&&hasN8nDraftChanges(stored.snapshot,draft));
-  return <section className="omni-n8n" aria-label="Integración n8n" aria-busy={loading || saving}>
+  return <section className="omni-n8n" aria-label={t('n8n integration')} aria-busy={loading || saving}>
     <style>{css}</style>
-    <div><h2>Integración n8n</h2><p className="omni-n8n__muted">Autoriza las propuestas de respuesta y configura la reanudación de Wait en este workspace.</p></div>
+    <div><h2>{t('n8n integration')}</h2><p className="omni-n8n__muted">{t('Authorize suggested replies and configure how Wait resumes in this workspace.')}</p></div>
     {message && <p role={message.error ? 'alert' : 'status'} className={message.error ? 'omni-n8n__error' : undefined}>{message.text}</p>}
-    {loading && <p role="status" className="omni-n8n__muted">Leyendo configuración del workspace…</p>}
-    {!loading && (!stored || !draft) && <div><button type="button" className="omni-admin__button" onClick={() => setAttempt(n => n + 1)}>Volver a cargar</button></div>}
+    {loading && <p role="status" className="omni-n8n__muted">{t('Loading workspace settings…')}</p>}
+    {!loading && (!stored || !draft) && <div><button type="button" className="omni-admin__button" onClick={() => setAttempt(n => n + 1)}>{t('Reload')}</button></div>}
     {stored && draft && status && <>
       <dl className="omni-n8n__status">
-        <div><dt>Credencial para propuestas</dt><dd>{status.paired ? 'Huella configurada' : status.proposalConfigured ? 'Clave anterior configurada' : 'Pendiente de emparejar'}</dd></div>
-        <div><dt>URL de Wait</dt><dd>{status.originConfigured ? 'Configurada' : 'Pendiente o no válida'}</dd></div>
-        <div><dt>Header Auth de Wait</dt><dd>{stored.snapshot.waitSecretConfigured ? 'Secreto guardado' : 'Sin secreto guardado'}</dd></div>
+        <div><dt>{t('Credential for suggested replies')}</dt><dd>{status.paired ? t('Fingerprint configured') : status.proposalConfigured ? t('Legacy key configured') : t('Pairing pending')}</dd></div>
+        <div><dt>{t('Wait URL')}</dt><dd>{status.originConfigured ? t('Configured') : t('Pending or invalid')}</dd></div>
+        <div><dt>{t('Wait Header Auth')}</dt><dd>{stored.snapshot.waitSecretConfigured ? t('Secret saved') : t('No secret saved')}</dd></div>
       </dl>
       <section className="omni-n8n__section">
-        <div><h3>Emparejar la credencial Twenty</h3><ol className="omni-n8n__steps">
-          <li>En n8n, selecciona la misma credencial Twenty API que usas para los mensajes.</li>
-          <li>Ejecuta <strong>Connection → Get Credential Fingerprint</strong> en el nodo Omnichannel.</li>
-          <li>Copia el campo <strong>fingerprint</strong> y guárdalo aquí. Repite el paso si rotas la API key.</li>
+        <div><h3>{t('Pair the Twenty credential')}</h3><ol className="omni-n8n__steps">
+          <li>{t('In n8n, select the same Twenty API credential you use for messages.')}</li>
+          <li>{t('Run') + ' '}<strong>Connection → Get Credential Fingerprint</strong>{' ' + t('in the Omnichannel node.')}</li>
+          <li>{t('Copy the') + ' '}<strong>fingerprint</strong>{' ' + t('field and save it here. Repeat this step if you rotate the API key.')}</li>
         </ol></div>
-        <label className="omni-n8n__field">Huella de la credencial
-          <input value={draft.fingerprint} disabled={saving} maxLength={80} spellCheck={false} autoComplete="off" placeholder="64 caracteres hexadecimales" onChange={event => patch('fingerprint', event.target.value)} />
-          <small>No introduzcas la API key. La huella autoriza la prueba derivada por el nodo; no sustituye al token de Twenty.</small>
+        <label className="omni-n8n__field">{t('Credential fingerprint')}<input value={draft.fingerprint} disabled={saving} maxLength={80} spellCheck={false} autoComplete="off" placeholder={t('64 hexadecimal characters')} onChange={event => patch('fingerprint', event.target.value)} />
+          <small>{t('Enter only the fingerprint. It authorizes verification of the proof generated by the node. The Twenty token is still required.')}</small>
         </label>
       </section>
       <section className="omni-n8n__section">
-        <div><h3>Revisión y envío desde Twenty</h3><p className="omni-n8n__muted">Configura Wait con On Webhook Call, POST y Header Auth. Usa la cabecera X-Omnichannel-Webhook-Secret con el mismo secreto.</p></div>
-        <label className="omni-n8n__field">URL base de n8n
-          <input type="url" value={draft.origin} disabled={saving} maxLength={512} placeholder="https://n8n.example.com" onChange={event => patch('origin', event.target.value)} />
-          <small>URL HTTPS pública que sirve las rutas webhook-waiting de n8n.</small>
+        <div><h3>{t('Review and send from Twenty')}</h3><p className="omni-n8n__muted">{t('Configure Wait with On Webhook Call, POST, and Header Auth. Use the same secret in the X-Omnichannel-Webhook-Secret header.')}</p></div>
+        <label className="omni-n8n__field">{t('n8n base URL')}<input type="url" value={draft.origin} disabled={saving} maxLength={512} placeholder="https://n8n.example.com" onChange={event => patch('origin', event.target.value)} />
+          <small>{t('Public HTTPS URL that serves the n8n webhook-waiting routes.')}</small>
         </label>
-        <SecretField label="Secreto de Wait de n8n" configured={stored.snapshot.waitSecretConfigured}
+        <SecretField label={t('n8n Wait secret')} configured={stored.snapshot.waitSecretConfigured}
           value={draft.waitSecret} clear={draft.clearWaitSecret} disabled={saving}
           onValue={value => patch('waitSecret', value)} onClear={value => patch('clearWaitSecret', value)} />
       </section>
       <details className="omni-n8n__details">
-        <summary>Compatibilidad con integraciones anteriores</summary>
+        <summary>{t('Compatibility with legacy integrations')}</summary>
         <div className="omni-n8n__section">
-          <p className="omni-n8n__muted">La clave anterior de propuestas solo se necesita si todavía envías X-Omnichannel-Proposal-Key con un secreto manual. No es necesaria para el nodo actual emparejado mediante huella.</p>
-          <SecretField label="Clave de integración anterior" configured={stored.snapshot.legacySecretConfigured}
+          <p className="omni-n8n__muted">{t('The legacy proposal key is needed only if you still send X-Omnichannel-Proposal-Key with a manually configured secret. The current node pairs using a fingerprint.')}</p>
+          <SecretField label={t('Legacy integration key')} configured={stored.snapshot.legacySecretConfigured}
             value={draft.legacySecret} clear={draft.clearLegacySecret} disabled={saving}
             onValue={value => patch('legacySecret', value)} onClear={value => patch('clearLegacySecret', value)} />
         </div>
       </details>
       <div className="omni-n8n__actions">
-        <button type="button" className="omni-admin__button omni-admin__button--primary" disabled={saving||!dirty} onClick={() => void save()}>{saving ? 'Guardando…' : 'Guardar ajustes'}</button>
-        <button type="button" className="omni-admin__button" disabled={saving||!dirty} onClick={() => { setDraft(n8nDraft(stored.snapshot)); setMessage(undefined); }}>Descartar cambios</button>
-        <span role="status" className="omni-n8n__muted">{dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span>
+        <button type="button" className="omni-admin__button omni-admin__button--primary" disabled={saving||!dirty} onClick={() => void save()}>{saving ? t('Saving…') : t('Save settings')}</button>
+        <button type="button" className="omni-admin__button" disabled={saving||!dirty} onClick={() => { setDraft(n8nDraft(stored.snapshot)); setMessage(undefined); }}>{t('Discard changes')}</button>
+        <span role="status" className="omni-n8n__muted">{dirty?t('Unsaved changes'):t('No pending changes')}</span>
       </div>
-      <p className="omni-n8n__muted">El estado anterior refleja los valores guardados, no una prueba de conectividad. Para probar de extremo a extremo, registra una propuesta de prueba y revisa su ejecución de Wait antes de utilizar un envío real.</p>
+      <p className="omni-n8n__muted">{t('The status above reflects saved values. To verify the connection end to end, submit a test proposal and review its Wait execution before sending a real reply.')}</p>
     </>}
   </section>;
 }

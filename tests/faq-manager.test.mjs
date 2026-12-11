@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { filterFaqs } from '../src/lib/faq-manager.ts';
+import { editorFromFaq, faqEditorPayload, filterFaqs, unansweredFaqFilter, unansweredFaqs } from '../src/lib/faq-manager.ts';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
@@ -15,6 +15,118 @@ test('FAQ filters combine scope, standard tag and a literal custom tag', () => {
   assert.deepEqual(filterFaqs(rows, {
     query: '', scope: 'GENERAL', status: 'all', language: 'all', tag: 'URGENTE', customTag: 'verano',
   }).map(faq => faq.id), ['matching']);
+});
+
+test('only unanswered records appear in the pending list', () => {
+  const rows = [
+    { id: 'published', status: 'PUBLISHED', answer: 'Published answer' },
+    { id: 'draft', status: 'DRAFT', answer: null },
+    { id: 'archived', status: 'ARCHIVED', answer: null },
+    { id: 'legacy', status: null, answer: null },
+    { id: 'pending', status: 'UNANSWERED', answer: null },
+  ];
+  const options = { query: '', scope: 'all', language: 'all' };
+  assert.deepEqual(filterFaqs(rows, { ...options, status: 'all' }).map(faq => faq.id),
+    ['published', 'draft', 'archived', 'legacy']);
+  assert.deepEqual(filterFaqs(rows, { ...options, status: 'active' }).map(faq => faq.id),
+    ['published', 'draft', 'legacy']);
+  assert.deepEqual(unansweredFaqs(rows, 'recent').map(faq => faq.id), ['pending']);
+});
+
+test('pending question order handles secondary sorts, ties and missing tracking data', () => {
+  const pending = { status: 'UNANSWERED' };
+  const rows = Object.freeze([
+    { ...pending, id: 'undated-b', preguntado: -5, ultima: 'invalid' },
+    { ...pending, id: 'tied-b', preguntado: 3, ultima: '2026-01-15T12:00:00Z' },
+    { ...pending, id: 'older-frequent', preguntado: 8, ultima: '2025-12-30T12:00:00Z' },
+    { ...pending, id: 'missing-date', preguntado: 10, ultima: null },
+    { ...pending, id: 'recent', preguntado: 1, ultima: '2026-01-20T12:00:00Z' },
+    { ...pending, id: 'tied-a', preguntado: 3, ultima: '2026-01-15T13:00:00+01:00' },
+    { ...pending, id: 'less-frequent', preguntado: 2, ultima: '2026-01-15T12:00:00Z' },
+    { ...pending, id: 'older-tie', preguntado: 3, ultima: '2026-01-10T12:00:00Z' },
+    { ...pending, id: 'undated-a' },
+  ]);
+  assert.deepEqual(unansweredFaqs(rows, 'recent').map(faq => faq.id), [
+    'recent', 'tied-a', 'tied-b', 'less-frequent', 'older-tie', 'older-frequent',
+    'missing-date', 'undated-a', 'undated-b',
+  ]);
+  assert.deepEqual(unansweredFaqs(rows, 'frequency').map(faq => faq.id), [
+    'missing-date', 'older-frequent', 'tied-a', 'tied-b', 'older-tie',
+    'less-frequent', 'recent', 'undated-a', 'undated-b',
+  ]);
+});
+
+test('answering a pending FAQ publishes it and preserves existing editorial fields', () => {
+  const faq = {
+    id: 'pending', question: 'Where do I sign?', answer: null, status: 'UNANSWERED',
+    language: 'EN', categoryId: 'original', variants: 'Where can I sign?',
+    scopeTags: ['GENERAL', 'CAMPUS'], tags: ['FRECUENTE'], customTags: ['Campus A'],
+    sourceUrl: 'https://example.com/guide', updatedByReference: 'Editorial team',
+    revision: 3, lastSyncedAt: '2026-01-10T12:00:00Z',
+    preguntado: 5, ultima: '2026-01-15T12:00:00Z',
+  };
+  const editor = { ...editorFromFaq(faq, 'ES'), question: ' Where can I sign the form? ',
+    categoryId: 'forms', answer: ' Sign the last page. ' };
+  const { publishedAt, ...fields } = faqEditorPayload(editor, faq);
+  assert.equal(new Date(publishedAt).toISOString(), publishedAt);
+  assert.deepEqual(fields, {
+    question: 'Where can I sign the form?', answer: 'Sign the last page.',
+    status: 'PUBLISHED', categoryId: 'forms', language: 'EN', variants: faq.variants,
+    scopeTags: faq.scopeTags, tags: faq.tags, customTags: faq.customTags,
+    sourceUrl: faq.sourceUrl, updatedByReference: faq.updatedByReference,
+  });
+  assert.throws(() => faqEditorPayload({ ...editor, answer: '  ' }, faq), /QUESTION_ANSWER_REQUIRED/);
+  assert.deepEqual(faqEditorPayload(editor, { ...faq, publishedAt }), fields);
+});
+
+test('the FAQ manager connects both pending orders and initializes tracking on creation', () => {
+  const manager = read('src/ui/faq-manager-page.tsx');
+  const pending = read('src/ui/faq-unanswered-list.tsx');
+  assert.match(manager, /tab === 'unanswered' \? <UnansweredFaqList/);
+  assert.match(pending, /rows = useMemo\(\(\) => unansweredFaqs\(faqs, order\)/);
+  assert.match(pending, /option value="recent"/);
+  assert.match(pending, /option value="frequency"/);
+  assert.match(pending, /new RestApiClient\(\)/);
+  assert.doesNotMatch(pending, /runAs:/);
+  assert.match(pending, /status: 'UNANSWERED' as const, preguntado: 1, ultima: new Date\(\).toISOString\(\)/);
+  assert.match(pending, /api\.post\('\/rest\/supportFaqs', payload\)/);
+});
+
+test('pending mutation filter binds the exact record ID and current unanswered status', () => {
+  const id = 'a7ded9e3-d3df-4e51-98ae-f6fdc63c4116';
+  assert.equal(unansweredFaqFilter(id), `and(id[eq]:"${id}",status[eq]:"UNANSWERED")`);
+  assert.throws(() => unansweredFaqFilter('invalid-id'), /FAQ_NOT_FOUND/);
+});
+
+test('pending replies and discards filter the collection mutation and check the returned record', () => {
+  const pending = read('src/ui/faq-unanswered-list.tsx');
+  const readPending = pending.match(/async function readPending\b[\s\S]+?\n  }/)?.[0] ?? '';
+  assert.match(readPending, /faqFromRestResponse\(await api\.get\(path, .+, id\)/);
+  assert.match(readPending, /if \(current.status !== 'UNANSWERED'\) \{[^}]*throw new Error\('FAQ_ALREADY_RESOLVED'\)/);
+
+  const save = pending.match(/async function save\b[\s\S]+?\n  }/)?.[0] ?? '';
+  assert.match(save, /const current = await readPending\(api, path, dialog.id\);/);
+  assert.match(save, /await api\.patch[^\n]*\('\/rest\/supportFaqs',/);
+  assert.match(save, /query: \{ filter: unansweredFaqFilter\(current.id\),/);
+  assert.match(save, /updateSupportFaqs\?\.find\(row => row.id === current.id\)/);
+  assert.match(save, /if \(!saved\) \{[^}]*throw new Error\('FAQ_UPDATE_NOT_CONFIRMED'\)/);
+
+  const discard = pending.match(/async function discard\b[\s\S]+?\n  }/)?.[0] ?? '';
+  assert.match(discard, /await api\.delete[^\n]*\('\/rest\/supportFaqs',/);
+  let previous = -1;
+  for (const step of [
+    'const result = await openCommandConfirmationModal(',
+    "if (result !== 'confirm') return;",
+    'await api.delete',
+    'query: { filter: unansweredFaqFilter(faq.id), soft_delete: true }',
+    'response.data?.deleteSupportFaqs?.some(row => row.id === faq.id)',
+    "throw new Error('FAQ_DELETE_NOT_CONFIRMED')",
+    'onChange(faq.id, null);',
+  ]) {
+    const position = discard.indexOf(step);
+    assert(position > previous, 'Expected discard step in order: ' + step);
+    previous = position;
+  }
 });
 
 test('FAQ manager remains an installed standalone page without app-owned sidebar entries', () => {
@@ -55,8 +167,7 @@ test('FAQ editor preserves existing fields and uses safe archive state', () => {
   for (const status of ['DRAFT','PUBLISHED','ARCHIVED']) assert(ui.includes(status));
   assert(ui.includes("faq.status === 'ARCHIVED' ? 'DRAFT' : 'ARCHIVED'"));
   assert(ui.includes("isPublished ? 'DRAFT' : 'PUBLISHED'"));
-  assert(!ui.includes('api.delete('));
-  assert(!ui.includes('RestApiClient().delete('));
+  assert.doesNotMatch(ui, /\b(?:api|new RestApiClient\(\))\.delete\(/);
   assert(rest.includes("faq.categoryId ?? ''"));
 });
 
@@ -65,7 +176,7 @@ test('FAQ actions use an accessible toggle, icons and native side panel', () => 
   for (const key of [
     'role="switch"',
     'aria-checked={isPublished}',
-    '<span>Activa</span>',
+    "<span>{t('Enabled')}</span>",
     '<ActionIcon icon="edit" />',
     'SidePanelPages.ViewFrontComponent',
     "objectNameSingular: 'supportFaq'",

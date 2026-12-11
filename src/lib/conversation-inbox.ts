@@ -3,37 +3,37 @@ import { fetchAllRestRecords } from './rest-collections.ts';
 import { hasTag, readTag } from './tag-values.ts';
 
 export const conversationChannels = {
-  EMAIL: 'Correo',
+  EMAIL: 'Email',
   WHATSAPP: 'WhatsApp',
   INSTAGRAM: 'Instagram',
   TELEGRAM: 'Telegram',
-  PHONE: 'Llamadas',
+  PHONE: 'Calls',
 } as const;
 
 export const conversationStatuses = {
-  NEW: 'Nueva',
-  IN_PROGRESS: 'En curso',
-  WAITING_CUSTOMER: 'Esperando al cliente',
-  HUMAN_REQUIRED: 'Pendiente humano',
-  WAITING_INTERNAL: 'Gestión interna',
-  RESOLVED: 'Resuelta',
-  CLOSED: 'Cerrada',
-  AUTOMATED: 'Automática',
-  INFORMATIONAL: 'Informativa',
+  NEW: 'New',
+  IN_PROGRESS: 'In progress',
+  WAITING_CUSTOMER: 'Waiting for the customer',
+  HUMAN_REQUIRED: 'Needs human assistance',
+  WAITING_INTERNAL: 'Internal review',
+  RESOLVED: 'Resolved',
+  CLOSED: 'Closed',
+  AUTOMATED: 'Automatic',
+  INFORMATIONAL: 'Informational',
 } as const;
 
 export const conversationFollowUps = {
-  NONE: 'Sin seguimiento',
-  REQUIRED: 'Requiere seguimiento',
-  SCHEDULED: 'Programado',
-  WAITING_RESPONSE: 'Esperando respuesta',
-  IN_PROGRESS: 'En seguimiento',
-  COMPLETED: 'Completado',
-  CANCELLED: 'Cancelado',
+  NONE: 'No follow-up',
+  REQUIRED: 'Needs follow-up',
+  SCHEDULED: 'Scheduled',
+  WAITING_RESPONSE: 'Waiting for a reply',
+  IN_PROGRESS: 'Following up',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Canceled',
 } as const;
 
 export const conversationTagLabels: Readonly<Record<string, string>> = {
-  URGENT: 'Urgente', REPEAT: 'Repetida', VIP: 'VIP', ESCALATED: 'Escalada', FOLLOWUP: 'Seguimiento',
+  URGENT: 'Urgent', REPEAT: 'Repeated', VIP: 'VIP', ESCALATED: 'Escalated', FOLLOWUP: 'Follow-up',
 };
 
 export type ConversationChannel = keyof typeof conversationChannels;

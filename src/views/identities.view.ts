@@ -1,7 +1,7 @@
 import { defineView } from 'twenty-sdk/define';
 import { IDS } from '../constants/ids.ts';
 export default defineView({
-  universalIdentifier: IDS.VIEW_IDENTITIES, name: 'Identidades externas',
+  universalIdentifier: IDS.VIEW_IDENTITIES, name: 'External identities',
   objectUniversalIdentifier: IDS.EXT_IDENTITY_OBJECT, icon: 'IconFingerprint', position: 0,
   fields: [
     {universalIdentifier: IDS.VIEWCOL_IDENTITY_USERID, fieldMetadataUniversalIdentifier: IDS.EXT_IDENTITY_USERID, position: 0, isVisible: true, size: 240},

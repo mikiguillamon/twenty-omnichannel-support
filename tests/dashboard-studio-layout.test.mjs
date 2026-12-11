@@ -131,11 +131,11 @@ test('Studio integrates persistent coordinates, a reversible gesture preview and
   assert.match(ui,/layoutDashboard\(/);
   assert.match(ui,/canvasActionAtCell\(/);
   assert.match(ui,/gesturePreview/);
-  assert.match(ui,/Aplicar al dashboard/);
+  assert.match(ui,/t\('Apply to dashboard'\)/);
   assert.match(ui,/pendingPositions\?\.get\(w.id\)/);
-  assert.match(ui,/Deshacer/);
-  assert.match(ui,/Rehacer/);
-  assert.match(ui,/Columna inicial/);
-  assert.match(ui,/Fila inicial/);
+  assert.match(ui,/aria-label=\{t\('Undo'\)\}/);
+  assert.match(ui,/aria-label=\{t\('Redo'\)\}/);
+  assert.match(ui,/t\('Starting column'\)/);
+  assert.match(ui,/t\('Starting row'\)/);
   assert.doesNotMatch(ui,/\(x-start\.startX\)\/72/);
 });

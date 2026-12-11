@@ -3,7 +3,7 @@ import { IDS } from '../constants/ids.ts';
 
 export default definePageLayout({
   universalIdentifier:IDS.LAYOUT_SUPPORT_HOME,
-  name:'Dashboards Omnichannel',type:'STANDALONE_PAGE',
+  name:'Omnichannel dashboards',type:'STANDALONE_PAGE',
   tabs:[{universalIdentifier:IDS.LAYOUT_SUPPORT_HOME_TAB,title:'Dashboards',icon:'IconLayoutDashboard',position:0,
     layoutMode:PageLayoutTabLayoutMode.VERTICAL_LIST,
     widgets:[
