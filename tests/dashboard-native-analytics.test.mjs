@@ -37,6 +37,34 @@ test('the answers widget uses the complete native partition and excludes empty a
   assert.deepEqual(result.summary.points,[{name:'Norte',value:null},{name:'Sur',value:null}]);
 });
 
+test('a summary chart starts its grouped read before the independent total returns',async()=>{
+  const plan=createNativePlan(source,{...base('donut'),groupBy:'branch'},all);
+  const calls=[];
+  let releaseTotal;
+  const total=new Promise(resolve=>{releaseTotal=resolve;});
+  const running=plan.execute({get(_path,{query}){
+    const grouped=JSON.parse(query.group_by).length>0;
+    calls.push(grouped?'groups':'total');
+    return grouped?Promise.resolve([row(['NORTH'],4),row(['SOUTH'],2)]):total;
+  }});
+  const started=[...calls];
+  releaseTotal([row([],6)]);
+  const {summary}=await running;
+  assert.deepEqual(started,['total','groups']);
+  assert.equal(summary.total,6);
+  assert.deepEqual(summary.points,[{name:'Norte',value:4},{name:'Sur',value:2}]);
+});
+
+test('an optional grouped response cannot turn an empty chart into an error',async()=>{
+  const plan=createNativePlan(source,{...base('donut'),groupBy:'branch'},all);
+  const {summary}=await plan.execute({async get(_path,{query}){
+    if(JSON.parse(query.group_by).length)throw Error('group request failed');
+    return [row([],0)];
+  }});
+  assert.equal(summary.total,0);
+  assert.deepEqual(summary.points,[]);
+});
+
 test('multiple survey averages run in Twenty across more than 3000 records without record reads',async()=>{
   const plan=createNativePlan(source,{...base('analysis'),query:{...defaultAnalysisQuery(),metrics}},all);
   assert(plan);
