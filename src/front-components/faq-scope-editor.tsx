@@ -1,3 +1,5 @@
+import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from '../ui/workspace-appearance-context.tsx';
+import { workspacePrimary } from '../lib/workspace-appearance.ts';
 import { useEffect, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent, PageLayoutType } from 'twenty-sdk/define';
@@ -16,11 +18,12 @@ function faqRecord(raw: unknown): Faq | null {
 
 function FaqScopeEditor() {
   const [faqId] = useSelectedRecordIds();
-  return <SelectedFaqScopeEditor key={faqId} faqId={faqId} />;
+  return <WorkspaceAppearanceBoundary><SelectedFaqScopeEditor key={faqId} faqId={faqId} /></WorkspaceAppearanceBoundary>;
 }
 
 function SelectedFaqScopeEditor({ faqId }: { faqId: string | undefined }) {
   const dark = useColorScheme() === 'dark';
+  const theme = useWorkspaceAppearance()?.theme;
   const [scopes, setScopes] = useState<string[] | null>(null);
   const [input, setInput] = useState('');
   const [error, setError] = useState('');
@@ -86,7 +89,7 @@ function SelectedFaqScopeEditor({ faqId }: { faqId: string | undefined }) {
       <button type="submit" disabled={!canEdit||!input.trim()}>{t('Add')}</button>
       <button type="button" disabled={!canEdit||scopes?.includes(GENERAL_FAQ_SCOPE)} onClick={()=>{if(scopes){setScopes([...scopes,GENERAL_FAQ_SCOPE]);setFeedback('');}}}>General</button>
     </form>
-    <div><button type="button" disabled={!canEdit} onClick={()=>void save()}>{saving?t('Saving…'):t('Save scope')}</button></div>
+    <div><button type="button" style={theme?.accent ? workspacePrimary(theme, '#485BFA') : undefined} disabled={!canEdit} onClick={()=>void save()}>{saving?t('Saving…'):t('Save scope')}</button></div>
     {error && <p role="alert" style={{color:dark?'#FDA4AF':'#B91C1C'}}>{error}</p>}
     {feedback && <p role="status" style={{fontSize:13,color:muted}}>{feedback}</p>}
   </section>;

@@ -1,4 +1,5 @@
 export const dashboardStyles = `
+.omni-dashboard__icon { color: var(--omni-icon-color, currentColor); }
 .omni-dashboard {
   container: omni-dashboard / inline-size;
   --omni-hover: color-mix(in srgb, var(--omni-accent) 7%, transparent);

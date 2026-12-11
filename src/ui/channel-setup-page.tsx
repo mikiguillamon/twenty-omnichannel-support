@@ -1,3 +1,5 @@
+import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
+import { workspacePrimary } from '../lib/workspace-appearance.ts';
 import { useEffect, useRef, useState } from 'react';
 import { t, useColorScheme } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
@@ -5,6 +7,11 @@ import { addChannel, destroyDisabledChannel, getChannels, isValidCode, normalize
 import type { ChannelStatus, ChannelType, SupportChannel } from '../lib/support-channels.ts';
 
 export function ChannelSetup() {
+  return <WorkspaceAppearanceBoundary><ChannelSetupContent /></WorkspaceAppearanceBoundary>;
+}
+
+function ChannelSetupContent() {
+  const theme=useWorkspaceAppearance()?.theme;
   const dark=useColorScheme()==='dark';
   const [rows,setRows]=useState<SupportChannel[]>([]);
   const [loading,setLoading]=useState(true);
@@ -106,7 +113,7 @@ export function ChannelSetup() {
   const visible=filterChannels(rows,{query,status:statusFilter,type:typeFilter});
   const statusLabels={ACTIVE:t('Active'),PAUSED:t('Paused'),DISABLED:t('Disabled')};
   const healthLabels:Record<string,string>={UNKNOWN:t('No information'),HEALTHY:t('Healthy'),WARNING:t('Warning'),CRITICAL:t('Critical')};
-  const primary={...button,background:'#4354CB',borderColor:'#4354CB',color:'#fff'};
+  const primary={...button,...workspacePrimary(theme,'#4354CB')};
   return <div style={{padding:'20px 22px 24px',background:canvas,color:fg,fontFamily:'inherit',minHeight:'100%',display:'flex',flexDirection:'column',gap:18}}>
     <header style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:12,flexWrap:'wrap'}}><div><h1 style={{fontSize:22,fontWeight:650,margin:0,letterSpacing:'-0.02em'}}>{t('Channels')}</h1><p style={{fontSize:13,color:muted}}>{t('Manage mailboxes and numbers in this workspace.')}</p></div><button type="button" style={primary} aria-expanded={createOpen} disabled={busy||loading||readError} onClick={()=>setCreateOpen(v=>!v)}>{createOpen?t('Close form'):t('+ New channel')}</button></header>
     {error&&<p role="alert" style={{color:dark?'#FCA5A5':'#B91C1C',margin:0}}>{error}</p>}

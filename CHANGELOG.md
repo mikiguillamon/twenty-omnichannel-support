@@ -1,3 +1,8 @@
+## 2.5.0 — Apariencia por workspace
+
+- Configura el color principal y la paleta desde **Administración Omnichannel → Espacio de trabajo → Apariencia del espacio de trabajo**. Los dashboards y las demás pantallas de Omnichannel comparten esa configuración en el mismo workspace.
+- Elige colores predefinidos o personalizados. Si un widget tiene un color o una paleta propios, sigue aplicándolos.
+
 ## 2.4.0 — Paginación, visibilidad y colores de los dashboards
 
 - Activa o desactiva la paginación y elige cuántos elementos muestra cada página desde el panel de Estilo del widget.

@@ -30,7 +30,7 @@ export const conversationThreadStyles = `
   text-decoration: none; background: var(--thread-bg); cursor: pointer; box-sizing: border-box;
 }
 .omni-thread .omni-thread-button:hover { background: var(--thread-surface); }
-.omni-thread .omni-thread-button[data-tone="primary"] { color: #fff; background: var(--thread-action); border-color: transparent; }
+.omni-thread .omni-thread-button[data-tone="primary"] { color: var(--thread-action-text, #fff); background: var(--thread-action); border-color: transparent; }
 .omni-thread .omni-thread-button[data-tone="primary"]:hover { filter: brightness(1.14); }
 .omni-thread .omni-thread-button[data-tone="danger"] { color: var(--thread-danger); }
 .omni-thread .omni-thread-button:disabled { opacity: .56; cursor: default; }

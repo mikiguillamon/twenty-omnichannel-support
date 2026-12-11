@@ -20,7 +20,7 @@ export function DashboardPaletteEditor({ value, inherited, dark, onChange, style
 }) {
   const { field, btn } = styles;
   const options = [
-    ['auto', inherited ? t('Use dashboard palette') : t('Automatic')],
+    ['auto', inherited ? t('Use workspace palette') : t('Automatic')],
     ['ocean', t('Ocean')], ['forest', t('Forest')], ['warm', t('Warm')],
     ['mono', t('Monochrome')], ['custom', t('Custom palette')],
   ] as const;
@@ -60,7 +60,7 @@ export function DashboardPaletteEditor({ value, inherited, dark, onChange, style
   </div>;
 }
 
-export function DashboardThemeEditor({ theme, dark = false, onChange, styles }: {
+export function WorkspaceColorFields({ theme, dark = false, onChange, styles }: {
   theme?: DashboardTheme;
   dark?: boolean;
   onChange: (theme: DashboardTheme | undefined) => void;
@@ -74,9 +74,7 @@ export function DashboardThemeEditor({ theme, dark = false, onChange, styles }: 
   const accent = theme?.accent ?? '';
   const preset = presets.find(([color]) => color.toLowerCase() === accent.toLowerCase())?.[0];
   const change = (patch: Partial<DashboardTheme>) => onChange(normalizeDashboardTheme({ ...theme, ...patch }));
-  return <details>
-    <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600, paddingBlock: 5 }}>{t('Dashboard colors')}</summary>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 14, marginTop: 8 }}>
+  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 14 }}>
       <div style={{ display: 'grid', alignContent: 'start', gap: 7 }}>
         <label style={{ fontSize: 12 }}>{t('Primary color')}
           <select aria-label={t('Primary color')} style={field} value={accent ? preset ?? 'custom' : ''} onChange={event => {
@@ -93,12 +91,11 @@ export function DashboardThemeEditor({ theme, dark = false, onChange, styles }: 
           <span style={{ fontSize: 12 }}>{(accent || DEFAULT_DASHBOARD_ACCENT).toUpperCase()}</span>
           {accent && <button type="button" style={btn} onClick={() => change({ accent: '' })}>{t('Reset')}</button>}
         </div>
-        <p style={{ margin: 0, fontSize: 12 }}>{t('Default color for dashboard buttons and single-series charts.')}</p>
+        <p style={{ margin: 0, fontSize: 12 }}>{t('Default color for Omnichannel buttons, icons, and single-series charts.')}</p>
       </div>
       <div>
         <DashboardPaletteEditor value={{ palette: theme?.palette ?? 'auto', customColors: theme?.customColors }} dark={dark} onChange={change} styles={styles} />
         <p style={{ margin: '7px 0 0', fontSize: 12 }}>{t('Colors for charts with multiple categories or series.')}</p>
       </div>
-    </div>
-  </details>;
+  </div>;
 }

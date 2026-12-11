@@ -10,7 +10,7 @@ const paths = {
   grip: 'M9 5h.02M15 5h.02M9 12h.02M15 12h.02M9 19h.02M15 19h.02',
 };
 export function DashboardIcon({name}: {name: keyof typeof paths}){
-  return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+  return <svg className={name==='rise'||name==='fall'?undefined:'omni-dashboard__icon'} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
     strokeWidth={name==='grip'?3:1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={paths[name]}/>
   </svg>;

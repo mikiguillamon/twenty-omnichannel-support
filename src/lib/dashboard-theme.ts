@@ -40,17 +40,18 @@ export function appearanceWithDashboardTheme(
   const appearance = widget.appearance ?? defaultAppearance();
   const chart = normalizeChartPresentation(appearance.chart);
   const widgetPalette = chart.palette !== 'auto';
-  const themePalette = theme.palette && theme.palette !== 'auto';
   const query = widget.query;
   const multiColor = widget.kind === 'donut'
     || (widget.kind === 'analysis' && query && analysisVisual(query) !== 'kpis'
       && (query.mode === 'metrics' || query.mode === 'grouped') && query.metrics.length > 1);
-  const accent = appearance.accent || (!widgetPalette && !(multiColor && themePalette) ? theme.accent : '') || '';
-  if (!accent && !themePalette) return widget.appearance;
+  const inheritedPalette = !widgetPalette && multiColor && theme.palette && theme.palette !== 'auto';
+  const usesKpiTextColor = appearance.foreground && (widget.kind === 'kpi' || (query && analysisVisual(query) === 'kpis'));
+  const accent = appearance.accent || (!widgetPalette && !inheritedPalette && !usesKpiTextColor ? theme.accent : '') || '';
+  if (accent === appearance.accent && !inheritedPalette) return widget.appearance;
   return {
     ...appearance,
     accent,
-    chart: !widgetPalette && themePalette ? { ...chart, ...normalizeChartPalette(theme) } : chart,
+    chart: inheritedPalette ? { ...chart, ...normalizeChartPalette(theme) } : chart,
   };
 }
 

@@ -78,6 +78,7 @@ export type DashboardWidget = {
 export type Dashboard = {
   id: string; title: string; description: string; icon: string; period: Period;
   widgets: DashboardWidget[]; isDefault: boolean; updatedAt: string;
+  /** Retained for backups of dashboards created in 2.4. The workspace supplies the active theme. */
   theme?: DashboardTheme;
 };
 export type StoredDashboard = { settingId: string|null; dashboard: Dashboard; storage?: 'dedicated'|'legacy' };
