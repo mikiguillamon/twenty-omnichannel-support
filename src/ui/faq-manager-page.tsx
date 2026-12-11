@@ -1,3 +1,5 @@
+import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
+import { workspacePrimary } from '../lib/workspace-appearance.ts';
 import { faqErrorMessage } from './faq-error-message.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
@@ -29,6 +31,7 @@ type FaqSidePanelProps = { recordId: string | null };
 function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
   const faqLanguage = faqLanguageForLocale(useLocale());
   const dark = useColorScheme() === 'dark';
+  const theme = useWorkspaceAppearance()?.theme;
   const [editor, setEditor] = useState<FaqEditor | null>(null);
   const [previousFaq, setPreviousFaq] = useState<SupportFaq | undefined>(undefined);
   const [categories, setCategories] = useState<SupportFaqCategory[]>([]);
@@ -42,7 +45,7 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
   const surface = dark ? '#252B34' : '#FFFFFF';
   const fieldStyle = { ...inputBase, background: surface, color: fg, border: '1px solid ' + border };
   const buttonStyle = { border: '1px solid ' + border, background: surface, color: fg, padding: '8px 12px', borderRadius: 7, cursor: 'pointer', fontSize: 13 };
-  const primaryStyle = { ...buttonStyle, color: '#fff', background: '#485BFA', borderColor: '#485BFA' };
+  const primaryStyle = { ...buttonStyle, ...workspacePrimary(theme, '#485BFA') };
 
   useEffect(() => {
     let live = true;
@@ -203,6 +206,7 @@ function ActionIcon({ icon }: { icon: 'edit' | 'archive' | 'restore' }) {
 function FaqManager({ frontComponentId }: { frontComponentId: string }) {
   const locale = useLocale();
   const dark = useColorScheme() === 'dark';
+  const theme = useWorkspaceAppearance()?.theme;
   const [faqs, setFaqs] = useState<SupportFaq[]>([]);
   const [categories, setCategories] = useState<SupportFaqCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -232,7 +236,7 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
   const background = dark ? '#1A2028' : '#F9FAFC';
   const fieldStyle = { ...inputBase, background: surface, color: fg, border: '1px solid ' + border };
   const buttonStyle = { border: '1px solid ' + border, background: surface, color: fg, padding: '8px 12px', borderRadius: 7, cursor: 'pointer', fontSize: 13 };
-  const primaryStyle = { ...buttonStyle, color: '#fff', background: '#485BFA', borderColor: '#485BFA' };
+  const primaryStyle = { ...buttonStyle, ...workspacePrimary(theme, '#485BFA') };
   const cardStyle = { border: '1px solid ' + border, borderRadius: 9, background: surface, padding: '15px 18px' };
 
   useEffect(() => {
@@ -461,7 +465,7 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
                   }}>
                   <span aria-hidden="true" style={{
                     position: 'relative', display: 'inline-block', height: 20, width: 36,
-                    borderRadius: 20, background: isPublished ? '#4C5DFF' : dark ? '#606878' : '#CDD3DD',
+                    borderRadius: 20, background: isPublished ? theme?.accent ?? '#4C5DFF' : dark ? '#606878' : '#CDD3DD',
                     transition: 'background-color 0.15s ease',
                   }}>
                     <span style={{
@@ -508,9 +512,10 @@ export function FaqManagerEntry() {
 
   // A standalone page has no selected object. The native side panel provides
   // the supportFaq context, even for a new FAQ without a selected record.
-  if (objectMetadata?.nameSingular === 'supportFaq') {
-    return <FaqEditorSidePanel recordId={selectedRecordIds.length === 1 ? selectedRecordIds[0] : null} />;
-  }
-  return <FaqManager frontComponentId={frontComponentId} />;
+  return <WorkspaceAppearanceBoundary>
+    {objectMetadata?.nameSingular === 'supportFaq'
+      ? <FaqEditorSidePanel recordId={selectedRecordIds.length === 1 ? selectedRecordIds[0] : null} />
+      : <FaqManager frontComponentId={frontComponentId} />}
+  </WorkspaceAppearanceBoundary>;
 }
 

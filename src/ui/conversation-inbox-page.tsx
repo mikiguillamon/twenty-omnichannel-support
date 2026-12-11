@@ -1,3 +1,5 @@
+import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
+import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { t, AppPath, copyToClipboard, navigate, useColorScheme, useLocale, useLocation } from 'twenty-sdk/front-component';
@@ -40,7 +42,13 @@ function listError(error: unknown): string {
 }
 
 export function ConversationInbox() {
+  return <WorkspaceAppearanceBoundary><ConversationInboxContent /></WorkspaceAppearanceBoundary>;
+}
+
+function ConversationInboxContent() {
   const theme = useColorScheme();
+  const accent = useWorkspaceAppearance()?.theme?.accent;
+  const colors = accent ? workspaceAccentStyles(accent, theme === 'dark' ? '#191B22' : '#FFFFFF') : undefined;
   const locale = useLocale();
   const location = useLocation();
   const pathname = location?.pathname ?? '';
@@ -274,7 +282,11 @@ export function ConversationInbox() {
   const pageStart = cursors.length * CONVERSATION_PAGE_SIZE + 1;
   const pageEnd = pageStart + (page?.rows.length ?? 0) - 1;
 
-  return <section className="omni-inbox" data-theme={theme} data-compact={compact}>
+  return <section className="omni-inbox" data-theme={theme} data-compact={compact} style={colors ? {
+    ['--inbox-accent' as string]: colors.ink, ['--inbox-icon' as string]: colors.ink, ['--inbox-accent-bg' as string]: colors.subtle,
+    ['--inbox-action' as string]: colors.accent, ['--inbox-action-text' as string]: colors.onAccent,
+    accentColor: colors.accent,
+  } : undefined}>
     <ConversationInboxStyles />
     <fieldset className="omni-inbox__background" disabled={Boolean(selected)}>
       <header className="omni-inbox__heading">

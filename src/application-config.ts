@@ -7,6 +7,13 @@ export default defineApplication({
   description: 'Customer support cases, conversations, FAQs and channel management inside Twenty CRM.',
   defaultRoleUniversalIdentifier: IDS.ROLE,
   applicationVariables: {
+    OMNICHANNEL_WORKSPACE_APPEARANCE: {
+      universalIdentifier: IDS.WORKSPACE_APPEARANCE_VAR,
+      label: 'Omnichannel workspace appearance',
+      description: 'Default accent color and chart palette for this workspace.',
+      value: '',
+      isSecret: false,
+    },
     OMNICHANNEL_N8N_ORIGIN: {
       universalIdentifier: IDS.N8N_WAIT_ORIGIN_VAR,
       label: 'n8n base URL',

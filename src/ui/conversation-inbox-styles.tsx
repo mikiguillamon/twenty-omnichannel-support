@@ -68,10 +68,13 @@ const stylesheet = `
 .omni-inbox a.omni-inbox__control { color: inherit; text-decoration: none; }
 .omni-inbox__control:hover:not(:disabled) { background: var(--inbox-hover); }
 .omni-inbox__control:disabled, .omni-inbox__select:disabled { opacity: .55; cursor: default; }
-.omni-inbox__control[data-primary="true"] {
-  color: #fff; background: #474ac1; border-color: #474ac1;
+.omni-inbox__control:not([data-primary="true"]) > svg, .omni-inbox__pill:not([data-tone]) > svg {
+  color: var(--inbox-icon, currentColor);
 }
-.omni-inbox__control[data-primary="true"]:hover:not(:disabled) { background: #36399e; }
+.omni-inbox__control[data-primary="true"] {
+  color: var(--inbox-action-text, #fff); background: var(--inbox-action, #474ac1); border-color: var(--inbox-action, #474ac1);
+}
+.omni-inbox__control[data-primary="true"]:hover:not(:disabled) { background: var(--inbox-action, #36399e); filter: brightness(1.08); }
 .omni-inbox__select, .omni-inbox__input { min-width: 0; }
 .omni-inbox__input::placeholder { color: var(--inbox-muted); }
 .omni-inbox__filterbar {

@@ -9,6 +9,9 @@ import { ChannelSetup } from '../ui/channel-setup-page.tsx';
 import { ChannelPolicies } from '../ui/channel-policies-page.tsx';
 import { NavigationPreflight } from '../ui/navigation-preflight.tsx';
 import { DashboardNavigationManager } from '../ui/dashboard-navigation-manager.tsx';
+import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
+import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from '../ui/workspace-appearance-context.tsx';
+import { WorkspaceAppearanceSettings } from '../ui/workspace-appearance-settings.tsx';
 import { N8nIntegrationSettings } from '../ui/n8n-integration-settings.tsx';
 
 const sections = [
@@ -16,6 +19,7 @@ const sections = [
   ['faqs', 'FAQs'],
   ['channels', 'Channels'],
   ['policies', 'Channel policies'],
+  ['appearance', 'Workspace appearance'],
   ['n8n', 'n8n integration'],
   ['shortcuts', 'Shortcuts'],
   ['catalogs', 'Data and settings'],
@@ -25,7 +29,7 @@ type Section = typeof sections[number][0];
 const navigationGroups:{label:string;sections:readonly Section[]}[]=[
   {label:'Analytics',sections:['dashboards']},
   {label:'Support and knowledge',sections:['faqs','channels','policies']},
-  {label:'Workspace',sections:['n8n','shortcuts','catalogs']},
+  {label:'Workspace',sections:['appearance','n8n','shortcuts','catalogs']},
 ];
 
 const nativeObjects = [
@@ -131,9 +135,9 @@ const styles = `
   padding: .5rem .85rem;
 }
 .omni-admin__button:hover { background: var(--omni-selected); }
-.omni-admin__button--primary { color: #fff; background: var(--omni-accent); border-color: transparent; }
-.omni-admin__button--primary:hover { background: var(--omni-accent-hover); }
-.omni-admin[data-theme='dark'] .omni-admin__button--primary { color: #1d193f; }
+.omni-admin__button--primary { color: var(--omni-action-text, #fff); background: var(--omni-action, var(--omni-accent)); border-color: transparent; }
+.omni-admin__button--primary:hover { background: var(--omni-action, var(--omni-accent-hover)); filter: brightness(1.08); }
+.omni-admin[data-theme='dark'] .omni-admin__button--primary { color: var(--omni-action-text, #1d193f); }
 .omni-admin__button:disabled { opacity: .65; cursor: wait; }
 .omni-admin__tab:focus-visible, .omni-admin__button:focus-visible, .omni-admin__record:focus-visible,
 .omni-admin__details summary:focus-visible { outline: 2px solid var(--omni-focus); outline-offset: 2px; }
@@ -177,8 +181,18 @@ const styles = `
 `;
 
 export function AdminFrame({ children, compact = false }: { children: ReactNode; compact?: boolean }) {
-  const theme = useColorScheme();
-  return <div className="omni-admin" data-theme={theme} data-compact={compact}>
+  return <WorkspaceAppearanceBoundary><ThemedAdminFrame compact={compact}>{children}</ThemedAdminFrame></WorkspaceAppearanceBoundary>;
+}
+
+function ThemedAdminFrame({ children, compact }: { children: ReactNode; compact: boolean }) {
+  const scheme = useColorScheme();
+  const accent = useWorkspaceAppearance()?.theme?.accent;
+  const colors = accent ? workspaceAccentStyles(accent, scheme === 'dark' ? '#252D38' : '#FFFFFF') : undefined;
+  return <div className="omni-admin" data-theme={scheme} data-compact={compact} style={colors ? {
+    ['--omni-accent' as string]: colors.ink, ['--omni-action' as string]: colors.accent,
+    ['--omni-action-text' as string]: colors.onAccent, ['--omni-focus' as string]: colors.ink,
+    ['--omni-selected' as string]: colors.subtle, accentColor: colors.accent,
+  } : undefined}>
     <style>{styles}</style>
     {children}
   </div>;
@@ -240,6 +254,7 @@ export function AdminWorkspace() {
       {section === 'faqs' && <FaqManagerEntry />}
       {section === 'channels' && <ChannelSetup />}
       {section === 'policies' && <ChannelPolicies />}
+      {section === 'appearance' && <WorkspaceAppearanceSettings />}
       {section === 'n8n' && <N8nIntegrationSettings />}
       {section === 'shortcuts' && <>
         <div className="omni-admin__shortcut-heading">

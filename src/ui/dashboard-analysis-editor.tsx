@@ -6,7 +6,7 @@ import {
   type AnalysisQuery, type AnalysisMetric, type WidgetAppearance, type ChartPresentation, type WidgetVisibility,
 } from '../lib/dashboard-advanced-config.ts';
 import { chartColor, type DashboardTheme } from '../lib/dashboard-theme.ts';
-import { DashboardPaletteEditor } from './dashboard-theme-editor.tsx';
+import { DashboardPaletteEditor } from './workspace-color-fields.tsx';
 import { isDataWidget, type WidgetKind } from '../lib/dashboard-model.ts';
 import type { DashboardField } from '../lib/dashboard-metadata.ts';
 
@@ -205,7 +205,7 @@ export function AppearanceEditor({kind,query,appearance,onChange,styles,dark=fal
     <details><summary>{t('Colors and card')}</summary><div style={{display:'grid',gap:9}}>
     {([['background',t('Background')],['foreground',t('Text')],['accent',t('Primary color')],['borderColor',t('Border')]] as const).map(([key,label])=><label key={key} style={{fontSize:12}}>{label}
       <div style={{display:'flex',gap:5,alignItems:'center'}}>
-        <input type="color" aria-label={label} value={appearance[key]||'#4359C9'} style={{width:44,minHeight:36,boxSizing:'border-box',padding:2}} onChange={event=>patch(key,event.target.value)}/>
+        <input type="color" aria-label={label} value={appearance[key]||(key==='accent'?theme?.accent:undefined)||'#4359C9'} style={{width:44,minHeight:36,boxSizing:'border-box',padding:2}} onChange={event=>patch(key,event.target.value)}/>
         <span style={{fontSize:12,flex:1}}>{appearance[key]||t('Automatic')}</span>
         <button type="button" aria-label={(t('Reset') + ' ')+label} style={btn} disabled={!appearance[key]} onClick={()=>patch(key,'')}>{t('Reset')}</button>
       </div>

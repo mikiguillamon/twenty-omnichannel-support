@@ -1,3 +1,5 @@
+import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from '../ui/workspace-appearance-context.tsx';
+import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent, PageLayoutType } from 'twenty-sdk/define';
@@ -119,11 +121,13 @@ function CaseTimeline() {
 type ConversationThreadProps = { caseId: string | undefined; popup?: boolean };
 
 export function ConversationThread({ caseId, popup }: ConversationThreadProps) {
-  return <SelectedCaseTimeline key={caseId} caseId={caseId} popup={popup} />;
+  return <WorkspaceAppearanceBoundary><SelectedCaseTimeline key={caseId} caseId={caseId} popup={popup} /></WorkspaceAppearanceBoundary>;
 }
 
 function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps) {
   const colorScheme = useColorScheme();
+  const accent = useWorkspaceAppearance()?.theme?.accent;
+  const colors = accent ? workspaceAccentStyles(accent, colorScheme === 'dark' ? '#242B38' : '#FFFFFF') : undefined;
   const [items, setItems] = useState<ConversationMessage[]>([]);
   const [loading, setLoading] = useState(Boolean(caseId));
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -212,7 +216,11 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
   const reply = canResolveReply ? replyLinkFor(replyCase, replyIdentity, replyAliases) : null;
 
   return (
-    <section className="omni-thread" data-scheme={colorScheme} data-popup={popup ? 'true' : undefined} aria-label={t('Conversation history')}>
+    <section className="omni-thread" style={colors ? {
+      ['--thread-accent' as string]: colors.ink, ['--thread-action' as string]: colors.accent,
+      ['--thread-action-text' as string]: colors.onAccent, ['--thread-out' as string]: colors.subtle,
+      ['--thread-out-line' as string]: colors.subtle, accentColor: colors.accent,
+    } : undefined} data-scheme={colorScheme} data-popup={popup ? 'true' : undefined} aria-label={t('Conversation history')}>
       <style>{conversationThreadStyles}</style>
       <div className="omni-thread-toolbar">
         <h2>{t('History')}</h2>

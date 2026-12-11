@@ -1,3 +1,5 @@
+import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
+import { workspacePrimary } from '../lib/workspace-appearance.ts';
 import { useEffect, useRef, useState } from 'react';
 import { t, useColorScheme, openCommandConfirmationModal } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
@@ -9,6 +11,11 @@ const channelLabel:Record<ChannelType,string> = {
 };
 
 export function ChannelPolicies() {
+  return <WorkspaceAppearanceBoundary><ChannelPoliciesContent /></WorkspaceAppearanceBoundary>;
+}
+
+function ChannelPoliciesContent() {
+  const theme=useWorkspaceAppearance()?.theme;
   const dark=useColorScheme()==='dark';
   const [channels,setChannels]=useState<SupportChannel[]>([]);
   const [loading,setLoading]=useState(true);
@@ -130,7 +137,7 @@ export function ChannelPolicies() {
         <p style={{fontSize:12,color:muted,margin:0}}>{t('HUMAN_REQUIRED conversations must be closed manually. Inactivity settings are independent of WhatsApp or Telegram limits. If a reply quotes a known message, look up its conversation before applying timing rules.')}</p>
         {error&&<p role="alert" style={{fontSize:13,color:'#DC2626'}}>{error}</p>}
         {feedback&&<p role="status" style={{fontSize:13,color:dark?'#86EFAC':'#166534'}}>{feedback}</p>}
-        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><button type="button" style={{...button,background:'#4354CB',borderColor:'#4354CB',color:'#fff'}} disabled={saving||!dirty} onClick={()=>void save()}>{saving?t('Saving…'):t('Save settings')}</button><button type="button" style={button} disabled={saving||!dirty} onClick={()=>{setPolicy(initial);setError('');setFeedback('');}}>{t('Discard changes')}</button><span role="status" style={{fontSize:12,color:muted}}>{dirty?t('Unsaved changes'):t('No pending changes')}</span></div>
+        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><button type="button" style={{...button,...workspacePrimary(theme,'#4354CB')}} disabled={saving||!dirty} onClick={()=>void save()}>{saving?t('Saving…'):t('Save settings')}</button><button type="button" style={button} disabled={saving||!dirty} onClick={()=>{setPolicy(initial);setError('');setFeedback('');}}>{t('Discard changes')}</button><span role="status" style={{fontSize:12,color:muted}}>{dirty?t('Unsaved changes'):t('No pending changes')}</span></div>
       </fieldset>}
     </>}
     {channels.length>=100&&<p style={{fontSize:12,color:muted}}>{t('Up to 100 channels are shown. Use the native table to see the rest.')}</p>}

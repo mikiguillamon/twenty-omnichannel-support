@@ -7,7 +7,8 @@ import { WidgetGallery, widgetTypes } from './dashboard-widget-gallery.tsx';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
 import { DashboardLinkListEditor } from './dashboard-link-list-editor.tsx';
 import { DashboardTemplateReview } from './dashboard-template-review.tsx';
-import { DashboardThemeEditor } from './dashboard-theme-editor.tsx';
+import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
+import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
 import { appearanceWithDashboardTheme, dashboardAccentText, DEFAULT_DASHBOARD_ACCENT } from '../lib/dashboard-theme.ts';
 import { DashboardConfirmation } from './dashboard-confirmation.tsx';
 import { DashboardPublishPanel } from './dashboard-publish-panel.tsx';
@@ -110,7 +111,9 @@ export function DashboardViewer({previewDashboard,embedded=false}: Pick<Dashboar
 }
 
 export function Dashboards(props:DashboardPageProps = {}){
-  return props.mode==='studio'?<DashboardStudioAccess {...props}/>:<DashboardWorkspace {...props} mode="viewer"/>;
+  return <WorkspaceAppearanceBoundary>
+    {props.mode==='studio'?<DashboardStudioAccess {...props}/>:<DashboardWorkspace {...props} mode="viewer"/>}
+  </WorkspaceAppearanceBoundary>;
 }
 
 function DashboardStudioAccess(props:DashboardPageProps){
@@ -137,6 +140,7 @@ function DashboardStudioAccess(props:DashboardPageProps){
 function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = false, enableMigration = false, previewDashboard, viewerRequest }: DashboardPageProps) {
   const isStudio=mode==='studio';
   const dark=useColorScheme()==='dark';
+  const theme=useWorkspaceAppearance()?.theme;
   const locale=useLocale();
   const location=useLocation();
   const request: DashboardRequest = viewerRequest ?? { kind: 'list' };
@@ -241,7 +245,8 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const selection=resolveDashboardSelection(stored.map(row=>row.dashboard.id),request,active);
   const selected=stored.find(d=>d.dashboard.id===selection)??null;
   const dashboard=previewDashboard??(isStudio?draft??selected?.dashboard??null:loading||loadError?null:selected?.dashboard??null);
-  const accent=dashboard?.theme?.accent??DEFAULT_DASHBOARD_ACCENT;
+  const accent=theme?.accent??DEFAULT_DASHBOARD_ACCENT;
+  const accentInk=theme?.accent?workspaceAccentStyles(accent,surface).ink:dark?'#9ABAF9':accent;
   const basic={fontFamily:'inherit',color:fg};
   const btn={...basic,background:surface,border:'1px solid '+border,borderRadius:7,padding:'8px 11px',minHeight:34,fontSize:12,fontWeight:550,cursor:'pointer',boxSizing:'border-box' as const};
   const primary={...btn,background:accent,borderColor:accent,color:dashboardAccentText(accent)};
@@ -660,7 +665,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const plan=nativePlans.get(w.id),saved=nativeResults[w.id];
     const native=plan&&saved?.signature===plan.signature?saved:undefined;
     const useRecords=!plan||native?.fallback;
-    return <DashboardVisualization widget={w} theme={dashboard?.theme} period={queryPeriod}
+    return <DashboardVisualization widget={w} theme={theme} period={queryPeriod}
       native={native?.result} data={useRecords?current?.data:undefined} sourceError={message??native?.error??(useRecords?current?.error:undefined)} dark={dark}
       actions={chartActions.get(w.source)}/>;
   }
@@ -722,7 +727,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     }
     return <section className="omni-dashboard__config-fieldset" style={card} aria-label={t('Configure widget')}>
       <div className="omni-dashboard__editor-tabs" role="group" aria-label={t('Widget settings')}>{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?(w.kind==='links'?t('Links'):t('Data')):tab==='appearance'?t('Style'):t('Position')}</button>)}</div>
-      {editorTab==='appearance'?<AppearanceEditor kind={w.kind} query={w.query} appearance={w.appearance??defaultAppearance()} dark={dark} theme={dashboard?.theme} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
+      {editorTab==='appearance'?<AppearanceEditor kind={w.kind} query={w.query} appearance={w.appearance??defaultAppearance()} dark={dark} theme={theme} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
       <label style={{fontSize:12}}>{t('Widget title')}<input style={field} value={w.title} maxLength={90}
         onChange={e=>change('title',e.target.value)}/></label>
       <label style={{fontSize:12}}>{t('Widget type')}<select style={field} value={w.kind==='table'?'bar':w.kind}
@@ -735,7 +740,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         }}>{widgetTypes.map(k=><option key={k} value={k}>{t(WIDGET_LABELS[k])}</option>)}</select></label>
       {w.kind==='text'?<label style={{fontSize:12}}>{t('Content')}<textarea style={{...field,minHeight:120}} value={w.text} maxLength={4000} onChange={e=>change('text',e.target.value)}/></label>:
       w.kind==='shortcut'?<label style={{fontSize:12}}>{t('HTTPS URL or internal path')}<input style={field} value={w.url} placeholder="/objects/supportCases" onChange={e=>change('url',e.target.value)}/></label>:
-      w.kind==='links'?<DashboardLinkListEditor links={w.links??[]} onChange={links=>change('links',links)} styles={{field,btn,accent}}/>:<>
+      w.kind==='links'?<DashboardLinkListEditor links={w.links??[]} onChange={links=>change('links',links)} styles={{field,btn,accent:accentInk}}/>:<>
         <label style={{fontSize:12}}>{t('Twenty object')}<select style={field} value={w.source} disabled={!catalogState||catalogState.fallback} onChange={e=>{
           const next = catalog.get(e.target.value);
           if (!next) return;
@@ -746,7 +751,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           {availableSources.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
         </select></label>
         {w.kind==='analysis'?<AnalysisEditor query={w.query??defaultAnalysisQuery()} fields={fields}
-          appearance={appearanceWithDashboardTheme(w,dashboard?.theme)??defaultAppearance()} dark={dark} onChange={value=>change('query',value)} styles={{field,btn,muted}}/>:
+          appearance={appearanceWithDashboardTheme(w,theme)??defaultAppearance()} dark={dark} onChange={value=>change('query',value)} styles={{field,btn,muted}}/>:
           w.kind==='answers'?<label style={{fontSize:12}}>{t('Response field')}<select aria-label={t('Response field')} style={field} value={w.groupBy}
             onChange={e=>{const group=e.target.value;changeWidget(w.id,previous=>changeWidgetGrouping(previous,group,source));}}>
             <option value="">{t('Select a field')}</option>{optionsFor(fields,w.groupBy)}</select></label>:<>
@@ -899,7 +904,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     <DashboardViewer previewDashboard={dashboard} embedded={embedded}/>
   </div>;
 
-  return <div className="omni-dashboard" style={{ ...basic, ['--omni-rule' as string]:border,['--omni-accent' as string]:dashboard?.theme?.accent??(dark?'#9ABAF9':accent),accentColor:dashboard?.theme?.accent,['--omni-muted' as string]:muted,['--omni-panel' as string]:surface,['--omni-bg' as string]:bg,['--omni-foreground' as string]:fg, background: bg, padding: embedded ? 0 : 'clamp(12px, 2vw, 26px)', minHeight: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+  return <div className="omni-dashboard" style={{ ...basic, ['--omni-rule' as string]:border,['--omni-accent' as string]:accentInk,['--omni-icon-color' as string]:theme?.accent?accentInk:undefined,accentColor:theme?.accent,['--omni-muted' as string]:muted,['--omni-panel' as string]:surface,['--omni-bg' as string]:bg,['--omni-foreground' as string]:fg, background: bg, padding: embedded ? 0 : 'clamp(12px, 2vw, 26px)', minHeight: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
     <style>{dashboardStyles}</style>
     <div hidden={!pendingCommand} style={{display:pendingCommand?'block':'none'}}>
       {pendingCommand&&<DashboardConfirmation title={t(confirmationCopy[pendingCommand.action].title)}
@@ -941,9 +946,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           <label style={{fontSize:12,flex:'1 1 180px'}}>{t('Dashboard title')}<input style={field} value={dashboard.title} maxLength={90} onChange={e=>mutate(d=>({...d,title:e.target.value}))}/></label>
           <label style={{fontSize:12,flex:'2 1 240px'}}>{t('Description')}<input style={field} value={dashboard.description} maxLength={240} onChange={e=>mutate(d=>({...d,description:e.target.value}))}/></label>
           <label style={{fontSize:12}}><input type="checkbox" checked={dashboard.isDefault} onChange={e=>mutate(d=>({...d,isDefault:e.target.checked}))}/>{' ' + t('Default')}</label>
-          <div style={{flex:'1 1 100%',minWidth:0}}>
-            <DashboardThemeEditor theme={dashboard.theme} dark={dark} onChange={theme=>mutate(current=>({...current,theme}))} styles={{field,btn}}/>
-          </div>
         </>:<>
           {stored.length>1&&<label style={{display:'grid',gap:4,fontSize:12}}>{t('Switch dashboard')}<select style={field} value={selection??''} disabled={loading||busy}
               onChange={e=>{setToolsOpen(false);setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setPublishId(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setViewComparison(undefined);}}>
