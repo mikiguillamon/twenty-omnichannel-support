@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { useEffect, useId, useRef, type CSSProperties } from 'react';
 
 type Props = {
@@ -6,7 +7,7 @@ type Props = {
   styles: {card: CSSProperties; btn: CSSProperties; primary: CSSProperties; muted: string};
 };
 
-export function DashboardConfirmation({title,description,confirmLabel,cancelLabel='Cancelar',onConfirm,onCancel,styles}:Props) {
+export function DashboardConfirmation({title,description,confirmLabel,cancelLabel=t('Cancel'),onConfirm,onCancel,styles}:Props) {
   const titleId=useId(), descriptionId=useId();
   const cancelButton=useRef<HTMLButtonElement>(null);
   useEffect(()=>{cancelButton.current?.focus?.();},[]);

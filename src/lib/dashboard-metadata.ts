@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { MetadataApiClient } from 'twenty-client-sdk/metadata';
 import { conversationChannels, conversationFollowUps, conversationStatuses, conversationTagLabels } from './conversation-inbox.ts';
 import { SOURCES, isDashboardField, isSource, type Source } from './dashboard-model.ts';
@@ -43,21 +44,21 @@ type MetadataObject = {
 };
 
 const builtinLabels: Readonly<Record<string, string>> = {
-  id: 'Identificador', createdAt: 'Creación', firstMessageAt: 'Primer mensaje', lastMessageAt: 'Último mensaje',
-  resolvedAt: 'Resolución', escalatedAt: 'Escalado', followUpAt: 'Fecha de seguimiento', channel: 'Canal', status: 'Estado',
-  resolution: 'Resolución', automation: 'Automatización', technicalStatus: 'Estado técnico', followUp: 'Seguimiento',
-  language: 'Idioma', categoryId: 'Categoría', caseTypeId: 'Tipo', assignedTo: 'Asignado a', responseCount: 'Respuestas',
-  tags: 'Etiquetas', customTags: 'Etiquetas propias', scopeTags: 'Alcance', occurredAt: 'Fecha del mensaje',
-  sentAt: 'Enviado', deliveredAt: 'Entregado', direction: 'Dirección', senderType: 'Remitente', deliveryStatus: 'Entrega',
-  replyDecision: 'Decisión', provider: 'Proveedor', botConfidence: 'Confianza del bot', reviewedAt: 'Fecha de evaluación',
-  verdict: 'Veredicto', targetScope: 'Alcance de la evaluación', followupStatus: 'Seguimiento', reviewer: 'Evaluador',
-  score: 'Puntuación', channelType: 'Tipo de canal', health: 'Estado técnico', lastEventAt: 'Último evento',
-  lastErrorAt: 'Último error', publishedAt: 'Publicación', lastSyncedAt: 'Última sincronización', revision: 'Revisión',
+  id: 'Identificador', createdAt: 'Created', firstMessageAt: 'First message', lastMessageAt: 'Last message',
+  resolvedAt: 'Resolution', escalatedAt: 'Escalated', followUpAt: 'Follow-up date', channel: 'Channel', status: 'Status',
+  resolution: 'Resolution', automation: 'Automation', technicalStatus: 'Technical status', followUp: 'Follow-up',
+  language: 'Language', categoryId: 'Category', caseTypeId: 'Type', assignedTo: 'Assigned to', responseCount: 'Responses',
+  tags: 'Tags', customTags: 'Custom tags', scopeTags: 'Scope', occurredAt: 'Message date',
+  sentAt: 'Sent', deliveredAt: 'Delivered', direction: 'Direction', senderType: 'Sender', deliveryStatus: 'Delivery',
+  replyDecision: 'Decision', provider: 'Provider', botConfidence: 'Bot confidence', reviewedAt: 'Evaluation date',
+  verdict: 'Verdict', targetScope: 'Evaluation scope', followupStatus: 'Follow-up', reviewer: 'Reviewer',
+  score: 'Score', channelType: 'Channel type', health: 'Technical status', lastEventAt: 'Last event',
+  lastErrorAt: 'Last error', publishedAt: 'Publication', lastSyncedAt: 'Last synced', revision: 'Revision',
 };
 
 const conversationOptions = new Map(Object.entries({
   channel: conversationChannels, status: conversationStatuses, followUp: conversationFollowUps, tags: conversationTagLabels,
-  automation: { PENDING: 'Pendiente', FULL: 'Total', PARTIAL: 'Parcial', NONE: 'Ninguna' },
+  automation: { PENDING: 'Pending', FULL: 'Full', PARTIAL: 'Partial', NONE: 'None' },
 }).map(([name, labels]) => [name, Object.entries(labels).map(([value, label]) => ({ value, label }))]));
 
 export const builtinDashboardCatalog: DashboardCatalog = new Map(
@@ -75,6 +76,26 @@ export const builtinDashboardCatalog: DashboardCatalog = new Map(
   }),
 );
 
+export function localizeDashboardCatalog(catalog: DashboardCatalog): DashboardCatalog {
+  function label(message: string, context: string) {
+    const translation = t({ message, context });
+    return translation === message ? t(message) : translation;
+  }
+
+  return new Map([...catalog].map(([key, source]) => {
+    if (!Object.hasOwn(SOURCES, key)) return [key, source];
+    return [key, {
+      ...source,
+      label: label(source.label, 'objectMetadata.labelPlural'),
+      fields: new Map([...source.fields].map(([fieldKey, field]) => [fieldKey, {
+        ...field,
+        label: label(field.label, 'fieldMetadata.label'),
+        options: field.options?.map(option => ({ ...option, label: t(option.label) })),
+      }])),
+    }];
+  }));
+}
+
 const isSecretField = (name: string): boolean =>
   /(?:password|secret|credential|apiKey|accessToken|refreshToken|updateToken|webhook|callbackUrl|resumeUrl|configJson|authorization)/i.test(name);
 const configSources = new Set(['supportSettings', 'supportDashboards', 'supportConversationViews']);
@@ -91,8 +112,8 @@ const simpleKinds = new Map<string, DashboardFieldKind>([
   ['FULL_NAME','name'], ['UUID','text'],
 ]);
 const compoundFields = new Map<string, Array<[string, string]>>([
-  ['CURRENCY', [['currencyCode','Moneda']]],
-  ['ADDRESS', [['addressCity','Ciudad'], ['addressState','Provincia'], ['addressCountry','País'], ['addressPostcode','Código postal']]],
+  ['CURRENCY', [['currencyCode','Currency']]],
+  ['ADDRESS', [['addressCity','City'], ['addressState','State or province'], ['addressCountry','Country'], ['addressPostcode','Postal code']]],
 ]);
 
 function fromMetadata(field: MetadataField, source: string): DashboardField[] {
@@ -109,7 +130,7 @@ function fromMetadata(field: MetadataField, source: string): DashboardField[] {
     return [{ key: name, column: name, label, kind: simpleKind, options: [...options, ...missing], metadataType: type }];
   }
   return compoundFields.get(type)?.map(([property, component]) => ({
-    key: name + '.' + property, column: name, label: label + ' · ' + component, kind: 'composite', property,
+    key: name + '.' + property, column: name, label: label + ' · ' + t(component), kind: 'composite', property,
   })) ?? [];
 }
 
@@ -164,10 +185,10 @@ export async function loadDashboardCatalog(client: Pick<MetadataApiClient, 'quer
 }
 
 export const fieldLabel = (source: DashboardSource | undefined, key: string): string =>
-  source?.fields.get(key)?.label ?? builtinLabels[key] ?? key;
+  source?.fields.get(key)?.label ?? t(builtinLabels[key] ?? key);
 
 export function fieldOptions(field: DashboardField | undefined): Option[] {
-  if (field?.kind === 'boolean') return [{ value: 'true', label: 'Sí' }, { value: 'false', label: 'No' }];
+  if (field?.kind === 'boolean') return [{ value: 'true', label: t('Yes') }, { value: 'false', label: t('No') }];
   return field?.options ?? [];
 }
 

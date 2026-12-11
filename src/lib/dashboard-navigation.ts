@@ -1,5 +1,6 @@
+import { t } from 'twenty-sdk/front-component';
 import { MetadataApiClient } from 'twenty-client-sdk/metadata';
-import { DASHBOARD_QUERY_KEY } from './dashboard-links.ts';
+import { DASHBOARD_QUERY_KEY, DASHBOARD_SHORTCUT_KEY as OWNERSHIP_KEY, MANAGED_DASHBOARD_SHORTCUT as OWNERSHIP_VALUE } from './dashboard-links.ts';
 import { IDS } from '../constants/ids.ts';
 import { DEFAULT_NAVIGATION_ICON, validateNavigationIcon } from './navigation-icons.ts';
 
@@ -24,9 +25,6 @@ type NavigationRow = {
 };
 
 const dashboardIdPattern=/^[a-zA-Z0-9-]{4,70}$/;
-/** Provenance marker: never manage manually created dashboard links without this flag. */
-const OWNERSHIP_KEY='omniShortcut';
-const OWNERSHIP_VALUE='managed-v1';
 
 /** Only relative operational Twenty routes are eligible, never Settings links or external URLs. */
 export function normalizeDashboardNavigationLink(value:string):string {
@@ -92,7 +90,7 @@ function linksFor(state:NavigationState,id:string){
   return state.rows.filter(row=>row.type==='LINK'&&row.userWorkspaceId===null&&row.link&&dashboardDestination(row.link,state)===id);
 }
 function displayLink(row:NavigationRow):PublishedDashboardLink{
-  return {id:row.id,name:row.name||'Dashboard',link:row.link!,position:row.position,icon:row.icon??null};
+  return {id:row.id,name:row.name||t('Dashboard'),link:row.link!,position:row.position,icon:row.icon??null};
 }
 export async function getDashboardPublication(id:string,client=new MetadataApiClient()){
   if(!dashboardIdPattern.test(id))throw Error('INVALID_DASHBOARD_ID');

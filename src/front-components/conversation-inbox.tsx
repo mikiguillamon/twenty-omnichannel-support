@@ -5,6 +5,6 @@ import { ConversationInbox } from '../ui/conversation-inbox-page.tsx';
 export default defineFrontComponent({
   universalIdentifier: IDS.FRONT_CONVERSATION_INBOX,
   name: 'omnichannel-conversations',
-  description: 'Bandeja de conversaciones con filtros, vistas compartidas e historial por canal.',
+  description: 'Conversation inbox with filters, shared views, and per-channel history.',
   component: ConversationInbox,
 });

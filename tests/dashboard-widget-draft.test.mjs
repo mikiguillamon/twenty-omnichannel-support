@@ -13,18 +13,18 @@ const firms=source('companies','Empresas'),sales=source('deals','Ventas');
 test('gallery selects a categorical field for rankings and a timestamp for hours',()=>{
   const rank=createWidgetDraft('bar',firms);
   assert.equal(rank.groupBy,'region');
-  assert.equal(rank.title,'Empresas por Región');
+  assert.equal(rank.title,'Empresas by Región');
   assert.equal(createWidgetDraft('hour',firms).dateField,'changed');
   assert.equal(createWidgetDraft('kpi',firms).title,'Empresas');
-  assert.equal(createWidgetDraft('text').title,'Texto');
+  assert.equal(createWidgetDraft('text').title,'Text');
 });
 
 test('changing grouping or source updates suggested titles and preserves custom titles and layout',()=>{
   const chart={...createWidgetDraft('bar',firms),position:{x:1,y:4},width:7};
   const renamed=changeWidgetGrouping(chart,'name',firms);
-  assert.equal(renamed.title,'Empresas por Nombre');
+  assert.equal(renamed.title,'Empresas by Nombre');
   const moved=changeWidgetSource(renamed,firms,sales);
-  assert.equal(moved.title,'Ventas por Región');
+  assert.equal(moved.title,'Ventas by Región');
   assert.equal(moved.width,7);
   assert.deepEqual(moved.position,chart.position);
   assert.equal(moved.id,chart.id);

@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { makeWidget, WIDGET_LABELS, type DashboardWidget, type WidgetKind } from './dashboard-model.ts';
 import { fieldLabel, type DashboardField, type DashboardSource } from './dashboard-metadata.ts';
 
@@ -17,20 +18,20 @@ function usingSource(widget: DashboardWidget, source: DashboardSource): Dashboar
 
 function suggestedTitle(widget:DashboardWidget,source:DashboardSource):string {
   switch(widget.kind){
-    case 'line': case 'area': return 'Evolución de '+source.label;
-    case 'hour': return source.label+' por hora';
-    case 'analysis': return 'Análisis de '+source.label;
-    case 'answers': return widget.groupBy?fieldLabel(source,widget.groupBy):WIDGET_LABELS.answers;
+    case 'line': case 'area': return t('{source} trends', { source: source.label });
+    case 'hour': return t('{source} by hour', { source: source.label });
+    case 'analysis': return t('{source} analysis', { source: source.label });
+    case 'answers': return widget.groupBy?fieldLabel(source,widget.groupBy):t(WIDGET_LABELS.answers);
     case 'bar': case 'donut': case 'table':
-      return widget.groupBy ? source.label+' por '+fieldLabel(source,widget.groupBy) : source.label;
-    case 'text': case 'shortcut': case 'links': return WIDGET_LABELS[widget.kind];
+      return widget.groupBy ? t('{source} by {field}', { source: source.label, field: fieldLabel(source,widget.groupBy) }) : source.label;
+    case 'text': case 'shortcut': case 'links': return t(WIDGET_LABELS[widget.kind]);
     default: return source.label;
   }
 }
 
 export function createWidgetDraft(kind:WidgetKind,source?:DashboardSource):DashboardWidget {
   const base=makeWidget(kind,source?.key??'supportCases');
-  if(!source)return {...base,title:WIDGET_LABELS[kind]};
+  if(!source)return {...base,title:t(WIDGET_LABELS[kind])};
   const widget=usingSource(base,source);
   return {...widget,title:suggestedTitle(widget,source)};
 }

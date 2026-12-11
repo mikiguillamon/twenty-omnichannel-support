@@ -84,7 +84,7 @@ test('metrics apply date, structured filters, ratios and comparisons correctly',
   const value=summarize(dataset,widget,{key:'today'},new Date(2026,10,20,15));
   assert.equal(value.value,50);
   assert.equal(value.previous,0);
-  assert.equal(metricDelta(50,0),'Sin base');
+  assert.equal(metricDelta(50,0),'No baseline');
 });
 test('timelines compare equal calendar windows and preserve zeros, missing values and exact date labels',()=>{
   const w={...makeWidget('line','supportCases'),dateField:'firstMessageAt',compare:true};

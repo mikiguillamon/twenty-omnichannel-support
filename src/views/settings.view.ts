@@ -1,7 +1,7 @@
 import { defineView } from 'twenty-sdk/define';
 import { IDS } from '../constants/ids.ts';
 export default defineView({
-  universalIdentifier: IDS.VIEW_SETTINGS, name: 'Configuracion por cliente',
+  universalIdentifier: IDS.VIEW_SETTINGS, name: 'Customer settings',
   objectUniversalIdentifier: IDS.SETTING_OBJECT, icon: 'IconTable', position: 1,
   fields: [
     { universalIdentifier: IDS.VIEWCOL_SETTING_KEY, fieldMetadataUniversalIdentifier: IDS.SETTING_KEY, position: 0, isVisible: true, size: 250 },

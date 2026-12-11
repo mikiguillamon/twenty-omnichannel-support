@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 /**
  * External reply links are navigation shortcuts, not CRM sends.
  * Never use WhatsApp LIDs, opaque provider IDs or unvalidated addresses as recipients.
@@ -119,11 +120,11 @@ export function replyLinkFor(
 
 export function replyUnavailableReason(channel: string | null | undefined): string {
   switch (channel) {
-    case 'WHATSAPP': return 'No hay un número internacional fiable para abrir WhatsApp. Revisa el teléfono o los alias PN de esta identidad.';
-    case 'EMAIL': return 'No hay un email válido del interlocutor en la conversación.';
-    case 'TELEGRAM': return 'Hace falta el nombre de usuario público de Telegram; un ID numérico no permite abrir el chat.';
-    case 'INSTAGRAM': return 'Hace falta el nombre de usuario de Instagram; el identificador numérico del proveedor no sirve como enlace.';
-    case 'PHONE': return 'No hay un teléfono internacional válido para iniciar una llamada.';
-    default: return 'Este canal no tiene una forma de respuesta externa configurada.';
+    case 'WHATSAPP': return t("There is no reliable international number for WhatsApp. Check the phone number or the PN aliases for this identity.");
+    case 'EMAIL': return t("The contact in this conversation has no valid email address.");
+    case 'TELEGRAM': return t("Telegram requires the public username to open a chat.");
+    case 'INSTAGRAM': return t("Instagram requires a username to open a chat.");
+    case 'PHONE': return t("There is no valid international number for this call.");
+    default: return t("This channel has no external reply method configured.");
   }
 }

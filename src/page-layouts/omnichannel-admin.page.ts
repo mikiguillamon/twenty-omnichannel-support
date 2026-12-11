@@ -3,17 +3,17 @@ import { IDS } from '../constants/ids.ts';
 
 export default definePageLayout({
   universalIdentifier: IDS.LAYOUT_ADMIN_FULL,
-  name: 'Administración Omnichannel',
+  name: 'Omnichannel administration',
   type: 'STANDALONE_PAGE',
   tabs: [{
     universalIdentifier: IDS.LAYOUT_ADMIN_FULL_TAB,
-    title: 'Administración',
+    title: 'Administration',
     icon: 'IconSettings',
     position: 0,
     layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,
     widgets: [{
       universalIdentifier: IDS.LAYOUT_ADMIN_FULL_WIDGET,
-      title: 'Administración Omnichannel',
+      title: 'Omnichannel administration',
       type: 'FRONT_COMPONENT',
       heightBehavior: 'TAB_VIEWPORT',
       configuration: {

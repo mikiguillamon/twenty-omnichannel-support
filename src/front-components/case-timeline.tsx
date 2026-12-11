@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent, PageLayoutType } from 'twenty-sdk/define';
-import { useSelectedRecordIds, useColorScheme } from 'twenty-sdk/front-component';
+import { t, useSelectedRecordIds, useColorScheme, useLocale } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import { replyLinkFor, replyUnavailableReason } from '../lib/reply-link.ts';
 import type { ReplyCase, ReplyIdentity, ReplyAlias } from '../lib/reply-link.ts';
@@ -20,10 +20,9 @@ function unwrapRecord<T>(response: unknown, name: string): T | null {
 }
 
 const deliveryLabels: Record<string, string> = {
-  RECEIVED: 'Recibido', PENDING: 'Pendiente de envío', SENT: 'Enviado', DELIVERED: 'Entregado', FAILED: 'Envío fallido',
+  RECEIVED: 'Recibido', PENDING: 'Pending send', SENT: 'Sent', DELIVERED: 'Delivered', FAILED: 'Failed to send',
 };
-const replyLabels = { EMAIL: 'Email', WHATSAPP: 'WhatsApp', PHONE: 'Llamar', TELEGRAM: 'Telegram', INSTAGRAM: 'Instagram' };
-const dateLabel = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' });
+const replyLabels = { EMAIL: 'Email', WHATSAPP: 'WhatsApp', PHONE: 'Call', TELEGRAM: 'Telegram', INSTAGRAM: 'Instagram' };
 
 type DecisionProps = {
   message: ConversationMessage;
@@ -56,55 +55,56 @@ function ProposalEditor({ message, onDecide }: DecisionProps) {
   }
 
   return <div className="omni-thread-editor" aria-busy={busy}>
-    <label htmlFor={inputId}>Respuesta propuesta</label>
+    <label htmlFor={inputId}>{t('Suggested reply')}</label>
     <textarea id={inputId} rows={5} value={value} maxLength={PROPOSAL_BODY_LIMIT}
       disabled={busy || discard} onChange={event => setValue(event.target.value)} />
     {discard ? <>
-      <p className="omni-thread-hint">n8n recibirá el descarte y continuará sin el texto de la propuesta.</p>
+      <p className="omni-thread-hint">{t('n8n will receive the discard decision and continue without the suggested reply text.')}</p>
       <div className="omni-thread-actions">
-        <button type="button" className="omni-thread-button" data-tone="danger" disabled={busy} onClick={() => void submit(false)}>Confirmar descarte</button>
-        <button type="button" className="omni-thread-button" disabled={busy} onClick={() => { setDiscard(false); setError(''); }}>Volver</button>
+        <button type="button" className="omni-thread-button" data-tone="danger" disabled={busy} onClick={() => void submit(false)}>{t('Confirm discard')}</button>
+        <button type="button" className="omni-thread-button" disabled={busy} onClick={() => { setDiscard(false); setError(''); }}>{t('Back')}</button>
       </div>
     </> : <div className="omni-thread-actions">
-      <button type="button" className="omni-thread-button" data-tone="primary" disabled={busy || !value.trim()} onClick={() => void submit(true)}>Enviar</button>
-      <button type="button" className="omni-thread-button" disabled={busy} onClick={() => { setDiscard(true); setError(''); }}>Descartar</button>
+      <button type="button" className="omni-thread-button" data-tone="primary" disabled={busy || !value.trim()} onClick={() => void submit(true)}>{t('Send')}</button>
+      <button type="button" className="omni-thread-button" disabled={busy} onClick={() => { setDiscard(true); setError(''); }}>{t('Discard')}</button>
     </div>}
-    {busy && <p className="omni-thread-hint" role="status">Registrando decisión…</p>}
+    {busy && <p className="omni-thread-hint" role="status">{t('Recording decision…')}</p>}
     {error && <p className="omni-thread-error" role="alert">{error}</p>}
   </div>;
 }
 
 function ThreadMessage({ message, onDecide }: DecisionProps) {
+  const dateLabel = new Intl.DateTimeFormat(useLocale(), { dateStyle: 'medium', timeStyle: 'short' });
   const kind = conversationMessageKind(message);
-  const sender = message.senderType === 'BOT' ? 'Bot' : message.senderType === 'AGENT' ? 'Agente'
-    : message.senderType === 'CUSTOMER' || kind === 'inbound' ? 'Cliente'
-    : kind === 'outbound' ? 'Operador' : 'Remitente desconocido';
+  const sender = message.senderType === 'BOT' ? t('Bot') : message.senderType === 'AGENT' ? t('Agent')
+    : message.senderType === 'CUSTOMER' || kind === 'inbound' ? t('Customer')
+    : kind === 'outbound' ? t('Operator') : t('Unknown sender');
   const occurred = message.occurredAt ? new Date(message.occurredAt) : null;
   const validDate = occurred && Number.isFinite(occurred.getTime());
   const proposal = message.proposalStatus;
   const delivery = message.deliveryStatus;
-  const directionLabel = kind === 'inbound' ? 'Entrante' : kind === 'outbound' ? 'Saliente' : 'Sin dirección';
+  const directionLabel = kind === 'inbound' ? t('Inbound') : kind === 'outbound' ? t('Outbound') : t('No address');
   const recording = message.callRecording?.primaryLinkUrl;
   const content = message.body || message.draftBody;
 
   return <li className="omni-thread-message" data-kind={kind}>
     <header className="omni-thread-meta">
       <strong>{sender}</strong>
-      {proposal === 'PENDING' && <span className="omni-thread-tag">Por revisar</span>}
-      {proposal === 'CONFIRMED' && <span className="omni-thread-tag">Aceptada por n8n</span>}
-      {proposal === 'DISCARDED' && <span className="omni-thread-tag">Descartada</span>}
-      {kind === 'draft' && <span className="omni-thread-tag">Borrador</span>}
+      {proposal === 'PENDING' && <span className="omni-thread-tag">{t('Needs review')}</span>}
+      {proposal === 'CONFIRMED' && <span className="omni-thread-tag">{t('Accepted by n8n')}</span>}
+      {proposal === 'DISCARDED' && <span className="omni-thread-tag">{t('Discarded')}</span>}
+      {kind === 'draft' && <span className="omni-thread-tag">{t('Draft')}</span>}
       {!proposal && kind !== 'draft' && <span className="omni-thread-direction" data-failed={delivery === 'FAILED' ? 'true' : undefined}>
-        {delivery && Object.hasOwn(deliveryLabels, delivery) ? deliveryLabels[delivery] : directionLabel}
+        {delivery && Object.hasOwn(deliveryLabels, delivery) ? t(deliveryLabels[delivery]) : directionLabel}
       </span>}
     </header>
     {proposal === 'PENDING' ? <ProposalEditor message={message} onDecide={onDecide} /> :
-      proposal !== 'DISCARDED' && <p className="omni-thread-text">{content || 'Sin contenido'}</p>}
+      proposal !== 'DISCARDED' && <p className="omni-thread-text">{content || t('No content')}</p>}
     {(message.callTranscription || recording?.startsWith('https://')) && <div className="omni-thread-media">
-      {message.callTranscription && <details><summary>Ver transcripción</summary><p className="omni-thread-text">{message.callTranscription}</p></details>}
+      {message.callTranscription && <details><summary>{t('View transcript')}</summary><p className="omni-thread-text">{message.callTranscription}</p></details>}
       {recording?.startsWith('https://') && <>
-        <audio controls preload="none" src={recording} aria-label="Grabación de la llamada" />
-        <a href={recording} target="_blank" rel="noreferrer noopener">Abrir grabación</a>
+        <audio controls preload="none" src={recording} aria-label={t('Call recording')} />
+        <a href={recording} target="_blank" rel="noreferrer noopener">{t('Open recording')}</a>
       </>}
     </div>}
     {validDate && <time className="omni-thread-time" dateTime={occurred.toISOString()}>{dateLabel.format(occurred)}</time>}
@@ -148,7 +148,7 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
       setItems(mergeConversationMessages(records, []));
       setNextCursor(nextCursor);
     }).catch(() => {
-      if (active) setError('No se pudieron cargar los mensajes. Actualiza el historial o revisa tus permisos en Twenty.');
+      if (active) setError(t('Could not load messages. Refresh the history or check your Twenty permissions.'));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [caseId, revision]);
@@ -163,7 +163,7 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
       setItems(current => mergeConversationMessages(current, page.records));
       setNextCursor(page.nextCursor);
     } catch {
-      setOlderError('No se pudieron cargar los mensajes anteriores. Vuelve a intentarlo.');
+      setOlderError(t('Could not load earlier messages. Try again.'));
     } finally {
       setLoadingOlder(false);
     }
@@ -200,7 +200,7 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
         }
         if (active) setReplyAliases(aliases.data.supportIdentityAliases);
       } catch {
-        if (active) setReplyError('No se pudo verificar el destinatario de la conversación.');
+        if (active) setReplyError(t('Could not verify the conversation recipient.'));
       } finally {
         if (active) setReplyLoading(false);
       }
@@ -212,23 +212,23 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
   const reply = canResolveReply ? replyLinkFor(replyCase, replyIdentity, replyAliases) : null;
 
   return (
-    <section className="omni-thread" data-scheme={colorScheme} data-popup={popup ? 'true' : undefined} aria-label="Historial de conversación">
+    <section className="omni-thread" data-scheme={colorScheme} data-popup={popup ? 'true' : undefined} aria-label={t('Conversation history')}>
       <style>{conversationThreadStyles}</style>
       <div className="omni-thread-toolbar">
-        <h2>Historial</h2>
+        <h2>{t('History')}</h2>
         {caseId && <button type="button" className="omni-thread-button" disabled={loading || loadingOlder}
-          onClick={() => setRevision(current => current + 1)}>Actualizar</button>}
+          onClick={() => setRevision(current => current + 1)}>{t('Refresh')}</button>}
       </div>
       <div className="omni-thread-history" tabIndex={popup ? 0 : undefined}
-        role={popup ? 'region' : undefined} aria-label={popup ? 'Mensajes' : undefined}>
+        role={popup ? 'region' : undefined} aria-label={popup ? t('Messages') : undefined}>
         <div className="omni-thread-history-content">
-          {!caseId && <p className="omni-thread-hint omni-thread-state">Abre una conversación para ver el historial.</p>}
-          {loading && <p className="omni-thread-hint omni-thread-state" role="status">Cargando mensajes…</p>}
+          {!caseId && <p className="omni-thread-hint omni-thread-state">{t('Open a conversation to view its history.')}</p>}
+          {loading && <p className="omni-thread-hint omni-thread-state" role="status">{t('Loading messages…')}</p>}
           {error && <p className="omni-thread-error omni-thread-state" role="alert">{error}</p>}
-          {!loading && !error && caseId && items.length === 0 && <p className="omni-thread-hint omni-thread-state">Todavía no hay mensajes.</p>}
+          {!loading && !error && caseId && items.length === 0 && <p className="omni-thread-hint omni-thread-state">{t('No messages yet.')}</p>}
           {nextCursor && !loading && <div className="omni-thread-older">
             <button type="button" className="omni-thread-button" disabled={loadingOlder} onClick={() => void loadOlder()}>
-              {loadingOlder ? 'Cargando…' : 'Cargar mensajes anteriores'}
+              {loadingOlder ? t('Loading…') : t('Load earlier messages')}
             </button>
             {olderError && <p className="omni-thread-error" role="alert">{olderError}</p>}
           </div>}
@@ -242,8 +242,8 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
         {reply ? <>
           <small>{reply.destination}</small>
           <a className="omni-thread-button" data-tone={popup ? 'primary' : undefined} href={reply.href} target={reply.newTab ? '_blank' : undefined}
-            rel={reply.newTab ? 'noopener noreferrer' : undefined}>Responder · {replyLabels[reply.channel]}</a>
-        </> : <small role={replyError ? 'alert' : undefined}>{replyLoading ? 'Buscando destinatario…' : replyError || replyUnavailableReason(replyCase?.channel)}</small>}
+            rel={reply.newTab ? 'noopener noreferrer' : undefined}>{t('Reply ·') + ' '}{t(replyLabels[reply.channel])}</a>
+        </> : <small role={replyError ? 'alert' : undefined}>{replyLoading ? t('Looking up the recipient…') : replyError || replyUnavailableReason(replyCase?.channel)}</small>}
       </footer>}
     </section>
   );
@@ -252,7 +252,7 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
 export default defineFrontComponent({
   universalIdentifier: IDS.FRONT_CASE_TIMELINE,
   name: 'case-timeline',
-  description: 'Historial de mensajes y revisión de propuestas de la conversación.',
+  description: 'Message history and suggested reply review for the conversation.',
   component: CaseTimeline,
   widgetAvailability: { pageLayoutType: PageLayoutType.RECORD_PAGE, objectUniversalIdentifiers: [IDS.CASE_OBJECT] },
 });

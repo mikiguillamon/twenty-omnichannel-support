@@ -124,7 +124,7 @@ test('groups conversations by individual custom tags using the same spelling equ
   } });
   const summary = summarize(data, widget, { key: 'all' });
   assert.equal(summary.value, 3);
-  assert.deepEqual(summary.points, [{ name: 'Atención', value: 2 }, { name: 'Campus', value: 1 }, { name: 'Sin clasificar', value: 1 }]);
+  assert.deepEqual(summary.points, [{ name: 'Atención', value: 2 }, { name: 'Campus', value: 1 }, { name: 'Uncategorized', value: 1 }]);
   const filters = [{ field: 'customTags', operator: 'eq', value: 'ATENCIÓN' }];
   assert.equal(summarize(data, { ...widget, filters }, { key: 'all' }).value, 2);
 });
@@ -150,16 +150,16 @@ test('displays conversation status labels in groups and filter options even when
   for (const available of [catalog, builtinDashboardCatalog]) {
     const source = available.get('supportCases');
     assert.deepEqual(fieldOptions(source.fields.get('status')).find(option => option.value === 'IN_PROGRESS'), {
-      value: 'IN_PROGRESS', label: 'En curso',
+      value: 'IN_PROGRESS', label: 'In progress',
     });
     assert.deepEqual(fieldOptions(source.fields.get('automation')).find(option => option.value === 'FULL'), {
-      value: 'FULL', label: 'Total',
+      value: 'FULL', label: 'Full',
     });
     const data = await fetchWorkspaceDataset(source, ['status', 'channel'], api);
     assert.deepEqual(summarize(data, widget, { key: 'all' }).points, [
-      { name: 'Automática', value: 1 }, { name: 'En curso', value: 1 },
+      { name: 'Automatic', value: 1 }, { name: 'In progress', value: 1 },
     ]);
-    const channelLabel = available === catalog ? 'Buzón de soporte' : 'Correo';
+    const channelLabel = available === catalog ? 'Buzón de soporte' : 'Email';
     assert.deepEqual(summarize(data, { ...widget, groupBy: 'channel' }, { key: 'all' }).points, [{ name: channelLabel, value: 2 }]);
   }
 });

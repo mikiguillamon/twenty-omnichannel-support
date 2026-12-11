@@ -6,7 +6,7 @@ import { IDS } from '../constants/ids.ts';
 export default defineSettingsMenuItem({
   universalIdentifier: IDS.SETTINGS_MENU_ADMIN,
   frontComponentUniversalIdentifier: IDS.FRONT_ADMIN_CENTER,
-  title: 'Administración Omnichannel',
+  title: 'Omnichannel administration',
   icon: 'IconHeadset',
   position: 1,
   scope: 'WORKSPACE',

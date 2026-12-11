@@ -8,6 +8,12 @@ import { createDashboard, DASHBOARD_PREFIX } from '../src/lib/dashboard-model.ts
 import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
+test('a managed shortcut without its dashboard ID cannot open the default dashboard', () => {
+  const request = links.readDashboardRequest('?omniShortcut=managed-v1');
+  assert.deepEqual(request, { kind: 'invalid' });
+  assert.equal(links.resolveDashboardSelection(['default-dashboard'], request, 'default-dashboard'), null);
+});
+
 test('malformed or duplicate dashboard references never select a fallback dashboard', () => {
   for (const search of ['?omniDashboard=', '?omniDashboard=abc', '?omniDashboard=valid-id&omniDashboard=other-id', '?omniDashboard=valid-id&omniDashboard=valid-id']) {
     assert.equal(links.readDashboardFromSearch(search), null);
@@ -42,11 +48,14 @@ test('published dashboard entry uses a dedicated read-only viewer', () => {
   assert.match(entry,/component:\s*DashboardViewer/);
   const admin = read('src/front-components/admin-center.tsx');
   assert.match(admin,/<Dashboards embedded [^>]*mode="studio"/);
+  const ui = read('src/ui/dashboard-page.tsx');
+  assert.match(ui, /<Dashboards[^>]*mode="viewer"/);
+  assert.match(ui, /\{isStudio&&<button[^\n]*>\{t\('Customer view'\)\}<\/button>/);
 });
 test('studio previews the draft through the viewer instead of publishing it', () => {
   const ui = read('src/ui/dashboard-page.tsx');
   assert.match(ui, /<DashboardViewer[^>]*previewDashboard=/);
-  assert.match(ui, /Vista cliente/);
+  assert.match(ui, /t\('Customer view'\)/);
   assert.match(ui, /includeLegacy:\s*isStudio/);
 });
 

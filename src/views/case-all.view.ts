@@ -1,6 +1,6 @@
 import { defineView, ViewFilterOperand } from 'twenty-sdk/define';
 import { IDS } from '../constants/ids.ts';
-export default defineView({ universalIdentifier: IDS.VIEW_CASE_ALL, name: "Todas las conversaciones", objectUniversalIdentifier: IDS.CASE_OBJECT, icon: 'IconTable', position: 1,
+export default defineView({ universalIdentifier: IDS.VIEW_CASE_ALL, name: 'All conversations', objectUniversalIdentifier: IDS.CASE_OBJECT, icon: 'IconTable', position: 1,
   fields: [
     { universalIdentifier: IDS.VIEWCOL_CASE_ALL_CASE_SUBJECT, fieldMetadataUniversalIdentifier: IDS.CASE_SUBJECT, position: 0, isVisible: true, size: 270 },
     { universalIdentifier: IDS.VIEWCOL_CASE_ALL_CASE_CHANNEL, fieldMetadataUniversalIdentifier: IDS.CASE_CHANNEL, position: 1, isVisible: true, size: 120 },

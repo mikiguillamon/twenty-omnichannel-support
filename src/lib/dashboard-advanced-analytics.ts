@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { dashboardValues, filtered, getRange, type Dataset, type RecordData } from './dashboard-analytics.ts';
 import { defaultAnalysisQuery, type AnalysisMetric, type AnalysisQuery } from './dashboard-advanced-config.ts';
 import { displayDashboardValue, fieldLabel, type DashboardSource, type DashboardField } from './dashboard-metadata.ts';
@@ -9,24 +10,24 @@ export type AnalysisResult={columns:AnalysisColumn[];rows:AnalysisRow[];recordCo
 const MAX_MEMBERSHIPS=100_000;
 const MAX_GROUPS=5_000;
 const numericOperations=new Set(['sum','avg','min','max']);
-const names:Record<AnalysisMetric['aggregation'],string>={count:'Recuento',distinct:'Valores únicos',sum:'Suma',avg:'Media',min:'Mínimo',max:'Máximo'};
+const names:Record<AnalysisMetric['aggregation'],string>={count:'Count',distinct:'Unique values',sum:'Sum',avg:'Mean',min:'Minimum',max:'Maximum'};
 const isNumeric=(field:DashboardField|undefined)=>field?.kind==='number'||field?.kind==='rating';
 export function analysisMetricLabel(source:DashboardSource,metric:AnalysisMetric,showOperation=true):string{
   if(metric.label)return metric.label;
-  const operation=names[metric.aggregation];
+  const operation=t(names[metric.aggregation]);
   if(metric.aggregation==='count')return operation;
   const field=fieldLabel(source,metric.field);
   return showOperation?operation+': '+field:field;
 }
 export function validateAnalysis(query:AnalysisQuery,source:DashboardSource):string|undefined {
-  if(query.mode!=='metrics'&&!query.dimensions.length)return 'Selecciona al menos un campo de agrupación o respuesta.';
-  if(query.mode!=='metrics'&&query.dimensions.some(key=>!source.fields.has(key)))return 'Alguno de los campos ya no está disponible.';
+  if(query.mode!=='metrics'&&!query.dimensions.length)return t('Select at least one grouping or answer field.');
+  if(query.mode!=='metrics'&&query.dimensions.some(key=>!source.fields.has(key)))return t('One or more fields are no longer available.');
   if(query.mode==='metrics'||query.mode==='grouped'){
-    if(!query.metrics.length)return 'Añade al menos una métrica.';
+    if(!query.metrics.length)return t('Add at least one metric.');
     for(const metric of query.metrics){
       if(metric.aggregation==='count')continue;
-      if(!metric.field||!source.fields.has(metric.field))return 'Selecciona un campo disponible para cada métrica.';
-      if(numericOperations.has(metric.aggregation)&&!isNumeric(source.fields.get(metric.field)))return 'Selecciona un campo numérico o de puntuación.';
+      if(!metric.field||!source.fields.has(metric.field))return t('Select an available field for each metric.');
+      if(numericOperations.has(metric.aggregation)&&!isNumeric(source.fields.get(metric.field)))return t('Select a number or rating field.');
     }
   }
   return undefined;
@@ -61,7 +62,7 @@ export function summarizeAdvanced(data:Dataset,widget:DashboardWidget,period:Per
   const label=(metric:AnalysisMetric)=>analysisMetricLabel(source,metric,query.showMetricOperation);
   const metricValue=(rows:RecordData[],metric:AnalysisMetric)=>calculate(rows,metric,source.fields.get(metric.field));
   if(query.mode==='metrics'){
-    result.columns=[{label:'Valor',aggregation:query.metrics[0]?.aggregation??'count'}];
+    result.columns=[{label:t('Value'),aggregation:query.metrics[0]?.aggregation??'count'}];
     result.rows=query.metrics.map((metric,index)=>({key:String(index),label:label(metric),values:[metricValue(records,metric)]}));
     return result;
   }
@@ -82,16 +83,16 @@ export function summarizeAdvanced(data:Dataset,widget:DashboardWidget,period:Per
         if(values.length>1)result.overlap=true;
         for(const value of values){
           if(query.mode==='union')combined.add(value);
-          else add(JSON.stringify([field,value]),fieldLabel(source,field)+' · '+(value===null?'Sin respuesta':displayDashboardValue(source.fields.get(field),value)));
+          else add(JSON.stringify([field,value]),fieldLabel(source,field)+' · '+(value===null?t('Unanswered'):displayDashboardValue(source.fields.get(field),value)));
         }
       }
       if(query.mode==='union'){
         if(combined.size>1)result.overlap=true;
-        for(const value of combined)add(JSON.stringify(value),value===null?'Sin respuesta':value);
+        for(const value of combined)add(JSON.stringify(value),value===null?t('Unanswered'):value);
       }
     }
     const percent=query.distributionValue==='percent';
-    result.columns=[{label:percent?'% de registros':'Registros',aggregation:percent?'percent':'count'}];
+    result.columns=[{label:percent?t('% of records'):t('Records'),aggregation:percent?'percent':'count'}];
     result.rows=[...counts.entries()].map(([key,item])=>({key,label:item.label,values:[percent?100*item.count/records.length:item.count]}))
       .sort((a,b)=>(b.values[0]??0)-(a.values[0]??0)||a.label.localeCompare(b.label,'es'));
     return result;
@@ -114,7 +115,7 @@ export function summarizeAdvanced(data:Dataset,widget:DashboardWidget,period:Per
       if(group)group.records.push(row);
       else {
         if(groups.size>=MAX_GROUPS)throw Error('DASHBOARD_ANALYSIS_LIMIT');
-        groups.set(key,{label:tuple.map((value,index)=>value===null?'Sin respuesta':displayDashboardValue(source.fields.get(query.dimensions[index]),value)).join(' · '),records:[row]});
+        groups.set(key,{label:tuple.map((value,index)=>value===null?t('Unanswered'):displayDashboardValue(source.fields.get(query.dimensions[index]),value)).join(' · '),records:[row]});
       }
     }
   }

@@ -3,17 +3,17 @@ import { IDS } from '../constants/ids.ts';
 
 export default definePageLayout({
   universalIdentifier: IDS.LAYOUT_CONVERSATION_INBOX,
-  name: 'Conversaciones Omnichannel',
+  name: 'Omnichannel conversations',
   type: 'STANDALONE_PAGE',
   tabs: [{
     universalIdentifier: IDS.LAYOUT_CONVERSATION_INBOX_TAB,
-    title: 'Conversaciones',
+    title: 'Conversations',
     icon: 'IconInbox',
     position: 0,
     layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,
     widgets: [{
       universalIdentifier: IDS.LAYOUT_CONVERSATION_INBOX_WIDGET,
-      title: 'Conversaciones',
+      title: 'Conversations',
       type: 'FRONT_COMPONENT',
       heightBehavior: 'TAB_VIEWPORT',
       configuration: {

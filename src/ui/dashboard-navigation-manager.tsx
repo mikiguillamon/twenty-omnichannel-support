@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { useEffect, useState } from 'react';
 import { publishDashboardLink, unpublishDashboardLink, updateDashboardLink } from '../lib/dashboard-navigation.ts';
 import {
@@ -11,10 +12,10 @@ import { DEFAULT_NAVIGATION_ICON } from '../lib/navigation-icons.ts';
 const pickerField={border:'1px solid var(--omni-line)',borderRadius:6,background:'var(--omni-surface)',color:'inherit',padding:8,width:'100%',boxSizing:'border-box' as const};
 const pickerButton={border:'1px solid var(--omni-line)',borderRadius:6,background:'var(--omni-surface)',color:'inherit',padding:7,cursor:'pointer'};
 const entryType = {
-  PAGE_LAYOUT: 'Página',
-  LINK: 'Enlace',
-  OBJECT: 'Tabla nativa',
-  VIEW: 'Vista nativa',
+  PAGE_LAYOUT: 'Page',
+  LINK: 'Link',
+  OBJECT: 'Native table',
+  VIEW: 'Native view',
 } satisfies Record<OmnichannelMenuEntry['type'], string>;
 
 type Edit = { id: string; mode: 'rename' | 'alias'; name: string; managed?:boolean; icon?:string; originalIcon?:string };
@@ -50,9 +51,9 @@ const styles = `
 
 function updateError(error: unknown): string {
   const code = error instanceof Error ? error.message : '';
-  if (code === 'INVALID_NAME') return 'Escribe un nombre de entre 1 y 80 caracteres.';
-  if (code === 'MENU_ALIAS_ALREADY_EXISTS') return 'Ya hay un enlace al mismo destino en esta carpeta. Puedes renombrarlo en la lista.';
-  return 'No se pudo actualizar el acceso. Comprueba tu permiso para editar los diseños del espacio y vuelve a intentarlo.';
+  if (code === 'INVALID_NAME') return t('Enter a name between 1 and 80 characters long.');
+  if (code === 'MENU_ALIAS_ALREADY_EXISTS') return t('This folder already contains a link to the same destination. You can rename it in the list.');
+  return t('Could not update the shortcut. Check your permission to edit workspace layouts and try again.');
 }
 
 export function DashboardNavigationManager() {
@@ -70,7 +71,7 @@ export function DashboardNavigationManager() {
     try {
       setItems(await listOmnichannelMenuEntries());
     } catch {
-      setError('No se pudo cargar la lista. Comprueba tus permisos en Twenty y pulsa Actualizar lista.');
+      setError(t('Could not load the list. Check your permissions in Twenty and select Refresh list.'));
     }
   }
 
@@ -95,11 +96,11 @@ export function DashboardNavigationManager() {
     void run(async () => {
       if (edit.mode === 'alias') {
         await createOmnichannelMenuAlias(edit.id, edit.name);
-        setNotice('Acceso con nombre creado.');
+        setNotice(t('Named shortcut created.'));
       } else {
         if(edit.managed)await updateDashboardLink(edit.id,{name:edit.name,...(edit.icon&&edit.icon!==edit.originalIcon?{icon:edit.icon}:{})});
         else await renameOmnichannelMenuEntry(edit.id, edit.name);
-        setNotice('Acceso actualizado.');
+        setNotice(t('Shortcut updated.'));
       }
       setEdit(null);
       await load();
@@ -111,12 +112,12 @@ export function DashboardNavigationManager() {
       await publishDashboardLink({ name: publishName, link: publishLink, icon:publishIcon });
       setPublishName('');
       setPublishLink('');
-      setNotice('Acceso al dashboard publicado.');
+      setNotice(t('Dashboard shortcut published.'));
       await load();
     }, cause => {
-      if (cause instanceof Error && cause.message === 'ALREADY_PUBLISHED') return 'Este dashboard ya tiene un acceso compartido.';
+      if (cause instanceof Error && cause.message === 'ALREADY_PUBLISHED') return t('This dashboard already has a shared shortcut.');
       if (cause instanceof Error && cause.message.startsWith('INVALID_')) {
-        return 'Indica un nombre válido y copia el enlace interno al dashboard.';
+        return t('Enter a valid name and copy the internal dashboard link.');
       }
       return updateError(cause);
     });
@@ -126,84 +127,74 @@ export function DashboardNavigationManager() {
     void run(async () => {
       await unpublishDashboardLink(id);
       setConfirmId(null);
-      setNotice('Acceso retirado del menú.');
+      setNotice(t('Shortcut removed from the menu.'));
       await load();
     }, updateError);
   }
 
-  return <section className="omni-menu-manager" aria-label="Accesos del menú" aria-busy={busy}>
+  return <section className="omni-menu-manager" aria-label={t('Menu shortcuts')} aria-busy={busy}>
     <style>{styles}</style>
     <div className="omni-menu-manager__heading">
-      <h3>Accesos compartidos</h3>
-      <button type="button" className="omni-admin__button" disabled={busy} onClick={() => void run(load, updateError)}>
-        Actualizar lista
-      </button>
+      <h3>{t('Shared shortcuts')}</h3>
+      <button type="button" className="omni-admin__button" disabled={busy} onClick={() => void run(load, updateError)}>{t('Refresh list')}</button>
     </div>
     {error && <p className="omni-menu-manager__error" role="alert">{error}</p>}
     {notice && <p className="omni-menu-manager__note" role="status">{notice}</p>}
-    {items === null && !error && <p className="omni-menu-manager__note" role="status">Cargando accesos…</p>}
-    {items?.length === 0 && <p className="omni-menu-manager__note">Los accesos de Omnichannel que añadas al menú del espacio aparecerán aquí.</p>}
+    {items === null && !error && <p className="omni-menu-manager__note" role="status">{t('Loading shortcuts…')}</p>}
+    {items?.length === 0 && <p className="omni-menu-manager__note">{t('Omnichannel shortcuts you add to the workspace menu will appear here.')}</p>}
     {!!items?.length && <ul className="omni-menu-manager__list">
       {items.map(item => {
         const canRename = item.type === 'LINK' || item.type === 'PAGE_LAYOUT';
         return <li key={item.id} className="omni-menu-manager__entry">
           <div className="omni-menu-manager__item">
             <div style={{display:'flex',alignItems:'center',gap:8}}><NavigationIconPreview value={item.icon??DEFAULT_NAVIGATION_ICON}/><strong>{item.name}</strong></div>
-            <p className="omni-menu-manager__meta">{entryType[item.type]}{item.targetName !== item.name ? ` · ${item.targetName}` : ''}</p>
+            <p className="omni-menu-manager__meta">{t(entryType[item.type])}{item.targetName !== item.name ? ` · ${item.targetName}` : ''}</p>
           </div>
           {edit?.id === item.id ? <form className="omni-menu-manager__editor" onSubmit={event => {
             event.preventDefault();
             saveEdit();
           }}>
-            <label className="omni-menu-manager__field">
-              Nombre en el menú
-              <input maxLength={80} value={edit.name} disabled={busy} required
+            <label className="omni-menu-manager__field">{t('Menu name')}<input maxLength={80} value={edit.name} disabled={busy} required
                 onChange={event => setEdit({ ...edit, name: event.target.value })} />
             </label>
             {edit.managed&&<NavigationIconPicker value={edit.icon??''} onChange={icon=>setEdit({...edit,icon})} disabled={busy} field={pickerField} btn={pickerButton}/>}
-            {edit.mode === 'alias' && <p className="omni-menu-manager__note">Se añade un enlace al mismo destino en el menú.</p>}
+            {edit.mode === 'alias' && <p className="omni-menu-manager__note">{t('A link to the same destination is added to the menu.')}</p>}
             <div className="omni-menu-manager__buttons">
               <button className="omni-admin__button omni-admin__button--primary" type="submit" disabled={busy || !edit.name.trim()}>
-                {edit.mode === 'alias' ? 'Crear acceso' : 'Guardar nombre'}
+                {edit.mode === 'alias' ? t('Create shortcut') : t('Save name')}
               </button>
-              <button className="omni-admin__button" type="button" disabled={busy} onClick={() => setEdit(null)}>Cancelar</button>
+              <button className="omni-admin__button" type="button" disabled={busy} onClick={() => setEdit(null)}>{t('Cancel')}</button>
             </div>
           </form> : confirmId === item.id ? <div className="omni-menu-manager__buttons">
-            <button className="omni-admin__button" type="button" disabled={busy} onClick={() => remove(item.id)}>Confirmar retirada</button>
-            <button className="omni-admin__button" type="button" disabled={busy} onClick={() => setConfirmId(null)}>Cancelar</button>
+            <button className="omni-admin__button" type="button" disabled={busy} onClick={() => remove(item.id)}>{t('Confirm removal')}</button>
+            <button className="omni-admin__button" type="button" disabled={busy} onClick={() => setConfirmId(null)}>{t('Cancel')}</button>
           </div> : <div className="omni-menu-manager__buttons">
             <button className="omni-admin__button" type="button" disabled={busy} onClick={() => {
               setError('');
               setNotice('');
               setConfirmId(null);
               setEdit({ id: item.id, mode: canRename ? 'rename' : 'alias', name: canRename ? item.name : '',managed:item.canUnpublish,icon:item.icon??'',originalIcon:item.icon??'' });
-            }}>{item.canUnpublish?'Editar acceso':canRename ? 'Renombrar' : 'Crear acceso con nombre'}</button>
+            }}>{item.canUnpublish?t('Edit shortcut'):canRename ? t('Rename') : t('Create named shortcut')}</button>
             {item.canUnpublish && <button className="omni-admin__button" type="button" disabled={busy} onClick={() => {
               setEdit(null);
               setConfirmId(item.id);
-            }}>Retirar</button>}
+            }}>{t('Remove')}</button>}
           </div>}
         </li>;
       })}
     </ul>}
     <details className="omni-menu-manager__create">
-      <summary>Publicar acceso a un dashboard</summary>
+      <summary>{t('Publish a dashboard shortcut')}</summary>
       <form className="omni-menu-manager__fields" onSubmit={event => {
         event.preventDefault();
         publish();
       }}>
-        <label className="omni-menu-manager__field">
-          Nombre del acceso
-          <input disabled={busy} maxLength={80} required value={publishName} onChange={event => setPublishName(event.target.value)} />
+        <label className="omni-menu-manager__field">{t('Shortcut name')}<input disabled={busy} maxLength={80} required value={publishName} onChange={event => setPublishName(event.target.value)} />
         </label>
-        <label className="omni-menu-manager__field">
-          Enlace interno del dashboard
-          <input disabled={busy} placeholder="/page/…?omniDashboard=…" required value={publishLink} onChange={event => setPublishLink(event.target.value)} />
+        <label className="omni-menu-manager__field">{t('Internal dashboard link')}<input disabled={busy} placeholder="/page/…?omniDashboard=…" required value={publishLink} onChange={event => setPublishLink(event.target.value)} />
         </label>
         <NavigationIconPicker value={publishIcon} onChange={setPublishIcon} disabled={busy} field={pickerField} btn={pickerButton}/>
-        <div><button type="submit" className="omni-admin__button" disabled={busy || !publishName.trim() || !publishLink.trim()}>
-          Publicar acceso
-        </button></div>
+        <div><button type="submit" className="omni-admin__button" disabled={busy || !publishName.trim() || !publishLink.trim()}>{t('Publish shortcut')}</button></div>
       </form>
     </details>
   </section>;

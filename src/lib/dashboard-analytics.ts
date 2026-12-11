@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { analysisFields, defaultAnalysisQuery } from './dashboard-advanced-config.ts';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { fieldsFor, isBuiltinSource, isDataWidget, type DashboardWidget, type Period, type Source } from './dashboard-model.ts';
@@ -299,7 +300,7 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
     const field = data.fields?.get(w.groupBy) ?? builtinDashboardCatalog.get(w.source)?.fields.get(w.groupBy);
     const entries=[...groups.entries()].map(([key,records])=>({
       key:customTagLabels.get(key)??key,
-      name:!w.groupBy ? 'Todos los registros' : key ? customTagLabels.get(key) ?? displayDashboardValue(field,key) : 'Sin clasificar',value:aggregate(records,w,metricField),
+      name:!w.groupBy ? t('All records') : key ? customTagLabels.get(key) ?? displayDashboardValue(field,key) : t('Uncategorized'),value:aggregate(records,w,metricField),
     }));
     entries.sort((a,b)=>a.value===null?(b.value===null?a.name.localeCompare(b.name):1):b.value===null?-1:b.value-a.value||a.name.localeCompare(b.name));
     points=entries.map(({name,value})=>({name,value}));
@@ -307,13 +308,13 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
   }
   return {value,points,previous,complete:data.complete,total:data.total,overlappingGroups,...(groupValues?{groupValues}:{})};
 }
-export function formatMetric(value:number|null,aggregation:DashboardWidget['aggregation']):string{
+export function formatMetric(value:number|null,aggregation:DashboardWidget['aggregation'],locale='en'):string{
   if(value===null||!Number.isFinite(value))return '—';
-  return new Intl.NumberFormat('es-ES',{maximumFractionDigits:aggregation==='count'||aggregation==='distinct'?0:1}).format(value)+(aggregation==='ratio'?' %':'');
+  return new Intl.NumberFormat(locale,{maximumFractionDigits:aggregation==='count'||aggregation==='distinct'?0:1}).format(value)+(aggregation==='ratio'?' %':'');
 }
-export function metricDelta(current:number|null,previous:number|null):string|null{
+export function metricDelta(current:number|null,previous:number|null,locale='en'):string|null{
   if(current===null||previous===null)return null;
-  if(previous===0)return current===0?'0 %':'Sin base';
+  if(previous===0)return current===0?'0 %':t('No baseline');
   const difference=(current-previous)/Math.abs(previous)*100;
-  return (difference>0?'+':'')+new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(difference)+' %';
+  return (difference>0?'+':'')+new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(difference)+' %';
 }

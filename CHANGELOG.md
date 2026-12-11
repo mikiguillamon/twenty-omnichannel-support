@@ -1,3 +1,9 @@
+## 2.3.0 — Preguntas sin respuesta e idiomas
+
+- Los accesos del menú abren el dashboard publicado directamente. La selección de dashboards está en Studio.
+- La pestaña de preguntas sin respuesta muestra cuántas quedan pendientes y permite ordenarlas por frecuencia o fecha. Responde para publicar la FAQ o descártala para moverla a la papelera de Twenty.
+- La interfaz y los metadatos compatibles siguen el idioma activo en Twenty en catalán, castellano e inglés.
+
 ## 2.2.3 — Lista de enlaces en Dashboard Studio
 
 - Añade uno o varios enlaces a un dashboard. Cada entrada tiene un título, un destino HTTPS o una ruta de Twenty, y un icono que puedes personalizar con un color u ocultar.

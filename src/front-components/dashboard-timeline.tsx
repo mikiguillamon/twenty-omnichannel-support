@@ -1,3 +1,4 @@
+import { t, useLocale } from 'twenty-sdk/front-component';
 import { useMemo } from 'react';
 import { area, curveLinear, curveMonotoneX, line } from 'd3-shape';
 import type { Point } from '../lib/dashboard-analytics.ts';
@@ -20,19 +21,16 @@ type Props = {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
-const shortDate = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const longDate = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const shortMonth = new Intl.DateTimeFormat('es-ES', { month: 'short', year: '2-digit', timeZone: 'UTC' });
-const longMonth = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-function label(name: string, full = false) {
+function label(locale: string, name: string, full = false) {
+  const month = full ? 'long' : 'short';
   if (DAY.test(name)) {
     const date = new Date(name + 'T00:00:00Z');
-    if (Number.isFinite(date.getTime())) return (full ? longDate : shortDate).format(date);
+    if (Number.isFinite(date.getTime())) return new Intl.DateTimeFormat(locale, { day: 'numeric', month, ...(full ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(date);
   }
   if (MONTH.test(name)) {
     const date = new Date(name + '-01T00:00:00Z');
-    if (Number.isFinite(date.getTime())) return (full ? longMonth : shortMonth).format(date);
+    if (Number.isFinite(date.getTime())) return new Intl.DateTimeFormat(locale, { month, year: full ? 'numeric' : '2-digit', timeZone: 'UTC' }).format(date);
   }
   return name;
 }
@@ -50,6 +48,7 @@ function positions(points: Point[]) {
 }
 
 export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,format,presentation,wholeValues}: Props) {
+  const locale=useLocale();
   const inspection=useChartInspection<number>();
   const fillId = 'omni-fill-' + inspection.hintId.replace(/[^\w-]/g, '');
   const geometry = useMemo(() => {
@@ -71,7 +70,7 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
       hasData: segments.length > 0 || previousSegments.length > 0,
     };
   },[points,previousPoints,presentation,wholeValues,kind]);
-  if (!geometry.hasData) return <p role="status" className="omni-chart-empty">Sin valores para este período</p>;
+  if (!geometry.hasData) return <p role="status" className="omni-chart-empty">{t('No values for this period')}</p>;
 
   const last = points.length - 1;
   const index = inspection.active === undefined ? undefined : Math.min(inspection.active,last);
@@ -85,19 +84,19 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
   function detailAt(at:number){
     const point=points[at],prior=previousPoints?.[at];
     const values:InspectionDetail['values']=[
-      {value:point.value===null?'Sin valor':format(point.value),color:stroke},
+      {value:point.value===null?t('No value'):format(point.value),color:stroke},
     ];
-    if(prior)values.push({label:'Anterior · '+label(prior.name,true),value:prior.value===null?'Sin valor':format(prior.value),color:referenceColor});
-    return {label:label(point.name,true),values};
+    if(prior)values.push({label:(t('Previous ·') + ' ')+label(locale,prior.name,true),value:prior.value===null?t('No value'):format(prior.value),color:referenceColor});
+    return {label:label(locale,point.name,true),values};
   }
 
   return <div className="omni-chart-timeline">
-    {presentation.target!==null&&<span className="omni-chart-target">Objetivo {format(presentation.target)}</span>}
+    {presentation.target!==null&&<span className="omni-chart-target">{t('Target') + ' '}{format(presentation.target)}</span>}
     <div className="omni-chart-timeline__grid">
       <div className="omni-chart-timeline__axis" aria-hidden="true">
-        {geometry.ticks.map(tick=><span key={tick} style={{top:geometry.y(tick)+'%'}}>{axisLabel(tick)}</span>)}
+        {geometry.ticks.map(tick=><span key={tick} style={{top:geometry.y(tick)+'%'}}>{axisLabel(tick,locale)}</span>)}
       </div>
-      <div className="omni-chart-timeline__plot" role="application" aria-label={title+' · gráfico temporal'}
+      <div className="omni-chart-timeline__plot" role="application" aria-label={title+(' ' + t('· time chart'))}
         {...inspection.keyboard(points.map((_,i)=>i),last)}>
         <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
           {kind==='area'&&<defs><linearGradient id={fillId} x1="0%" y1="0%" x2="0%" y2="100%">
@@ -141,13 +140,13 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
           const edge=n===0?'start':n===dates.length-1?'end':'inside';
           const minor=edge==='inside'&&i!==Math.round(last*0.5);
           return <span key={i} data-edge={points.length===1?'inside':edge} data-minor={minor?'true':'false'}
-            style={{left:geometry.x[i]+'%'}} title={label(points[i].name,true)}>{label(points[i].name)}</span>;
+            style={{left:geometry.x[i]+'%'}} title={label(locale,points[i].name,true)}>{label(locale,points[i].name)}</span>;
         })}
       </div>
     </div>
-    {previousPoints&&<div className="omni-chart-period-legend" aria-label="Períodos comparados">
-      <span><i aria-hidden="true" style={{borderColor:stroke}}/>Actual</span>
-      <span><i aria-hidden="true" style={{borderColor:referenceColor,borderTopStyle:'dashed'}}/>Anterior</span>
+    {previousPoints&&<div className="omni-chart-period-legend" aria-label={t('Compared periods')}>
+      <span><i aria-hidden="true" style={{borderColor:stroke}}/>{t('Current')}</span>
+      <span><i aria-hidden="true" style={{borderColor:referenceColor,borderTopStyle:'dashed'}}/>{t('Previous')}</span>
     </div>}
   </div>;
 }

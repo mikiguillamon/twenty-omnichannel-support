@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
-import { AppPath, navigate, useColorScheme, useSelectedObjectMetadata } from 'twenty-sdk/front-component';
+import { t, AppPath, navigate, useColorScheme, useLocale, useSelectedObjectMetadata } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import { findStandalonePageLayoutId } from '../lib/admin-navigation.ts';
 import { Dashboards } from '../ui/dashboard-page.tsx';
@@ -14,31 +14,31 @@ import { N8nIntegrationSettings } from '../ui/n8n-integration-settings.tsx';
 const sections = [
   ['dashboards', 'Dashboards'],
   ['faqs', 'FAQs'],
-  ['channels', 'Canales'],
-  ['policies', 'Políticas por canal'],
-  ['n8n', 'Integración n8n'],
-  ['shortcuts', 'Accesos'],
-  ['catalogs', 'Datos y ajustes'],
+  ['channels', 'Channels'],
+  ['policies', 'Channel policies'],
+  ['n8n', 'n8n integration'],
+  ['shortcuts', 'Shortcuts'],
+  ['catalogs', 'Data and settings'],
 ] as const;
 
 type Section = typeof sections[number][0];
 const navigationGroups:{label:string;sections:readonly Section[]}[]=[
-  {label:'Análisis',sections:['dashboards']},
-  {label:'Atención y conocimiento',sections:['faqs','channels','policies']},
+  {label:'Analytics',sections:['dashboards']},
+  {label:'Support and knowledge',sections:['faqs','channels','policies']},
   {label:'Workspace',sections:['n8n','shortcuts','catalogs']},
 ];
 
 const nativeObjects = [
-  { label: 'Conversaciones', plural: 'supportCases', description: 'Casos, estado y seguimiento' },
-  { label: 'Mensajes', plural: 'supportMessages', description: 'Historial de los canales' },
-  { label: 'Canales', plural: 'supportChannels', description: 'Instancias, proveedor y estado' },
-  { label: 'FAQs', plural: 'supportFaqs', description: 'Contenido, idiomas y alcances' },
-  { label: 'Categorías', plural: 'supportCategories', description: 'Clasificación de consultas' },
-  { label: 'Tipos de conversación', plural: 'supportTypes', description: 'Catálogo de tipos' },
-  { label: 'Evaluaciones', plural: 'supportEvaluations', description: 'Revisión y calidad' },
-  { label: 'Identidades externas', plural: 'supportExternalIdentities', description: 'Contactos en cada proveedor' },
-  { label: 'Alias de identidad', plural: 'supportIdentityAliases', description: 'Identificadores PN y LID' },
-  { label: 'Ajustes de soporte', plural: 'supportSettings', description: 'Configuración técnica' },
+  { label: 'Conversations', plural: 'supportCases', description: 'Cases, status, and follow-up' },
+  { label: 'Messages', plural: 'supportMessages', description: 'Channel history' },
+  { label: 'Channels', plural: 'supportChannels', description: 'Instances, provider, and status' },
+  { label: 'FAQs', plural: 'supportFaqs', description: 'Content, languages, and scopes' },
+  { label: 'Categories', plural: 'supportCategories', description: 'Conversation classification' },
+  { label: 'Conversation types', plural: 'supportTypes', description: 'Type catalog' },
+  { label: 'Evaluations', plural: 'supportEvaluations', description: 'Review and quality' },
+  { label: 'External identities', plural: 'supportExternalIdentities', description: 'Contacts by provider' },
+  { label: 'Identity aliases', plural: 'supportIdentityAliases', description: 'PN and LID identifiers' },
+  { label: 'Support settings', plural: 'supportSettings', description: 'Technical settings' },
 ] as const;
 
 const styles = `
@@ -196,7 +196,7 @@ function useStandaloneNavigation() {
       if (!pageLayoutId) throw new Error('STANDALONE_PAGE_UNAVAILABLE');
       await navigate(AppPath.PageLayoutPage, { pageLayoutId }, undefined, { surface: 'main' });
     } catch {
-      setNavigationError(`No se pudo abrir ${label}. Comprueba que Omnichannel esté actualizado e inténtalo de nuevo.`);
+      setNavigationError(t('Could not open {label}. Check that Omnichannel is up to date and try again.', { label }));
     } finally {
       setPending(null);
     }
@@ -206,6 +206,7 @@ function useStandaloneNavigation() {
 }
 
 export function AdminWorkspace() {
+  useLocale();
   const [section, setSection] = useState<Section>('dashboards');
   const { openPage, pending, navigationError, setNavigationError } = useStandaloneNavigation();
 
@@ -214,23 +215,23 @@ export function AdminWorkspace() {
     try {
       await navigate(AppPath.RecordIndexPage, { objectNamePlural });
     } catch {
-      setNavigationError('No se pudo abrir la vista nativa. Comprueba tus permisos en Twenty.');
+      setNavigationError(t('Could not open the native view. Check your Twenty permissions.'));
     }
   }
 
   return <AdminFrame>
     <header className="omni-admin__heading">
-      <h1>Administración Omnichannel</h1>
+      <h1>{t('Omnichannel administration')}</h1>
       <button className="omni-admin__button" type="button" disabled={pending !== null}
-        onClick={() => void openPage(IDS.LAYOUT_CONVERSATION_INBOX, 'Conversaciones')}>
-        {pending === IDS.LAYOUT_CONVERSATION_INBOX ? 'Abriendo…' : 'Abrir conversaciones'}
+        onClick={() => void openPage(IDS.LAYOUT_CONVERSATION_INBOX, t('Conversations'))}>
+        {pending === IDS.LAYOUT_CONVERSATION_INBOX ? t('Opening…') : t('Open conversations')}
       </button>
     </header>
-    <nav className="omni-admin__tabs" aria-label="Secciones de administración">
-      {navigationGroups.map(group=><div key={group.label} className="omni-admin__nav-group" role="group" aria-label={group.label}>
-        <span className="omni-admin__nav-label">{group.label}</span>
+    <nav className="omni-admin__tabs" aria-label={t('Administration sections')}>
+      {navigationGroups.map(group=><div key={group.label} className="omni-admin__nav-group" role="group" aria-label={t(group.label)}>
+        <span className="omni-admin__nav-label">{t(group.label)}</span>
         {sections.filter(([key])=>group.sections.includes(key)).map(([key,label])=><button key={key} className="omni-admin__tab" type="button"
-          aria-current={section===key} onClick={()=>{setSection(key);setNavigationError('');}}>{label}</button>)}
+          aria-current={section===key} onClick={()=>{setSection(key);setNavigationError('');}}>{t(label)}</button>)}
       </div>)}
     </nav>
     {navigationError && <p className="omni-admin__error" role="alert">{navigationError}</p>}
@@ -242,26 +243,26 @@ export function AdminWorkspace() {
       {section === 'n8n' && <N8nIntegrationSettings />}
       {section === 'shortcuts' && <>
         <div className="omni-admin__shortcut-heading">
-          <h2 className="omni-admin__subtitle">Accesos del menú</h2>
+          <h2 className="omni-admin__subtitle">{t('Menu shortcuts')}</h2>
           <button className="omni-admin__button" type="button" disabled={pending !== null}
-            onClick={() => void openPage(IDS.LAYOUT_SUPPORT_HOME, 'Dashboards')}>
-            {pending === IDS.LAYOUT_SUPPORT_HOME ? 'Abriendo…' : 'Abrir dashboards'}
+            onClick={() => void openPage(IDS.LAYOUT_SUPPORT_HOME, t('Dashboards'))}>
+            {pending === IDS.LAYOUT_SUPPORT_HOME ? t('Opening…') : t('Open dashboards')}
           </button>
         </div>
         <DashboardNavigationManager />
       </>}
       {section === 'catalogs' && <>
-        <h2 className="omni-admin__subtitle">Tablas de Twenty</h2>
+        <h2 className="omni-admin__subtitle">{t('Twenty tables')}</h2>
         <ul className="omni-admin__records">
           {nativeObjects.map(item => <li key={item.plural}>
             <button className="omni-admin__record" type="button" onClick={() => void openObject(item.plural)}>
-              <strong>{item.label}</strong>
-              <span>{item.description}</span>
+              <strong>{t(item.label)}</strong>
+              <span>{t(item.description)}</span>
             </button>
           </li>)}
         </ul>
         <details className="omni-admin__details">
-          <summary>Migración de accesos antiguos</summary>
+          <summary>{t('Legacy shortcut migration')}</summary>
           <NavigationPreflight/>
         </details>
       </>}
@@ -278,12 +279,12 @@ export function OmnichannelAdminCenter() {
   return <AdminFrame compact>
     <section className="omni-admin__launch">
       <div>
-        <h2>Espacio de administración</h2>
-        <p>Gestiona canales, FAQs, dashboards y accesos de Omnichannel.</p>
+        <h2>{t('Administration workspace')}</h2>
+        <p>{t('Manage Omnichannel channels, FAQs, dashboards, and shortcuts.')}</p>
       </div>
       <button className="omni-admin__button omni-admin__button--primary" type="button" disabled={pending !== null}
-        onClick={() => void openPage(IDS.LAYOUT_ADMIN_FULL, 'Administración Omnichannel')}>
-        {pending ? 'Abriendo…' : 'Abrir administración'}
+        onClick={() => void openPage(IDS.LAYOUT_ADMIN_FULL, t('Omnichannel administration'))}>
+        {pending ? t('Opening…') : t('Open administration')}
       </button>
     </section>
     {navigationError && <p className="omni-admin__error" role="alert">{navigationError}</p>}
@@ -294,6 +295,6 @@ export function OmnichannelAdminCenter() {
 export default defineFrontComponent({
   universalIdentifier: IDS.FRONT_ADMIN_CENTER,
   name: 'omnichannel-admin-center',
-  description: 'Entrada a la administración de Omnichannel desde los ajustes de Twenty.',
+  description: 'Access Omnichannel administration from Twenty settings.',
   component: OmnichannelAdminCenter,
 });

@@ -2,7 +2,7 @@ import { defineView } from 'twenty-sdk/define';
 import { IDS } from '../constants/ids.ts';
 export default defineView({
   universalIdentifier: IDS.VIEW_CATEGORIES,
-  name: 'Categorias configurables',
+  name: 'Configurable categories',
   objectUniversalIdentifier: IDS.CATEGORY_OBJECT,
   icon: 'IconTable',
   position: 1,

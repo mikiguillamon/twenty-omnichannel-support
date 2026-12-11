@@ -17,7 +17,7 @@ import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
 import { createNativePlan, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { copyToClipboard, useColorScheme, useLocation, useUserId } from 'twenty-sdk/front-component';
+import { t, copyToClipboard, useColorScheme, useLocale, useLocation, useUserId } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import {
   WIDGET_LABELS, PERIOD_LABELS, MAX_DASHBOARDS, MAX_WIDGETS, MAX_WIDGET_FILTERS,
@@ -28,10 +28,10 @@ import {
 import { loadDashboards, persistDashboard, previousDefaultDashboards, saveDashboardWithDefaults, removeDashboard, migrateLegacyDashboards, importDashboard, exportDashboard, MAX_DASHBOARD_IMPORT_LENGTH } from '../lib/dashboard-store.ts';
 import { dashboardValues, fetchWorkspaceDataset, workspaceWidgetFields, type Dataset } from '../lib/dashboard-analytics.ts';
 import {
-  builtinDashboardCatalog, displayDashboardValue, fieldLabel, fieldOptions, loadDashboardCatalog,
+  builtinDashboardCatalog, displayDashboardValue, fieldLabel, fieldOptions, loadDashboardCatalog, localizeDashboardCatalog,
   type DashboardCatalog, type DashboardField, type DashboardSource,
 } from '../lib/dashboard-metadata.ts';
-import { readDashboardRequest, resolveDashboardSelection, getDashboardLink } from '../lib/dashboard-links.ts';
+import { readDashboardRequest, resolveDashboardSelection, getDashboardLink, type DashboardRequest } from '../lib/dashboard-links.ts';
 import { findStandalonePageLayoutId } from '../lib/admin-navigation.ts';
 import { canManageDashboardDefinitions } from '../lib/dashboard-access.ts';
 import { DashboardVisualization } from '../front-components/dashboard-visualization.tsx';
@@ -42,44 +42,44 @@ const DEFAULT_PERIOD: Period = {key:'30d'};
 const PERIOD_KEYS=Object.keys(PERIOD_LABELS) as Period['key'][];
 const NUMERIC=['sum','avg','min','max','distinct'];
 const CALCULATIONS: Record<DashboardWidget['aggregation'], string> = {
-  count: 'Contar registros', ratio: 'Porcentaje de registros', distinct: 'Valores únicos',
-  sum: 'Suma', avg: 'Promedio', min: 'Mínimo', max: 'Máximo',
+  count: 'Count records', ratio: 'Percentage of records', distinct: 'Unique values',
+  sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum',
 };
 const WIDTHS=Array.from({length:10},(_,i)=>i+3);
 type GridGesture={id:string;pointerId:number;mode:CanvasAction;base:Dashboard;startX:number;startY:number;width:number;captured:boolean};
 type GesturePreview={id:string;layout:Dashboard};
 const confirmationCopy = {
-  discard: {title:'¿Descartar cambios?',description:'Se perderán los cambios del borrador que todavía no has guardado.',confirmLabel:'Descartar',cancelLabel:'Seguir editando'},
-  archive: {title:'¿Archivar este dashboard?',description:'El dashboard dejará de mostrarse. Sus datos se conservarán. Retira antes los accesos del menú que ya no necesites.',confirmLabel:'Archivar',cancelLabel:'Cancelar'},
-  template: {title:'¿Copiar plantilla portable?',description:'La copia incluye títulos, etiquetas y textos. Revisa su contenido antes de compartirla. Los filtros, valores de porcentaje y enlaces se omiten.',confirmLabel:'Copiar plantilla',cancelLabel:'Cancelar'},
+  discard: {title:'Discard changes?',description:'Any unsaved changes to this draft will be lost.',confirmLabel:'Discard',cancelLabel:'Keep editing'},
+  archive: {title:'Archive this dashboard?',description:'The dashboard will be hidden and its data will be kept. First, remove any menu shortcuts you no longer need.',confirmLabel:'Archive',cancelLabel:'Cancel'},
+  template: {title:'Copy the portable template?',description:'The copy includes titles, labels, and text. Review the content before sharing it. Filters, percentage values, and links are omitted.',confirmLabel:'Copy template',cancelLabel:'Cancel'},
 } as const;
 type DashboardConfirmationAction = keyof typeof confirmationCopy;
 type SourceResult = { signature: string; data?: Dataset; error?: string };
 type NativeResult = { signature: string; result?: NativeDashboardResult; fallback?: boolean; error?: string };
 type FilterDraft = DashboardFilter & { index?: number };
 const emptyFilter: FilterDraft = { field: '', operator: 'eq', value: '' };
-const filterModes = [['eq', 'Incluir'], ['neq', 'Excluir']] as const;
+const filterModes = [['eq', 'Include'], ['neq', 'Exclude']] as const;
 const filterConditions = {
-  array: { eq: 'Incluye', neq: 'No incluye' },
-  scalar: { eq: 'Es igual a', neq: 'Es distinto de' },
+  array: { eq: 'Contains', neq: 'Does not contain' },
+  scalar: { eq: 'Equals', neq: 'Does not equal' },
 };
 
 function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | undefined): string | undefined {
   if (!isDataWidget(widget.kind)) return undefined;
   if (!source || workspaceWidgetFields(widget).some(key => !source.fields.has(key))) {
-    return 'El objeto o alguno de sus campos ya no está disponible para tu usuario.';
+    return t('You no longer have access to the object or one of its fields.');
   }
   if (widget.kind === 'line' || widget.kind === 'area' || widget.kind === 'hour' || widget.dateField) {
     if (!referenceDates([...source.fields.values()], widget.kind).some(field => field.key === widget.dateField)) {
-      return widget.kind === 'hour' ? 'Selecciona un campo de fecha y hora.' : 'Selecciona un campo de fecha de referencia.';
+      return widget.kind === 'hour' ? t('Select a date and time field.') : t('Select a reference date field.');
     }
   }
   if (widget.kind === 'analysis') return validateAnalysis(widget.query??defaultAnalysisQuery(),source);
-  if (widget.kind === 'answers') return widget.groupBy ? undefined : 'Selecciona el campo cuyas respuestas quieres mostrar.';
-  if (widget.aggregation === 'ratio' && (!widget.ratioField || !widget.ratioValue)) return 'Selecciona el campo y el valor del porcentaje.';
-  if (widget.aggregation === 'distinct' && !widget.valueField) return 'Selecciona un campo para contar sus valores únicos.';
+  if (widget.kind === 'answers') return widget.groupBy ? undefined : t('Select the field whose responses you want to show.');
+  if (widget.aggregation === 'ratio' && (!widget.ratioField || !widget.ratioValue)) return t('Select the field and value for the percentage.');
+  if (widget.aggregation === 'distinct' && !widget.valueField) return t('Select a field to count its unique values.');
   if (NUMERIC.includes(widget.aggregation) && widget.aggregation !== 'distinct' && !['number','rating'].includes(source.fields.get(widget.valueField)?.kind??'')) {
-    return 'Selecciona un campo numérico para este cálculo.';
+    return t('Select a numeric field for this calculation.');
   }
   return undefined;
 }
@@ -87,7 +87,7 @@ function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | un
 function widgetLinkProblem(widget:DashboardWidget):string|undefined {
   if(widget.kind==='links')return dashboardLinkListProblem(widget.links);
   if(widget.kind==='shortcut'&&widget.url.trim()&&!safeDashboardUrl(widget.url))
-    return 'Usa una URL HTTPS o una ruta interna de Twenty.';
+    return t('Use an HTTPS URL or an internal Twenty path.');
 }
 
 type DashboardPageProps = {
@@ -96,6 +96,7 @@ type DashboardPageProps = {
   enableLinks?: boolean;
   enableMigration?: boolean;
   previewDashboard?: Dashboard;
+  viewerRequest?: DashboardRequest;
 };
 
 /** Published links and draft previews share the same reader, not the editor. */
@@ -103,7 +104,7 @@ export function DashboardViewer({previewDashboard,embedded=false}: Pick<Dashboar
   const location=useLocation();
   const request=readDashboardRequest(location?.search??'');
   const key=previewDashboard?'preview:'+previewDashboard.id:request.kind==='dashboard'?request.id:request.kind;
-  return <Dashboards key={key} mode="viewer" embedded={embedded} previewDashboard={previewDashboard}/>;
+  return <Dashboards key={key} mode="viewer" embedded={embedded} previewDashboard={previewDashboard} viewerRequest={request}/>;
 }
 
 export function Dashboards(props:DashboardPageProps = {}){
@@ -124,18 +125,19 @@ function DashboardStudioAccess(props:DashboardPageProps){
     return()=>{live=false;};
   },[userId,attempt]);
   if(status==='allowed')return <DashboardWorkspace key={userId} {...props} mode="studio" previewDashboard={undefined}/>;
-  return <section aria-label="Permisos de Dashboard Studio" style={{padding:16}}>
-    {status==='loading'?<p role="status">Comprobando permisos de dashboards…</p>:status==='denied'
-      ?<p role="alert">Dashboard Studio requiere el permiso Aplicaciones y acceso de lectura y escritura a Dashboards de soporte.</p>
-      :<><p role="alert">No se pudieron comprobar los permisos de Dashboard Studio.</p><button type="button" onClick={()=>{setCheck(undefined);setAttempt(n=>n+1);}}>Reintentar</button></>}
+  return <section aria-label={t('Dashboard Studio permissions')} style={{padding:16}}>
+    {status==='loading'?<p role="status">{t('Checking dashboard permissions…')}</p>:status==='denied'
+      ?<p role="alert">{t('Dashboard Studio requires the Applications permission and read and write access to Support Dashboards.')}</p>
+      :<><p role="alert">{t('Could not check Dashboard Studio permissions.')}</p><button type="button" onClick={()=>{setCheck(undefined);setAttempt(n=>n+1);}}>{t('Retry')}</button></>}
   </section>;
 }
 
-function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = false, enableMigration = false, previewDashboard }: DashboardPageProps) {
+function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = false, enableMigration = false, previewDashboard, viewerRequest }: DashboardPageProps) {
   const isStudio=mode==='studio';
   const dark=useColorScheme()==='dark';
+  const locale=useLocale();
   const location=useLocation();
-  const request=readDashboardRequest(isStudio||previewDashboard?'':location?.search??'');
+  const request: DashboardRequest = viewerRequest ?? { kind: 'list' };
   const gridRef=useRef<HTMLDivElement|null>(null);
   const observedGridWidth=useRef(0);
   const suppressClick=useRef<{id:string;until:number}|null>(null);
@@ -253,8 +255,9 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const dirty=Boolean(editing&&draft&&(history.initial!==draft||!stored.some(row=>row.dashboard.id===draft.id)||previousDefaultDashboards(draft,stored).length>0));
   const pendingPositions=gesturePreview?new Map(gesturePreview.layout.widgets.map(item=>[item.id,item])):undefined;
   const positionTool=canvasWidgets.find(item=>item.id===canvasControls?.id);
-  const catalog = catalogState?.catalog ?? builtinDashboardCatalog;
-  const availableSources = useMemo(()=>[...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, 'es')),[catalog]);
+  const rawCatalog = catalogState?.catalog ?? builtinDashboardCatalog;
+  const catalog = useMemo(() => localizeDashboardCatalog(rawCatalog), [rawCatalog, locale]);
+  const availableSources = useMemo(()=>[...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, locale)),[catalog,locale]);
   const dashboardSource = dashboard?.widgets.find(item => isDataWidget(item.kind) && catalog.has(item.source))?.source;
   const addSourceKey = [addSource, dashboardSource, 'supportCases'].find(key => key && catalog.has(key)) ?? availableSources[0]?.key ?? '';
   const sessionFilters=!editing&&exploration.dashboardId===dashboard?.id?exploration.filters:NO_FILTERS;
@@ -283,13 +286,13 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const plans=new Map<string,NativePlan>();
     if(catalogState&&!catalogState.fallback)for(const item of effectiveWidgets){
       if(!isDataWidget(item.kind))continue;
-      const source=catalogState.catalog.get(item.source);
+      const source=catalog.get(item.source);
       if(!source||widgetDataMessage(item,source))continue;
       const plan=createNativePlan(source,item,queryPeriod as Period);
-      if(plan)plans.set(item.id,plan);
+      if(plan)plans.set(item.id, { ...plan, signature: JSON.stringify([locale, plan.signature]) });
     }
     return plans;
-  },[catalogState,effectiveWidgets,queryPeriod]);
+  },[catalogState,catalog,effectiveWidgets,queryPeriod,locale]);
   const nativeSignature=useMemo(()=>JSON.stringify([...nativePlans].map(([id,plan])=>[id,plan.signature])),[nativePlans]);
   const queries=useMemo(()=>{
     const fieldsBySource = new Map<Source, Set<string>>();
@@ -307,9 +310,9 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     }
     return [...fieldsBySource].map(([source,keys]) => {
       const fields = [...keys].sort();
-      return { source, fields, signature: JSON.stringify(fields) };
+      return { source, fields, signature: JSON.stringify([locale, fields]) };
     });
-  },[effectiveWidgets,catalogState,catalog,nativePlans,nativeResults,editingWidget,filterDraft.field]);
+  },[effectiveWidgets,catalogState,catalog,nativePlans,nativeResults,editingWidget,filterDraft.field,locale]);
   const sourceSignature = useMemo(()=>JSON.stringify(queries.map(({source,signature}) => [source,signature]).sort()),[queries]);
 
   useEffect(()=>{
@@ -320,7 +323,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       if(!live)return;
       setStored(rows);
       setActive(current=>rows.some(row=>row.dashboard.id===current)?current:rows[0]?.dashboard.id??'');
-    }).catch(()=>{if(live){setStored([]);setLoadError('No se pudieron cargar los dashboards. Comprueba el acceso a Dashboards de soporte y vuelve a intentarlo.');}})
+    }).catch(()=>{if(live){setStored([]);setLoadError(t('Could not load dashboards. Check your access to Support Dashboards and try again.'));}})
       .finally(()=>{if(live)setLoading(false);});
     return()=>{live=false;};
   },[reload,isStudio,previewDashboard]);
@@ -355,7 +358,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           const status=error&&typeof error==='object'&&'status' in error?error.status:undefined;
           // Authorization errors are not an invitation to try a different identity.
           const blocked=status===401||status===403;
-          setNativeResults(prev=>({...prev,[id]:{signature:plan.signature,...(blocked?{error:'No tienes permiso para consultar estos datos.'}:{fallback:true})}}));
+          setNativeResults(prev=>({...prev,[id]:{signature:plan.signature,...(blocked?{error:t('You don\'t have permission to query this data.')}:{fallback:true})}}));
         }
       }
     }
@@ -368,12 +371,12 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const signal={cancelled:false};
     const api=new RestApiClient();
     for(const {source,fields,signature} of queries){
-      const definition = catalogState.catalog.get(source);
+      const definition = catalog.get(source);
       if (!definition || sourceResults[source]?.signature === signature) continue;
       void fetchWorkspaceDataset(definition,fields,api,signal).then(data=>{
         if(!signal.cancelled)setSourceResults(prev=>({...prev,[source]:{ signature,data }}));
       }).catch(()=>{
-        if(!signal.cancelled)setSourceResults(prev=>({...prev,[source]:{ signature,error:'No se pudo consultar '+definition.label+'. Prueba a actualizar los datos.' }}));
+        if(!signal.cancelled)setSourceResults(prev=>({...prev,[source]:{ signature,error:(t('Could not query') + ' ')+definition.label+'. ' + t('Try refreshing the data.') }}));
       });
     }
     return()=>{signal.cancelled=true;};
@@ -383,7 +386,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   function applyExploration(source:string,filters:DashboardFilter[]):boolean{
     if(!canExplore||!dashboard)return false;
     try{const next=mergeExplorationFilters(sessionFilters,source,filters,catalog,dashboard);setExploration({dashboardId:dashboard.id,filters:next});setError('');return true;}
-    catch{setError('No se pudo aplicar el filtro. Comprueba los campos disponibles y el máximo de ocho filtros.');return false;}
+    catch{setError(t('Could not apply the filter. Check the available fields and the limit of eight filters.'));return false;}
   }
   function changePeriod(period:Period){
     if(!dashboard)return;
@@ -529,17 +532,17 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       if(!url)throw Error('DASHBOARD_LINK_UNAVAILABLE');
       setLinkHelp({id,url});
       await copyToClipboard(url);
-      setFeedback('Enlace del dashboard copiado.');
-    }catch{setError(url?'No se pudo copiar. Selecciona el enlace del campo inferior.':'No se pudo generar el enlace de consulta. Comprueba que la página de dashboards esté instalada.');}
+      setFeedback(t('Dashboard link copied.'));
+    }catch{setError(url?t('Could not copy the link. Select the link in the field below.'):t('Could not generate the view link. Make sure the dashboards page is installed.'));}
   }
   async function migrateLegacy(){
     if(!isStudio||!enableMigration||busy||editing)return;
     setBusy(true);setError('');setFeedback('');
     try{
       const count=await migrateLegacyDashboards(new RestApiClient());
-      setFeedback(count?`${count} dashboard(s) migrados sin eliminar los originales.`:'No hay dashboards pendientes de migración.');
+      setFeedback(count?t('Dashboards migrated: {count}. The originals were kept.', { count }):t('No dashboards are pending migration.'));
       setReload(n=>n+1);
-    }catch{setError('No se pudieron migrar los dashboards. No se han eliminado los registros antiguos. Comprueba tus permisos e inténtalo de nuevo.');}
+    }catch{setError(t('Could not migrate dashboards. The legacy records are still available. Check your permissions and try again.'));}
     finally{setBusy(false);}
   }
   async function save(){
@@ -549,7 +552,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       const problem=widgetLinkProblem(item);
       if(!problem)continue;
       selectWidget(item.id,'data');
-      setError('Revisa «'+item.title+'». '+problem);
+      setError(t('Review «')+item.title+'». '+problem);
       return;
     }
     setBusy(true);setError('');
@@ -562,26 +565,26 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         setStored(current=>[...current.filter(row=>row.dashboard.id!==entry.dashboard.id),entry]);
       });
       setActive(updated.id);setToolsOpen(false);setDraft(null);setEditing(false);setWidgetSession(null);setLibraryOpen(false);
-      setFeedback('Dashboard guardado en este workspace.');
+      setFeedback(t('Dashboard saved in this workspace.'));
     }catch(cause){
       const status=cause&&typeof cause==='object'&&'status' in cause?cause.status:undefined;
       if(primarySaved){
-        const nextStep=status===409?'Hay un conflicto con otra definición. Sal del editor y actualiza los datos antes de reintentar.'
-          :status===401||status===403?'Comprueba tus permisos y vuelve a guardar al reabrir el editor.'
-          :'Puedes volver a guardar ahora o al reabrir el editor.';
-        setError('El dashboard se ha guardado. Falta cambiar el predeterminado anterior. '+nextStep);
+        const nextStep=status===409?t('There is a conflict with another definition. Exit the editor and refresh the data before trying again.')
+          :status===401||status===403?t('Check your permissions, then reopen the editor and try saving again.')
+          :t('You can try saving again now or after reopening the editor.');
+        setError((t('Dashboard saved. The previous default still needs to be changed.') + ' ')+nextStep);
       }else if(status===409){
-        setError('Hay un conflicto con otra definición guardada. Comprueba el dashboard existente antes de volver a guardar.');
+        setError(t('There is a conflict with another saved definition. Review the existing dashboard before saving again.'));
       }else setError(cause instanceof Error && cause.message==='DASHBOARD_CONFIG_TOO_LARGE'
-        ?'El diseño supera los 45.000 caracteres permitidos. Reduce el contenido del borrador antes de guardar.'
-        :'No se pudo guardar el dashboard. Revisa los permisos e inténtalo de nuevo.');
+        ?t('The layout exceeds the 45,000-character limit. Reduce the draft\'s content before saving.')
+        :t('Could not save the dashboard. Check your permissions and try again.'));
     }
     finally{setBusy(false);}
   }
   async function createNew(copy=false){
     if(!isStudio||editing||busy||loading||loadError)return;
-    if(stored.length>=MAX_DASHBOARDS)return setError('Máximo de 30 dashboards por workspace.');
-    const next=copy&&dashboard?{...dashboard,id:newId(),title:dashboard.title+' (copia)',isDefault:false,
+    if(stored.length>=MAX_DASHBOARDS)return setError(t('Up to 30 dashboards per workspace.'));
+    const next=copy&&dashboard?{...dashboard,id:newId(),title:dashboard.title+(' ' + t('(copy)')),isDefault:false,
       widgets:dashboard.widgets.map(w=>({...w,id:newId()}))}:createDashboard();
     setToolsOpen(false);setAddSource('');setActive(next.id);setDraft(next);setEditing(true);setWidgetSession(null);setLibraryOpen(true);setError('');setFeedback('');
   }
@@ -594,8 +597,8 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         ?await persistDashboard(api,selected.dashboard,null):selected.settingId;
       await removeDashboard(api,recordId);
       setStored(current=>current.filter(row=>row.dashboard.id!==selected.dashboard.id));
-      setActive('');setFeedback('Dashboard archivado.');
-    }catch{setError('No se pudo archivar. Comprueba los permisos de Ajustes de soporte.');}
+      setActive('');setFeedback(t('Dashboard archived.'));
+    }catch{setError(t('Could not archive the dashboard. Check permissions for Support Settings.'));}
     finally{setBusy(false);}
   }
   function importConfig(){
@@ -606,8 +609,8 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       setImportCandidate(next);setError('');
     }catch(cause){
       setError(cause instanceof Error && cause.message==='DASHBOARD_CONFIG_TOO_LARGE'
-        ?'La definición del dashboard supera los 45.000 caracteres permitidos.'
-        :'Comprueba que el JSON sea una exportación de dashboard de versión 2 o 3.');
+        ?t('The dashboard definition exceeds the 45,000-character limit.')
+        :t('Make sure the JSON is a version 2 or 3 dashboard export.'));
     }
   }
   function confirmImport(){
@@ -618,18 +621,18 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   }
   async function copyTemplate(){
     if(!isStudio||!dashboard)return;
-    try{await copyToClipboard(exportDashboardTemplate(dashboard));setFeedback('Plantilla copiada. Importa el JSON en el workspace de destino.');}
-    catch{setError('No se pudo copiar la plantilla. Comprueba el tamaño y los permisos del portapapeles.');}
+    try{await copyToClipboard(exportDashboardTemplate(dashboard));setFeedback(t('Template copied. Import the JSON into the target workspace.'));}
+    catch{setError(t('Could not copy the template. Check its size and your clipboard permissions.'));}
   }
   async function copyConfig(){
     if(!isStudio||!dashboard)return;
     try{
       await copyToClipboard(exportDashboard(dashboard));
-      setFeedback('Configuración JSON copiada al portapapeles.');
+      setFeedback(t('JSON configuration copied to the clipboard.'));
     }catch(cause){
       setError(cause instanceof Error && cause.message==='DASHBOARD_CONFIG_TOO_LARGE'
-        ?'El diseño supera los 45.000 caracteres permitidos. Reduce el contenido antes de exportarlo.'
-        :'No se pudo copiar el JSON. Comprueba los permisos del portapapeles.');
+        ?t('The layout exceeds the 45,000-character limit. Reduce its content before exporting.')
+        :t('Could not copy the JSON. Check your clipboard permissions.'));
     }
   }
   function resetData(){
@@ -637,7 +640,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   }
   function addWidget(kind:WidgetKind){
     if(!isStudio||!editing||!draft||busy)return;
-    if(draft.widgets.length>=MAX_WIDGETS)return setError('Máximo de 36 widgets por dashboard.');
+    if(draft.widgets.length>=MAX_WIDGETS)return setError(t('Up to 36 widgets per dashboard.'));
     const source = catalog.get(addSourceKey);
     const next=createWidgetDraft(kind,source);
     setFilterDraft(emptyFilter);
@@ -650,7 +653,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     const result = sourceResults[w.source];
     const current = query && result?.signature === query.signature ? result : undefined;
     const message = catalogState?.fallback
-      ? 'No se pudieron comprobar los permisos de los datos. Pulsa Actualizar datos.'
+      ? t('Could not check data permissions. Select Refresh data.')
       : catalogState ? widgetDataMessage(w, source) : undefined;
     const plan=nativePlans.get(w.id),saved=nativeResults[w.id];
     const native=plan&&saved?.signature===plan.signature?saved:undefined;
@@ -676,7 +679,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     if (numeric.length) aggregationOptions.push('sum', 'avg', 'min', 'max');
     if (!aggregationOptions.includes(w.aggregation)) aggregationOptions.push(w.aggregation);
     const optionsFor = (values: DashboardField[], selected: string) => <>
-      {selected && !values.some(value => value.key === selected) && <option value={selected} disabled>{fieldLabel(source, selected)} · No disponible</option>}
+      {selected && !values.some(value => value.key === selected) && <option value={selected} disabled>{fieldLabel(source, selected)}{' ' + t('· Unavailable')}</option>}
       {values.map(value => <option key={value.key} value={value.key}>{value.label}</option>)}
     </>;
     function applyFilter() {
@@ -703,84 +706,84 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       const dataset = sourceResults[w.source]?.data;
       const sample = dataset?.complete && selectedField && inputType === 'text'
         ? [...new Set(dataset.rows.flatMap(row => dashboardValues(row[key])))].filter(value => value.length <= 120)
-          .slice(0, 60).sort((a,b) => a.localeCompare(b, 'es'))
+          .slice(0, 60).sort((a,b) => a.localeCompare(b, locale))
         : [];
       return <>
         <input style={field} type={inputType} step={inputType === 'number' ? 'any' : undefined} value={value}
           maxLength={120} placeholder={placeholder} aria-label={placeholder} onChange={e=>onChange(e.target.value)}/>
-        {sample.length>0&&<select style={{...field,marginTop:6}} aria-label={'Valores encontrados para '+selectedField?.label}
+        {sample.length>0&&<select style={{...field,marginTop:6}} aria-label={(t('Values found for') + ' ')+selectedField?.label}
           value={sample.includes(value)?value:''} onChange={e=>onChange(e.target.value)}>
-          <option value="">Elegir un valor encontrado</option>
+          <option value="">{t('Choose one of the values found')}</option>
           {sample.map(item => <option key={item} value={item}>{item}</option>)}
         </select>}
       </>;
     }
-    return <section className="omni-dashboard__config-fieldset" style={card} aria-label="Configurar widget">
-      <div className="omni-dashboard__editor-tabs" role="group" aria-label="Configuración del widget">{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?(w.kind==='links'?'Enlaces':'Datos'):tab==='appearance'?'Estilo':'Posición'}</button>)}</div>
+    return <section className="omni-dashboard__config-fieldset" style={card} aria-label={t('Configure widget')}>
+      <div className="omni-dashboard__editor-tabs" role="group" aria-label={t('Widget settings')}>{(['data','appearance','layout'] as const).map(tab=><button type="button" key={tab} aria-pressed={editorTab===tab} onClick={()=>setEditorTab(tab)}>{tab==='data'?(w.kind==='links'?t('Links'):t('Data')):tab==='appearance'?t('Style'):t('Position')}</button>)}</div>
       {editorTab==='appearance'?<AppearanceEditor kind={w.kind} query={w.query} appearance={w.appearance??defaultAppearance()} onChange={value=>change('appearance',value)} styles={{field,btn,muted}}/>:editorTab==='data'&&<>
-      <label style={{fontSize:12}}>Título del widget<input style={field} value={w.title} maxLength={90}
+      <label style={{fontSize:12}}>{t('Widget title')}<input style={field} value={w.title} maxLength={90}
         onChange={e=>change('title',e.target.value)}/></label>
-      <label style={{fontSize:12}}>Tipo de widget<select style={field} value={w.kind==='table'?'bar':w.kind}
+      <label style={{fontSize:12}}>{t('Widget type')}<select style={field} value={w.kind==='table'?'bar':w.kind}
         onChange={e=>{
           const kind=e.target.value as WidgetKind;
           if(kind==='answers')modifyWidget(w.id,{kind,aggregation:'count',compare:false,
             groupBy:w.kind==='analysis'?w.query?.dimensions[0]??w.groupBy:w.groupBy});
           else if(kind==='links')modifyWidget(w.id,{kind,links:w.links?.length?w.links:[makeDashboardLink()]});
           else modifyWidget(w.id,{kind,...(kind==='analysis'?{query:w.query??defaultAnalysisQuery()}:{})});
-        }}>{widgetTypes.map(k=><option key={k} value={k}>{WIDGET_LABELS[k]}</option>)}</select></label>
-      {w.kind==='text'?<label style={{fontSize:12}}>Contenido<textarea style={{...field,minHeight:120}} value={w.text} maxLength={4000} onChange={e=>change('text',e.target.value)}/></label>:
-      w.kind==='shortcut'?<label style={{fontSize:12}}>URL HTTPS o ruta interna<input style={field} value={w.url} placeholder="/objects/supportCases" onChange={e=>change('url',e.target.value)}/></label>:
+        }}>{widgetTypes.map(k=><option key={k} value={k}>{t(WIDGET_LABELS[k])}</option>)}</select></label>
+      {w.kind==='text'?<label style={{fontSize:12}}>{t('Content')}<textarea style={{...field,minHeight:120}} value={w.text} maxLength={4000} onChange={e=>change('text',e.target.value)}/></label>:
+      w.kind==='shortcut'?<label style={{fontSize:12}}>{t('HTTPS URL or internal path')}<input style={field} value={w.url} placeholder="/objects/supportCases" onChange={e=>change('url',e.target.value)}/></label>:
       w.kind==='links'?<DashboardLinkListEditor links={w.links??[]} onChange={links=>change('links',links)} styles={{field,btn,accent}}/>:<>
-        <label style={{fontSize:12}}>Objeto de Twenty<select style={field} value={w.source} disabled={!catalogState||catalogState.fallback} onChange={e=>{
+        <label style={{fontSize:12}}>{t('Twenty object')}<select style={field} value={w.source} disabled={!catalogState||catalogState.fallback} onChange={e=>{
           const next = catalog.get(e.target.value);
           if (!next) return;
           setFilterDraft(emptyFilter);setAddSource(next.key);
           changeWidget(w.id,previous=>changeWidgetSource(previous,source,next));
         }}>
-          {!source && <option value={w.source} disabled>{w.source} · No disponible</option>}
+          {!source && <option value={w.source} disabled>{w.source}{' ' + t('· Unavailable')}</option>}
           {availableSources.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
         </select></label>
         {w.kind==='analysis'?<AnalysisEditor query={w.query??defaultAnalysisQuery()} fields={fields}
           appearance={w.appearance??defaultAppearance()} dark={dark} onChange={value=>change('query',value)} styles={{field,btn,muted}}/>:
-          w.kind==='answers'?<label style={{fontSize:12}}>Campo de respuesta<select aria-label="Campo de respuesta" style={field} value={w.groupBy}
+          w.kind==='answers'?<label style={{fontSize:12}}>{t('Response field')}<select aria-label={t('Response field')} style={field} value={w.groupBy}
             onChange={e=>{const group=e.target.value;changeWidget(w.id,previous=>changeWidgetGrouping(previous,group,source));}}>
-            <option value="">Selecciona un campo</option>{optionsFor(fields,w.groupBy)}</select></label>:<>
-        <label style={{fontSize:12}}>Cálculo<select style={field} value={w.aggregation} onChange={e=>change('aggregation',e.target.value as DashboardWidget['aggregation'])}>
-          {aggregationOptions.map(value => <option key={value} value={value}>{CALCULATIONS[value]}</option>)}</select></label>
-        {NUMERIC.includes(w.aggregation)&&<label style={{fontSize:12}}>Campo del cálculo<select style={field} value={w.valueField}
-          onChange={e=>change('valueField',e.target.value)}><option value="">Selecciona un campo</option>{optionsFor(w.aggregation==='distinct'?fields:numeric,w.valueField)}</select></label>}
+            <option value="">{t('Select a field')}</option>{optionsFor(fields,w.groupBy)}</select></label>:<>
+        <label style={{fontSize:12}}>{t('Calculation')}<select style={field} value={w.aggregation} onChange={e=>change('aggregation',e.target.value as DashboardWidget['aggregation'])}>
+          {aggregationOptions.map(value => <option key={value} value={value}>{t(CALCULATIONS[value])}</option>)}</select></label>
+        {NUMERIC.includes(w.aggregation)&&<label style={{fontSize:12}}>{t('Calculation field')}<select style={field} value={w.valueField}
+          onChange={e=>change('valueField',e.target.value)}><option value="">{t('Select a field')}</option>{optionsFor(w.aggregation==='distinct'?fields:numeric,w.valueField)}</select></label>}
         {w.aggregation==='ratio'&&<>
-          <label style={{fontSize:12}}>Campo del porcentaje<select style={field} value={w.ratioField}
+          <label style={{fontSize:12}}>{t('Percentage field')}<select style={field} value={w.ratioField}
             onChange={e=>modifyWidget(w.id,{ratioField:e.target.value,ratioValue:''})}>
-            <option value="">Selecciona un campo</option>{optionsFor(fields,w.ratioField)}</select></label>
-          <label style={{fontSize:12}}>Valor que debe coincidir{valueInput(w.ratioField,w.ratioValue,value=>change('ratioValue',value),'Valor del porcentaje')}</label>
+            <option value="">{t('Select a field')}</option>{optionsFor(fields,w.ratioField)}</select></label>
+          <label style={{fontSize:12}}>{t('Value to match')}{valueInput(w.ratioField,w.ratioValue,value=>change('ratioValue',value),t('Percentage value'))}</label>
         </>}
-        {['bar','donut','table'].includes(w.kind)&&<label style={{fontSize:12}}>Agrupar por<select style={field} value={w.groupBy} onChange={e=>{
+        {['bar','donut','table'].includes(w.kind)&&<label style={{fontSize:12}}>{t('Group by')}<select style={field} value={w.groupBy} onChange={e=>{
           const group=e.target.value;
           changeWidget(w.id,previous=>changeWidgetGrouping(previous,group,source));
         }}>
-          <option value="">Sin grupos</option>{optionsFor(fields,w.groupBy)}</select></label>}
+          <option value="">{t('No groups')}</option>{optionsFor(fields,w.groupBy)}</select></label>}
         </>}
-        {timeChart&&<label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
-          onChange={e=>change('dateField',e.target.value)}><option value="">Selecciona un campo</option>{optionsFor(dates,w.dateField)}</select></label>}
+        {timeChart&&<label style={{fontSize:12}}>{t('Reference date')}<select style={field} value={w.dateField}
+          onChange={e=>change('dateField',e.target.value)}><option value="">{t('Select a field')}</option>{optionsFor(dates,w.dateField)}</select></label>}
         {timeChart&&<label className="omni-dashboard__comparison-field">
           <input type="checkbox" checked={w.compare} disabled={!w.dateField} onChange={e=>change('compare',e.target.checked)}/>
-          <span>Comparar con período anterior{w.compare&&(w.periodOverride??queryPeriod).key==='all'&&
-            <small>Elige un período con fechas para ver la comparación.</small>}</span>
+          <span>{t('Compare with previous period')}{w.compare&&(w.periodOverride??queryPeriod).key==='all'&&
+            <small>{t('Choose a date range to see the comparison.')}</small>}</span>
         </label>}
-        <details key={'period-'+w.id}><summary>{timeChart||w.kind==='analysis'||w.kind==='answers'?'Período del widget':'Período y comparación'}</summary><div style={{display:'grid',gap:10}}>
-        {!timeChart&&<label style={{fontSize:12}}>Fecha de referencia<select style={field} value={w.dateField}
-          onChange={e=>change('dateField',e.target.value)}><option value="">Sin fecha</option>{optionsFor(dates,w.dateField)}</select></label>}
-        <label style={{fontSize:12}}>Filtro temporal<select style={field} value={w.periodOverride?.key??'inherit'} onChange={e=>change('periodOverride',e.target.value==='inherit'?null:{key:e.target.value as Period['key']})}>
-          <option value="inherit">Heredar del dashboard</option>{PERIOD_KEYS.filter(k=>k!=='custom').map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select></label>
+        <details key={'period-'+w.id}><summary>{timeChart||w.kind==='analysis'||w.kind==='answers'?t('Widget period'):t('Period and comparison')}</summary><div style={{display:'grid',gap:10}}>
+        {!timeChart&&<label style={{fontSize:12}}>{t('Reference date')}<select style={field} value={w.dateField}
+          onChange={e=>change('dateField',e.target.value)}><option value="">{t('No date')}</option>{optionsFor(dates,w.dateField)}</select></label>}
+        <label style={{fontSize:12}}>{t('Date filter')}<select style={field} value={w.periodOverride?.key??'inherit'} onChange={e=>change('periodOverride',e.target.value==='inherit'?null:{key:e.target.value as Period['key']})}>
+          <option value="inherit">{t('Inherit from dashboard')}</option>{PERIOD_KEYS.filter(k=>k!=='custom').map(k=><option key={k} value={k}>{t(PERIOD_LABELS[k])}</option>)}</select></label>
         {!timeChart&&w.kind!=='analysis'&&w.kind!=='answers'&&<label style={{display:'flex',alignItems:'center',gap:7,fontSize:12}}>
-          <input type="checkbox" checked={w.compare} onChange={e=>change('compare',e.target.checked)}/>Comparar con período anterior</label>}
+          <input type="checkbox" checked={w.compare} onChange={e=>change('compare',e.target.checked)}/>{t('Compare with previous period')}</label>}
         </div></details>
-        <details key={'filters-'+w.id}><summary>Filtros del widget{w.filters.length?' ('+w.filters.length+')':''}</summary>
-        <div className="omni-dashboard__filter-editor" aria-label="Filtros del widget">
+        <details key={'filters-'+w.id}><summary>{t('Widget filters')}{w.filters.length?' ('+w.filters.length+')':''}</summary>
+        <div className="omni-dashboard__filter-editor" aria-label={t('Widget filters')}>
           <header>
 
-            {w.filters.length > 1 && <p style={{ margin: '4px 0 0', color: muted, fontSize: 12 }}>Los registros deben cumplir todos los filtros.</p>}
+            {w.filters.length > 1 && <p style={{ margin: '4px 0 0', color: muted, fontSize: 12 }}>{t('Records must match all filters.')}</p>}
           </header>
           {w.filters.length > 0 && <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {w.filters.map((filter, index) => {
@@ -789,78 +792,77 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
               const condition = filterConditions[definition?.kind === 'array' ? 'array' : 'scalar'][filter.operator];
               return <li key={index} style={{ display: 'grid', gap: 4, fontSize: 12, paddingBlock: 8, borderBottom: '1px solid ' + border }}>
                 <strong style={{ overflowWrap: 'anywhere' }}>{name}</strong>
-                <span style={{ color: muted, overflowWrap: 'anywhere' }}>{condition} {displayDashboardValue(definition, filter.value)}</span>
+                <span style={{ color: muted, overflowWrap: 'anywhere' }}>{t(condition)} {displayDashboardValue(definition, filter.value)}</span>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button style={{ ...btn, padding: '5px 9px' }} type="button" aria-label={'Editar filtro de ' + name}
-                    onClick={() => setFilterDraft({ ...filter, index })}>Editar</button>
-                  <button style={{ ...btn, padding: '5px 9px' }} type="button" aria-label={'Quitar filtro de ' + name}
-                    onClick={() => removeFilter(index)}>Quitar</button>
+                  <button style={{ ...btn, padding: '5px 9px' }} type="button" aria-label={(t('Edit filter for') + ' ') + name}
+                    onClick={() => setFilterDraft({ ...filter, index })}>{t('Edit')}</button>
+                  <button style={{ ...btn, padding: '5px 9px' }} type="button" aria-label={(t('Remove filter for') + ' ') + name}
+                    onClick={() => removeFilter(index)}>{t('Remove')}</button>
                 </div>
               </li>;
             })}
           </ul>}
           {showFilterEditor ? <div className="omni-dashboard__filter-editor">
-            <label className="omni-dashboard__filter-field" style={filterLabel}>Campo
-              <select style={field} value={filterDraft.field} aria-label="Campo del filtro"
+            <label className="omni-dashboard__filter-field" style={filterLabel}>{t('Field')}<select style={field} value={filterDraft.field} aria-label={t('Filter field')}
                 onChange={e => setFilterDraft({ ...filterDraft, field: e.target.value, value: '' })}>
-                <option value="">Selecciona un campo</option>{optionsFor(fields, filterDraft.field)}
+                <option value="">{t('Select a field')}</option>{optionsFor(fields, filterDraft.field)}
               </select>
             </label>
             <fieldset style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
-              <legend style={{ ...filterLabel, padding: 0, marginBottom: 5 }}>Condición</legend>
+              <legend style={{ ...filterLabel, padding: 0, marginBottom: 5 }}>{t('Condition')}</legend>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
                 {filterModes.map(([operator, label]) => <label className="omni-dashboard__filter-mode" key={operator}
                   style={{ ...btn, borderColor: operator === filterDraft.operator ? accent : border }}>
                   <input type="radio" name={filterModeName} checked={operator === filterDraft.operator} style={{ accentColor: accent }}
-                    onChange={() => setFilterDraft({ ...filterDraft, operator })} />{label}
+                    onChange={() => setFilterDraft({ ...filterDraft, operator })} />{t(label)}
                 </label>)}
               </div>
-              {filterDraft.operator === 'neq' && <p style={{ margin: '6px 0 0', color: muted, fontSize: 12 }}>Los registros con el campo vacío también se incluyen.</p>}
+              {filterDraft.operator === 'neq' && <p style={{ margin: '6px 0 0', color: muted, fontSize: 12 }}>{t('Records with a blank value for this field are also included.')}</p>}
             </fieldset>
             <div className="omni-dashboard__filter-field">
-              <span style={filterLabel}>Valor</span>
+              <span style={filterLabel}>{t('Value')}</span>
               {selectedFilterField ? valueInput(filterDraft.field, filterDraft.value,
-                value => setFilterDraft({ ...filterDraft, value }), 'Valor exacto') :
-                <select style={field} aria-label="Valor exacto" disabled><option>Selecciona primero un campo</option></select>}
+                value => setFilterDraft({ ...filterDraft, value }), t('Exact value')) :
+                <select style={field} aria-label={t('Exact value')} disabled><option>{t('Select a field first')}</option></select>}
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button style={canApplyFilter ? primary : btn} type="button" disabled={!canApplyFilter} onClick={applyFilter}>
-                {filterIndex === undefined ? 'Añadir filtro' : 'Aplicar cambios'}
+                {filterIndex === undefined ? t('Add filter') : t('Apply changes')}
               </button>
-              {filterIndex !== undefined && <button style={btn} type="button" onClick={() => setFilterDraft(emptyFilter)}>Cancelar</button>}
+              {filterIndex !== undefined && <button style={btn} type="button" onClick={() => setFilterDraft(emptyFilter)}>{t('Cancel')}</button>}
             </div>
-          </div> : <p style={{ margin: 0, color: muted, fontSize: 12 }}>Puedes aplicar hasta {MAX_WIDGET_FILTERS} filtros.</p>}
+          </div> : <p style={{ margin: 0, color: muted, fontSize: 12 }}>{t('You can apply up to') + ' '}{MAX_WIDGET_FILTERS}{' ' + t('filters.')}</p>}
         </div></details>
       </>}
       </>}
       {editorTab==='layout'&&<>
-      {widgetSession?.adding&&<p style={{margin:0,fontSize:12,color:muted}}>El widget ocupará la primera posición libre.</p>}
+      {widgetSession?.adding&&<p style={{margin:0,fontSize:12,color:muted}}>{t('The widget will go in the first available position.')}</p>}
       <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
-        {!widgetSession?.adding&&<label style={{fontSize:12}}>Columna inicial<select style={field} value={(w.position?.x??0)+1} onChange={e=>change('position',{x:Number(e.target.value)-1,y:w.position?.y??0})}>
+        {!widgetSession?.adding&&<label style={{fontSize:12}}>{t('Starting column')}<select style={field} value={(w.position?.x??0)+1} onChange={e=>change('position',{x:Number(e.target.value)-1,y:w.position?.y??0})}>
           {Array.from({length:GRID_COLUMNS-w.width+1},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>}
-        {!widgetSession?.adding&&<label style={{fontSize:12}}>Fila inicial<select style={field} value={(w.position?.y??0)+1} onChange={e=>change('position',{x:w.position?.x??0,y:Number(e.target.value)-1})}>
+        {!widgetSession?.adding&&<label style={{fontSize:12}}>{t('Starting row')}<select style={field} value={(w.position?.y??0)+1} onChange={e=>change('position',{x:w.position?.x??0,y:Number(e.target.value)-1})}>
           {Array.from({length:Math.min(MAX_LAYOUT_ROWS-w.height+1,canvasBottom+12)},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>}
-        <label style={{fontSize:12}}>Anchura<select style={field} value={w.width} onChange={e=>{
+        <label style={{fontSize:12}}>{t('Width')}<select style={field} value={w.width} onChange={e=>{
           const width=Number(e.target.value);
           modifyWidget(w.id,{width,position:w.position?{...w.position,x:Math.min(w.position.x,GRID_COLUMNS-width)}:undefined});
         }}>
           {WIDTHS.map(n=><option key={n} value={n}>{n}/12</option>)}</select></label>
-        <label style={{fontSize:12}}>Altura<select style={field} value={w.height} onChange={e=>{
+        <label style={{fontSize:12}}>{t('Height')}<select style={field} value={w.height} onChange={e=>{
           const height=Number(e.target.value);
           modifyWidget(w.id,{height,position:w.position?{...w.position,y:Math.min(w.position.y,MAX_LAYOUT_ROWS-height)}:undefined});
         }}>
-          {Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n} filas</option>)}</select></label>
+          {Array.from({length:11},(_,i)=>i+2).map(n=><option key={n} value={n}>{n}{' ' + t('rows')}</option>)}</select></label>
       </div>
-      <p style={{margin:0,fontSize:12,color:muted}}>Los widgets que se solapen se desplazan a una posición libre. Puedes deshacer cualquier cambio.</p>
+      <p style={{margin:0,fontSize:12,color:muted}}>{t('Overlapping widgets move to an available position. You can undo any change.')}</p>
       </>}
       {!widgetSession?.adding&&<div style={{display:'flex',gap:6,borderTop:'1px solid '+border,paddingTop:10}}>
-        <button type="button" style={btn} aria-label={'Duplicar '+w.title} disabled={busy||!draft||draft.widgets.length>=MAX_WIDGETS} onClick={()=>{
-          const copy={...w,id:newId(),position:undefined,title:(w.title+' (copia)').slice(0,90)};
+        <button type="button" style={btn} aria-label={(t('Duplicate') + ' ')+w.title} disabled={busy||!draft||draft.widgets.length>=MAX_WIDGETS} onClick={()=>{
+          const copy={...w,id:newId(),position:undefined,title:(t('{title} (copy)', { title: w.title })).slice(0,90)};
           setWidgetSession({widget:copy,adding:true});setEditorTab('data');setMobilePanel('fields');setFilterDraft(emptyFilter);
-        }}>Duplicar</button>
-        <button type="button" style={btn} aria-label={'Eliminar '+w.title} disabled={busy} onClick={()=>{
+        }}>{t('Duplicate')}</button>
+        <button type="button" style={btn} aria-label={(t('Delete') + ' ')+w.title} disabled={busy} onClick={()=>{
           mutate(d=>({...d,widgets:d.widgets.filter(item=>item.id!==w.id)}));closeInspector();
-        }}>Eliminar</button>
+        }}>{t('Delete')}</button>
       </div>}
     </section>;
   }
@@ -885,8 +887,8 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const pendingCommand=isStudio&&dashboard&&confirmation?.id===dashboard.id?confirmation:null;
   if(isStudio&&previewing&&dashboard)return <div style={{...basic,minWidth:0}}>
     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap',padding:12,borderBottom:'1px solid '+border}}>
-      <div><strong style={{fontSize:13}}>Vista cliente</strong><p style={{fontSize:12,color:muted,margin:'4px 0 0'}}>Vista previa con los permisos de tu sesión actual. No guarda ni publica cambios.</p></div>
-      <button type="button" style={btn} onClick={()=>setPreviewing(false)}>Volver a Studio</button>
+      <div><strong style={{fontSize:13}}>{t('Customer view')}</strong><p style={{fontSize:12,color:muted,margin:'4px 0 0'}}>{t('Preview using your current session permissions. Save or publish changes from the editor.')}</p></div>
+      <button type="button" style={btn} onClick={()=>setPreviewing(false)}>{t('Back to Studio')}</button>
     </div>
     <DashboardViewer previewDashboard={dashboard} embedded={embedded}/>
   </div>;
@@ -894,60 +896,62 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   return <div className="omni-dashboard" style={{ ...basic, ['--omni-rule' as string]:border,['--omni-accent' as string]:dark?'#9ABAF9':accent,['--omni-muted' as string]:muted,['--omni-panel' as string]:surface,['--omni-bg' as string]:bg,['--omni-foreground' as string]:fg, background: bg, padding: embedded ? 0 : 'clamp(12px, 2vw, 26px)', minHeight: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
     <style>{dashboardStyles}</style>
     <div hidden={!pendingCommand} style={{display:pendingCommand?'block':'none'}}>
-      {pendingCommand&&<DashboardConfirmation {...confirmationCopy[pendingCommand.action]} styles={{card,btn,primary,muted}} onConfirm={confirmCommand} onCancel={cancelConfirmation}/>}
+      {pendingCommand&&<DashboardConfirmation title={t(confirmationCopy[pendingCommand.action].title)}
+        description={t(confirmationCopy[pendingCommand.action].description)}
+        confirmLabel={t(confirmationCopy[pendingCommand.action].confirmLabel)}
+        cancelLabel={t(confirmationCopy[pendingCommand.action].cancelLabel)} styles={{card,btn,primary,muted}} onConfirm={confirmCommand} onCancel={cancelConfirmation}/>}
     </div>
     <div hidden={Boolean(pendingCommand)} style={{display:pendingCommand?'none':'contents'}}>
     <div hidden={Boolean(widget)} style={{display:widget?'none':'contents'}}>
     <header className="omni-dashboard__toolbar">
       <div style={{minWidth:0}}>
-        <h1 style={{fontSize:'clamp(20px, 2.2vw, 25px)',lineHeight:1.2,margin:0,fontWeight:650,overflowWrap:'anywhere'}}>{dashboard?.title||'Dashboards'}</h1>
+        <h1 style={{fontSize:'clamp(20px, 2.2vw, 25px)',lineHeight:1.2,margin:0,fontWeight:650,overflowWrap:'anywhere'}}>{dashboard?.title||t('Dashboards')}</h1>
         {dashboard?.description&&<p style={{fontSize:13,color:muted,margin:'4px 0 0'}}>{dashboard.description}</p>}
       </div>
       <div className="omni-dashboard__tools">
         {editing&&draft?<>
           <button type="button" ref={addButton} style={btn} disabled={busy||draft.widgets.length>=MAX_WIDGETS} aria-expanded={libraryOpen}
-            onClick={()=>{clearGesture();setToolsOpen(false);setLibraryOpen(v=>!v);}}>Añadir widget</button>
-          <div className="omni-dashboard__history" role="group" aria-label="Historial">
-            <button type="button" style={btn} aria-label="Deshacer" title="Deshacer" disabled={busy||!history.past.length} onClick={()=>changeHistory('undo')}><DashboardIcon name="undo"/></button>
-            <button type="button" style={btn} aria-label="Rehacer" title="Rehacer" disabled={busy||!history.future.length} onClick={()=>changeHistory('redo')}><DashboardIcon name="redo"/></button>
+            onClick={()=>{clearGesture();setToolsOpen(false);setLibraryOpen(v=>!v);}}>{t('Add widget')}</button>
+          <div className="omni-dashboard__history" role="group" aria-label={t('History')}>
+            <button type="button" style={btn} aria-label={t('Undo')} title={t('Undo')} disabled={busy||!history.past.length} onClick={()=>changeHistory('undo')}><DashboardIcon name="undo"/></button>
+            <button type="button" style={btn} aria-label={t('Redo')} title={t('Redo')} disabled={busy||!history.future.length} onClick={()=>changeHistory('redo')}><DashboardIcon name="redo"/></button>
           </div>
-          <button type="button" style={btn} aria-label="Ajustes del dashboard" title="Ajustes del dashboard" aria-expanded={toolsOpen} onClick={()=>{setToolsOpen(v=>!v);setLibraryOpen(false);}}>Ajustes</button>
-          <button type="button" ref={commandButton} style={btn} onClick={cancelEdit} disabled={busy}>Salir</button>
-          <button type="button" style={primary} onClick={()=>void save()} disabled={busy||!dirty}>{busy?'Guardando…':'Guardar cambios'}</button>
+          <button type="button" style={btn} aria-label={t('Dashboard settings')} title={t('Dashboard settings')} aria-expanded={toolsOpen} onClick={()=>{setToolsOpen(v=>!v);setLibraryOpen(false);}}>{t('Settings')}</button>
+          <button type="button" ref={commandButton} style={btn} onClick={cancelEdit} disabled={busy}>{t('Exit')}</button>
+          <button type="button" style={primary} onClick={()=>void save()} disabled={busy||!dirty}>{busy?t('Saving…'):t('Save changes')}</button>
         </>:<>
-          {(isStudio||(!previewDashboard&&request.kind==='list'&&stored.length>1))&&<button type="button" ref={commandButton} style={btn} aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}>{isStudio?'Opciones':'Cambiar dashboard'}</button>}
-          {isStudio&&<button type="button" style={primary} onClick={dashboard?startEdit:()=>void createNew()} disabled={loading||busy||!!loadError}>{dashboard?'Editar diseño':'Crear dashboard'}</button>}
+          {isStudio&&<button type="button" ref={commandButton} style={btn} aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}>{t('Options')}</button>}
+          {isStudio&&<button type="button" style={primary} onClick={dashboard?startEdit:()=>void createNew()} disabled={loading||busy||!!loadError}>{dashboard?t('Edit layout'):t('Create dashboard')}</button>}
         </>}
       </div>
     </header>
-    {loadError&&<div role="alert" style={{...card,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',fontSize:13}}>{loadError}<button type="button" style={btn} onClick={resetData}>Reintentar</button></div>}
+    {loadError&&<div role="alert" style={{...card,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',fontSize:13}}>{loadError}<button type="button" style={btn} onClick={resetData}>{t('Retry')}</button></div>}
     {error&&<div role="alert" style={{padding:11,borderRadius:8,border:'1px solid #DC6969',color:'#D94848',fontSize:12}}>{error}</div>}
-    {editing&&catalogState?.fallback&&<p role="status" style={{fontSize:12,color:muted}}>No se pudieron comprobar los permisos del catálogo. Puedes revisar la configuración, pero los datos no se consultarán hasta actualizar correctamente.</p>}
+    {editing&&catalogState?.fallback&&<p role="status" style={{fontSize:12,color:muted}}>{t('Could not check catalog permissions. You can review the configuration. To query the data, first refresh the catalog successfully.')}</p>}
     {feedback&&<div role="status" style={{fontSize:12,color:muted}}>{feedback}</div>}
     <div hidden={!toolsOpen} style={{display:toolsOpen?'block':'none'}}>
-      {toolsOpen&&<section aria-label={editing?'Ajustes del dashboard':'Opciones del dashboard'} style={{...card,display:'flex',flexWrap:'wrap',alignItems:'center',gap:9}}>
+      {isStudio&&toolsOpen&&<section aria-label={editing?t('Dashboard settings'):t('Dashboard options')} style={{...card,display:'flex',flexWrap:'wrap',alignItems:'center',gap:9}}>
         {editing&&dashboard?<>
-          <label style={{fontSize:12,flex:'1 1 180px'}}>Título del dashboard<input style={field} value={dashboard.title} maxLength={90} onChange={e=>mutate(d=>({...d,title:e.target.value}))}/></label>
-          <label style={{fontSize:12,flex:'2 1 240px'}}>Descripción<input style={field} value={dashboard.description} maxLength={240} onChange={e=>mutate(d=>({...d,description:e.target.value}))}/></label>
-          <label style={{fontSize:12}}><input type="checkbox" checked={dashboard.isDefault} onChange={e=>mutate(d=>({...d,isDefault:e.target.checked}))}/> Predeterminado</label>
+          <label style={{fontSize:12,flex:'1 1 180px'}}>{t('Dashboard title')}<input style={field} value={dashboard.title} maxLength={90} onChange={e=>mutate(d=>({...d,title:e.target.value}))}/></label>
+          <label style={{fontSize:12,flex:'2 1 240px'}}>{t('Description')}<input style={field} value={dashboard.description} maxLength={240} onChange={e=>mutate(d=>({...d,description:e.target.value}))}/></label>
+          <label style={{fontSize:12}}><input type="checkbox" checked={dashboard.isDefault} onChange={e=>mutate(d=>({...d,isDefault:e.target.checked}))}/>{' ' + t('Default')}</label>
         </>:<>
-          {stored.length>1&&<label style={{display:'grid',gap:4,fontSize:12}}>Cambiar dashboard
-            <select style={field} value={selection??''} disabled={loading||busy}
+          {stored.length>1&&<label style={{display:'grid',gap:4,fontSize:12}}>{t('Switch dashboard')}<select style={field} value={selection??''} disabled={loading||busy}
               onChange={e=>{setToolsOpen(false);setActive(e.target.value);setDraft(null);setFeedback('');setLinkHelp(null);setPublishId(null);setExploration({dashboardId:'',filters:[]});setViewPeriod(undefined);setViewComparison(undefined);}}>
               {stored.map(row=><option key={row.dashboard.id} value={row.dashboard.id}>{row.dashboard.title}</option>)}
             </select>
           </label>}
           <div onClick={()=>setToolsOpen(false)} style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>
           {isStudio&&<>
-            <button style={btn} onClick={()=>void createNew()} disabled={editing||loading||busy||!!loadError}>Nuevo dashboard</button>
-            <button style={btn} onClick={()=>void createNew(true)} disabled={editing||!dashboard||busy||loading||!!loadError}>Duplicar</button>
-            <button style={btn} onClick={()=>dashboard&&setConfirmation({action:'archive',id:dashboard.id})} disabled={editing||!selected||!selected.settingId||busy||loading||!!loadError}>Archivar</button>
-            <button style={btn} onClick={copyConfig} disabled={!dashboard}>Copiar JSON</button>
-            <button style={btn} onClick={()=>dashboard&&setConfirmation({action:'template',id:dashboard.id})} disabled={!dashboard||busy}>Copiar plantilla</button>
-            {enableMigration&&<button style={btn} onClick={()=>void migrateLegacy()} disabled={busy||editing||loading}>Migrar dashboards antiguos</button>}
-            {enableLinks&&<button style={primary} type="button" aria-expanded={publishId===dashboard?.id} onClick={()=>{if(dashboard){setLinkHelp(null);setImportOpen(false);setPublishId(current=>current===dashboard.id?null:dashboard.id);}}} disabled={!dashboard||editing||busy||loading||!!loadError||selected?.storage!=='dedicated'}>Publicar en menú</button>}
-            {enableLinks&&<button style={btn} onClick={()=>{setPublishId(null);void copyDashboardLink();}} disabled={!dashboard||editing||busy||selected?.storage!=='dedicated'}>Copiar enlace de consulta</button>}
-            <button style={btn} onClick={()=>{setPublishId(null);setImportCandidate(null);setImportOpen(v=>!v);}} disabled={editing||loading||busy||!!loadError}>Importar</button>
+            <button style={btn} onClick={()=>void createNew()} disabled={editing||loading||busy||!!loadError}>{t('New dashboard')}</button>
+            <button style={btn} onClick={()=>void createNew(true)} disabled={editing||!dashboard||busy||loading||!!loadError}>{t('Duplicate')}</button>
+            <button style={btn} onClick={()=>dashboard&&setConfirmation({action:'archive',id:dashboard.id})} disabled={editing||!selected||!selected.settingId||busy||loading||!!loadError}>{t('Archive')}</button>
+            <button style={btn} onClick={copyConfig} disabled={!dashboard}>{t('Copy JSON')}</button>
+            <button style={btn} onClick={()=>dashboard&&setConfirmation({action:'template',id:dashboard.id})} disabled={!dashboard||busy}>{t('Copy template')}</button>
+            {enableMigration&&<button style={btn} onClick={()=>void migrateLegacy()} disabled={busy||editing||loading}>{t('Migrate legacy dashboards')}</button>}
+            {enableLinks&&<button style={primary} type="button" aria-expanded={publishId===dashboard?.id} onClick={()=>{if(dashboard){setLinkHelp(null);setImportOpen(false);setPublishId(current=>current===dashboard.id?null:dashboard.id);}}} disabled={!dashboard||editing||busy||loading||!!loadError||selected?.storage!=='dedicated'}>{t('Publish to menu')}</button>}
+            {enableLinks&&<button style={btn} onClick={()=>{setPublishId(null);void copyDashboardLink();}} disabled={!dashboard||editing||busy||selected?.storage!=='dedicated'}>{t('Copy view link')}</button>}
+            <button style={btn} onClick={()=>{setPublishId(null);setImportCandidate(null);setImportOpen(v=>!v);}} disabled={editing||loading||busy||!!loadError}>{t('Import')}</button>
           </>}
         </div></>}
       </section>}
@@ -956,54 +960,46 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       {/* Keep the panel in its own host element so Twenty removes its only child when Studio closes it. */}
       {showPublication&&dashboard&&<DashboardPublishPanel key={dashboard.id} dashboard={dashboard} onClose={()=>setPublishId(null)} styles={{card,field,btn,primary,muted,accent}}/>}
     </div>}
-    {isStudio&&enableLinks&&linkHelp&&dashboard?.id===linkHelp.id&&!editing&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label="Acceso directo al dashboard">
-      <strong style={{fontSize:13}}>Acceso directo en el menú principal</strong>
-      <p style={{fontSize:12,color:muted,margin:0,lineHeight:1.6}}>
-        Copia este enlace y, en la barra lateral de Twenty, utiliza Editar menú → Añadir → Enlace.
-        Asigna el nombre que quieras y sitúalo en la raíz o en la carpeta que prefieras.
-        Cada dashboard tiene su propio enlace y seguirá abriéndose con sus datos guardados.
-      </p>
-      <input aria-label="Enlace directo del dashboard" readOnly value={linkHelp.url}
+    {isStudio&&enableLinks&&linkHelp&&dashboard?.id===linkHelp.id&&!editing&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label={t('Dashboard shortcut')}>
+      <strong style={{fontSize:13}}>{t('Main menu shortcut')}</strong>
+      <p style={{fontSize:12,color:muted,margin:0,lineHeight:1.6}}>{t('Copy this link. In the Twenty sidebar, go to Edit menu → Add → Link. Give the link a name and place it at the top level or in a folder. Each dashboard has its own link and will continue to open with its saved data.')}</p>
+      <input aria-label={t('Direct link to the dashboard')} readOnly value={linkHelp.url}
         style={{...field,fontSize:11}}/>
-      <div><button style={primary} onClick={()=>void copyDashboardLink()}>Copiar enlace de este dashboard</button></div>
+      <div><button style={primary} onClick={()=>void copyDashboardLink()}>{t('Copy link to this dashboard')}</button></div>
     </section>}
-    {isStudio&&importOpen&&!editing&&(importCandidate?<DashboardTemplateReview key={importCandidate.id} dashboard={importCandidate} catalog={catalogState&&!catalogState.fallback?catalogState.catalog:null} onChange={setImportCandidate} onConfirm={confirmImport} onCancel={()=>setImportCandidate(null)} onRetry={resetData} styles={{card,field,btn,primary,muted}}/>:<section style={{...card,display:'grid',gap:10}}><strong style={{fontSize:14}}>Importar dashboard o plantilla</strong>
+    {isStudio&&importOpen&&!editing&&(importCandidate?<DashboardTemplateReview key={importCandidate.id} dashboard={importCandidate} catalog={catalogState&&!catalogState.fallback?catalogState.catalog:null} onChange={setImportCandidate} onConfirm={confirmImport} onCancel={()=>setImportCandidate(null)} onRetry={resetData} styles={{card,field,btn,primary,muted}}/>:<section style={{...card,display:'grid',gap:10}}><strong style={{fontSize:14}}>{t('Import dashboard or template')}</strong>
       {/* Keep one excess character so the browser cannot truncate an oversized paste into an accepted import. */}
-      <label style={{fontSize:12}}>Configuración JSON<textarea aria-label="Configuración JSON" value={importJson} onChange={e=>setImportJson(e.target.value)} maxLength={MAX_DASHBOARD_IMPORT_LENGTH+1} style={{...field,minHeight:110,marginTop:5}} placeholder="Pega el JSON exportado"/></label>
-      {importJson.length>MAX_DASHBOARD_IMPORT_LENGTH&&<p role="alert">La copia supera el límite de {MAX_DASHBOARD_IMPORT_LENGTH.toLocaleString('es-ES')} caracteres. Pega una exportación con menos sangría.</p>}
-      <p style={{fontSize:12,color:muted,margin:0}}>Se creará una copia. Primero revisaremos los campos y objetos del workspace.</p>
-      <div><button style={primary} disabled={!importJson.trim()||importJson.length>MAX_DASHBOARD_IMPORT_LENGTH} onClick={importConfig}>Revisar plantilla</button></div>
+      <label style={{fontSize:12}}>{t('JSON configuration')}<textarea aria-label={t('JSON configuration')} value={importJson} onChange={e=>setImportJson(e.target.value)} maxLength={MAX_DASHBOARD_IMPORT_LENGTH+1} style={{...field,minHeight:110,marginTop:5}} placeholder={t('Paste the exported JSON')}/></label>
+      {importJson.length>MAX_DASHBOARD_IMPORT_LENGTH&&<p role="alert">{t('The copy exceeds the {limit}-character limit. Paste an export with less indentation.', { limit: MAX_DASHBOARD_IMPORT_LENGTH.toLocaleString(locale) })}</p>}
+      <p style={{fontSize:12,color:muted,margin:0}}>{t('A copy will be created. First, we\'ll review the workspace fields and objects.')}</p>
+      <div><button style={primary} disabled={!importJson.trim()||importJson.length>MAX_DASHBOARD_IMPORT_LENGTH} onClick={importConfig}>{t('Review template')}</button></div>
     </section>)}
-    {loading&&<p role="status" style={{fontSize:12,color:muted}}>Cargando dashboards…</p>}
+    {loading&&<p role="status" style={{fontSize:12,color:muted}}>{t('Loading dashboards…')}</p>}
     {linkedUnavailable&&<section style={card} role="status">
-      <h2 style={{fontSize:17,marginTop:0}}>Dashboard no disponible</h2>
-      <p style={{fontSize:13,color:muted}}>El enlace no es válido, el dashboard se ha archivado o no tienes acceso a él.</p>
+      <h2 style={{fontSize:17,marginTop:0}}>{t('Dashboard unavailable')}</h2>
+      <p style={{fontSize:13,color:muted}}>{t('The link is invalid, the dashboard is archived, or you do not have access.')}</p>
     </section>}
     {!loading&&!loadError&&!dashboard&&!linkedUnavailable&&<section style={card}>
-      <h2 style={{fontSize:17,marginTop:0}}>{isStudio?'Empieza con tu primer dashboard':'No hay dashboards disponibles'}</h2>
-      <p style={{fontSize:13,color:muted}}>{isStudio?'Crea un panel vacío o utiliza una plantilla con métricas de conversaciones, automatización, canales y calidad.':'Cuando haya un dashboard disponible para tu usuario, aparecerá aquí.'}</p>
-      {isStudio&&<button type="button" style={primary} disabled={busy} onClick={()=>{if(!isStudio||busy)return;const initial=defaultDashboard();setDraft(initial);setActive(initial.id);setEditing(true);}}>
-        Crear visión general
-      </button>}
+      <h2 style={{fontSize:17,marginTop:0}}>{isStudio?t('Create your first dashboard'):t('No dashboards available')}</h2>
+      <p style={{fontSize:13,color:muted}}>{isStudio?t('Create a blank dashboard or use a template with conversation, automation, channel, and quality metrics.'):t('Dashboards will appear here when you have access to them.')}</p>
+      {isStudio&&<button type="button" style={primary} disabled={busy} onClick={()=>{if(!isStudio||busy)return;const initial=defaultDashboard();setDraft(initial);setActive(initial.id);setEditing(true);}}>{t('Create overview')}</button>}
     </section>}
     {dashboard&&<div className="omni-dashboard__context">
       <label className="omni-dashboard__period"><DashboardIcon name="calendar"/>
-        <select aria-label="Período" style={{...field,width:'auto'}} value={queryPeriod.key} onChange={e=>changePeriod(periodFrom({key:e.target.value,start:queryPeriod.start,end:queryPeriod.end}))}>{PERIOD_KEYS.map(k=><option key={k} value={k}>{PERIOD_LABELS[k]}</option>)}</select>
+        <select aria-label={t('Period')} style={{...field,width:'auto'}} value={queryPeriod.key} onChange={e=>changePeriod(periodFrom({key:e.target.value,start:queryPeriod.start,end:queryPeriod.end}))}>{PERIOD_KEYS.map(k=><option key={k} value={k}>{t(PERIOD_LABELS[k])}</option>)}</select>
       </label>
       {queryPeriod.key==='custom'&&<>
-        <label className="omni-dashboard__date">Desde<input type="date" style={field} value={queryPeriod.start??''} onChange={e=>changePeriod({key:'custom',start:e.target.value,end:queryPeriod.end})}/></label>
-        <label className="omni-dashboard__date">Hasta<input type="date" style={field} min={queryPeriod.start} value={queryPeriod.end??''} onChange={e=>changePeriod({key:'custom',start:queryPeriod.start,end:e.target.value})}/></label>
+        <label className="omni-dashboard__date">{t('From')}<input type="date" style={field} value={queryPeriod.start??''} onChange={e=>changePeriod({key:'custom',start:e.target.value,end:queryPeriod.end})}/></label>
+        <label className="omni-dashboard__date">{t('To')}<input type="date" style={field} min={queryPeriod.start} value={queryPeriod.end??''} onChange={e=>changePeriod({key:'custom',start:queryPeriod.start,end:e.target.value})}/></label>
       </>}
-      {temporaryPeriod&&<button style={btn} onClick={()=>setViewPeriod(undefined)}>Restablecer período</button>}
+      {temporaryPeriod&&<button style={btn} onClick={()=>setViewPeriod(undefined)}>{t('Reset period')}</button>}
       {!editing&&comparable.length>0&&<button type="button" className="omni-dashboard__compare-toggle"
         style={btn} aria-pressed={anyComparison}
-        onClick={()=>setViewComparison({dashboardId:dashboard.id,enabled:!anyComparison})}>
-        Comparar
-      </button>}
+        onClick={()=>setViewComparison({dashboardId:dashboard.id,enabled:!anyComparison})}>{t('Compare')}</button>}
       {!editing&&<ExplorationBar key={dashboard.id} dashboard={dashboard} catalog={catalog} filters={sessionFilters} theme={panelTheme} disabled={!canExplore} onApply={applyExploration} onRemove={index=>setExploration({dashboardId:dashboard.id,filters:sessionFilters.filter((_,i)=>i!==index)})} onClear={clearExploration}/>}
-      {isStudio&&<button type="button" style={btn} disabled={busy||loading} onClick={()=>{clearGesture();setPreviewing(true);}}>Vista cliente</button>}
-      {!editing&&<button style={btn} onClick={resetData}>Actualizar datos</button>}
-      {editing&&<span role="status" style={{marginLeft:'auto',fontSize:12,color:muted}}>{dirty?'Cambios sin guardar':'Guardado'}</span>}
+      {isStudio&&<button type="button" style={btn} disabled={busy||loading} onClick={()=>{clearGesture();setPreviewing(true);}}>{t('Customer view')}</button>}
+      {!editing&&<button style={btn} onClick={resetData}>{t('Refresh data')}</button>}
+      {editing&&<span role="status" style={{marginLeft:'auto',fontSize:12,color:muted}}>{dirty?t('Unsaved changes'):t('Saved')}</span>}
     </div>}
     <div hidden={!editing||!libraryOpen} style={{display:editing&&libraryOpen?'block':'none'}}>
       {editing&&libraryOpen&&<WidgetGallery sources={availableSources} sourceKey={addSourceKey} onSource={setAddSource} onAdd={addWidget}
@@ -1012,7 +1008,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     </div>
     <div hidden={!dashboard||libraryOpen||Boolean(widget)} style={{display:dashboard&&!libraryOpen&&!widget?'block':'none'}}>
       {dashboard&&!libraryOpen&&!widget&&<div className="omni-dashboard__canvas">
-        {editing&&canvasWidgets.length>0&&<div className="omni-dashboard__layout-helper"><span className="omni-dashboard__layout-desktop">Arrastra el asa para mover. Usa la esquina para cambiar el tamaño.</span><span className="omni-dashboard__layout-mobile">Toca el asa para reordenar o la esquina para ajustar el tamaño.</span></div>}
+        {editing&&canvasWidgets.length>0&&<div className="omni-dashboard__layout-helper"><span className="omni-dashboard__layout-desktop">{t('Drag the handle to move the widget. Use the corner to resize it.')}</span><span className="omni-dashboard__layout-mobile">{t('Tap the handle to reorder the widget or the corner to resize it.')}</span></div>}
         <div hidden={!positionTool} style={{display:positionTool?'block':'none',position:'sticky',top:0,zIndex:4}}>
           {positionTool&&canvasControls&&<DashboardCanvasControls widget={positionTool} mode={canvasControls.mode} accent={accent} surface={surface} border={border}
             first={positionTool.id===canvasWidgets[0].id} last={positionTool.id===canvasWidgets[canvasWidgets.length-1].id}
@@ -1044,25 +1040,25 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
               <div className="omni-dashboard__widget-header" style={{marginBottom:editing?7:10,flexShrink:0}}>
                 {editing&&<button type="button" className="omni-dashboard__handle" ref={node=>bindHandle(w.id,'move',node)}
                   style={{...btn,padding:3,minWidth:28,minHeight:28,cursor:'grab',borderColor:'transparent',color:muted}}
-                  disabled={busy} aria-label={'Mover '+w.title+'. Usa las flechas para posicionarlo.'} title="Mover widget"
+                  disabled={busy} aria-label={t('Move {title}. Use the arrow keys to position it.', { title: w.title })} title={t('Move widget')}
                   onPointerDown={e=>startGesture(e,w.id,'move')} onClick={()=>openCanvasControls(w.id,'move')}
                   onKeyDown={e=>{if(changeByKeyboard(w.id,e.key,'move'))e.preventDefault();}}>
                   <DashboardIcon name="grip"/>
                 </button>}
-                {editing?<button type="button" className="omni-dashboard__widget-title" title={'Configurar '+w.title}
-                  aria-label={'Configurar '+w.title} ref={node=>{if(node)widgetTitleRefs.current.set(w.id,node);else widgetTitleRefs.current.delete(w.id);}}
+                {editing?<button type="button" className="omni-dashboard__widget-title" title={(t('Configure') + ' ')+w.title}
+                  aria-label={(t('Configure') + ' ')+w.title} ref={node=>{if(node)widgetTitleRefs.current.set(w.id,node);else widgetTitleRefs.current.delete(w.id);}}
                   style={{padding:0,background:'transparent',color:'inherit',border:0,cursor:'pointer',fontSize:appearance.titleSize+1,fontWeight:650}}
                   onClick={()=>selectWidget(w.id)}>{w.title}</button>
                   :renderWidgetTitle(w)}
-                {editing&&<button title="Editar widget" aria-label={'Editar widget '+w.title} type="button"
+                {editing&&<button title={t('Edit widget')} aria-label={(t('Edit widget') + ' ')+w.title} type="button"
                   className="omni-dashboard__widget-gear" style={{...btn,padding:4,minWidth:26,minHeight:26,borderColor:'transparent'}}
                   onClick={()=>selectWidget(w.id)}><DashboardIcon name="edit"/></button>}
               </div>
               <div className="omni-dashboard__widget-space omni-chart-slot" style={{paddingBottom:editing?12:0}}>
                 <Fragment key={w.id}>{renderChart(w)}</Fragment>
               </div>
-              {editing&&<button type="button" title="Cambiar tamaño"
-                aria-label={'Redimensionar '+w.title+'. Usa las flechas o elige un tamaño.'} className="omni-dashboard__handle"
+              {editing&&<button type="button" title={t('Resize')}
+                aria-label={t('Resize {title}. Use the arrow keys or choose a size.', { title: w.title })} className="omni-dashboard__handle"
                 ref={node=>bindHandle(w.id,'resize',node)} disabled={busy}
                 style={{...btn,position:'absolute',right:1,bottom:1,minWidth:27,minHeight:27,padding:3,borderColor:'transparent',cursor:'nwse-resize',color:muted}}
                 onPointerDown={e=>startGesture(e,w.id,'resize')} onClick={()=>openCanvasControls(w.id,'resize')}
@@ -1072,29 +1068,29 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
             </section>;
           })}
           {!canvasWidgets.length&&<div style={{...card,gridColumn:'1 / -1',gridRow:'span 3',padding:24,textAlign:'center'}}>
-            <h2 style={{fontSize:17,margin:'0 0 8px'}}>{editing?'Añade el primer widget':'Este dashboard todavía no tiene contenido'}</h2>
-            {editing&&<button type="button" style={btn} onClick={()=>setLibraryOpen(true)}>Abrir biblioteca de widgets</button>}
+            <h2 style={{fontSize:17,margin:'0 0 8px'}}>{editing?t('Add your first widget'):t('This dashboard has no content yet')}</h2>
+            {editing&&<button type="button" style={btn} onClick={()=>setLibraryOpen(true)}>{t('Open widget library')}</button>}
           </div>}
         </div>
       </div>}
     </div>
     </div>
     <div hidden={!widget} style={{display:widget?'block':'none'}}>
-      {widget&&widgetSession&&<section aria-label="Editor de widget" style={{display:'grid',gap:16}}>
+      {widget&&widgetSession&&<section aria-label={t('Widget editor')} style={{display:'grid',gap:16}}>
         <header className="omni-dashboard__config-bar">
           <div style={{minWidth:0}}>
             <button type="button" style={{...btn,background:'transparent',borderColor:'transparent',paddingLeft:0,color:muted}}
-              onClick={closeInspector}>Volver al lienzo</button>
-            <h2 ref={inspectorHeading} tabIndex={-1} style={{fontSize:22,margin:'2px 0 0'}}>{widgetSession.adding?'Nuevo widget':'Editar widget'}</h2>
+              onClick={closeInspector}>{t('Back to canvas')}</button>
+            <h2 ref={inspectorHeading} tabIndex={-1} style={{fontSize:22,margin:'2px 0 0'}}>{widgetSession.adding?t('New widget'):t('Edit widget')}</h2>
           </div>
           <div className="omni-dashboard__tools">
-            <button type="button" style={btn} onClick={closeInspector}>Cancelar</button>
+            <button type="button" style={btn} onClick={closeInspector}>{t('Cancel')}</button>
             <button type="button" style={primary} disabled={!widget.title.trim()||(widget.kind==='answers'&&!widget.groupBy)||Boolean(linkProblem)}
-              onClick={applyWidget}>{widgetSession.adding?'Añadir al dashboard':'Aplicar al dashboard'}</button>
+              onClick={applyWidget}>{widgetSession.adding?t('Add to dashboard'):t('Apply to dashboard')}</button>
           </div>
-          <div className="omni-dashboard__mobile-panels" role="group" aria-label="Panel del editor">
-            <button type="button" style={btn} aria-pressed={mobilePanel==='fields'} onClick={()=>setMobilePanel('fields')}>Configurar</button>
-            <button type="button" style={btn} aria-pressed={mobilePanel==='preview'} onClick={()=>setMobilePanel('preview')}>Vista previa</button>
+          <div className="omni-dashboard__mobile-panels" role="group" aria-label={t('Editor panel')}>
+            <button type="button" style={btn} aria-pressed={mobilePanel==='fields'} onClick={()=>setMobilePanel('fields')}>{t('Configure')}</button>
+            <button type="button" style={btn} aria-pressed={mobilePanel==='preview'} onClick={()=>setMobilePanel('preview')}>{t('Preview')}</button>
           </div>
         </header>
         {error&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>{error}</p>}
@@ -1102,10 +1098,10 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         <div className="omni-dashboard__config" data-panel={mobilePanel} style={{colorScheme:dark?'dark':'light'}}>
           <div className="omni-dashboard__config-preview">
             <div className="omni-dashboard__preview-meta">
-              <div><h3>Vista previa</h3>{widget.kind!=='links'&&<span>{PERIOD_LABELS[(widget.periodOverride??queryPeriod).key]}</span>}</div>
-              <div className="omni-dashboard__preview-controls" role="group" aria-label="Ancho de la vista previa">
-                <button type="button" style={btn} aria-pressed={!compactPreview} onClick={()=>setCompactPreview(false)}>Amplia</button>
-                <button type="button" style={btn} aria-pressed={compactPreview} onClick={()=>setCompactPreview(true)}>Compacta</button>
+              <div><h3>{t('Preview')}</h3>{widget.kind!=='links'&&<span>{t(PERIOD_LABELS[(widget.periodOverride??queryPeriod).key])}</span>}</div>
+              <div className="omni-dashboard__preview-controls" role="group" aria-label={t('Preview width')}>
+                <button type="button" style={btn} aria-pressed={!compactPreview} onClick={()=>setCompactPreview(false)}>{t('Wide')}</button>
+                <button type="button" style={btn} aria-pressed={compactPreview} onClick={()=>setCompactPreview(true)}>{t('Compact')}</button>
               </div>
             </div>
             <div className="omni-dashboard__preview-plot" data-compact={compactPreview?'true':'false'} style={{...tileStyle(widget),

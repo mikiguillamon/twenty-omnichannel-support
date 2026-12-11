@@ -12,11 +12,11 @@ test('FAQ scopes normalize and deduplicate human labels', () => {
 test('bot scope filter requires published and validates requested scope codes', () => {
   assert.equal(publishedFaqScopeFilter(['Verano']),
     'status[eq]:"PUBLISHED"');
-  assert.throws(() => publishedFaqScopeFilter(['x") OR true']), /alcance/);
+  assert.throws(() => publishedFaqScopeFilter(['x") OR true']), /64 .* scope/);
 });
 
 test('FAQ scope arrays cannot include empty values or huge collections', () => {
-  assert.throws(() => normalizeFaqScopes(['']), /alcance/);
+  assert.throws(() => normalizeFaqScopes(['']), /64 .* scope/);
   assert.throws(() => normalizeFaqScopes(Array.from({length:31},(_,i)=>'TAG'+i)), /30/);
 });
 

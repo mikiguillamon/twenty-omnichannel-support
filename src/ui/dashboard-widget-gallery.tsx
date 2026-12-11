@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import type { CSSProperties } from 'react';
 import { isDataWidget, WIDGET_LABELS, type WidgetKind } from '../lib/dashboard-model.ts';
 import type { DashboardSource } from '../lib/dashboard-metadata.ts';
@@ -6,9 +7,9 @@ export const widgetTypes = ['kpi','bar','line','donut','area','hour','analysis',
 type GalleryKind = typeof widgetTypes[number];
 
 const descriptions: Record<GalleryKind,string> = {
-  kpi:'Una cifra destacada', bar:'Comparar categorías', line:'Evolución por fecha', donut:'Partes de un total',
-  area:'Volumen en el tiempo', hour:'Actividad por hora', analysis:'Combinar métricas', text:'Una nota en el panel', shortcut:'Un enlace de consulta',
-  answers:'Valores distintos de un campo', links:'Enlaces con título e icono opcional',
+  kpi:'A headline figure', bar:'Compare categories', line:'Trends by date', donut:'Parts of a whole',
+  area:'Volume over time', hour:'Hourly activity', analysis:'Combine metrics', text:'A note on the dashboard', shortcut:'A view link',
+  answers:'Distinct values in a field', links:'Links with a title and optional icon',
 };
 
 function WidgetSample({kind,accent}:{kind:GalleryKind;accent:string}){
@@ -46,31 +47,30 @@ export function WidgetGallery({sources,sourceKey,onSource,onAdd,onClose,ready,di
   const fields=[...(source?.fields.values()??[])];
   const hasTime=fields.some(field=>field.kind==='dateTime');
   const hasDate=hasTime||fields.some(field=>field.kind==='date');
-  const unavailable=(kind:GalleryKind)=>kind==='hour'&&!hasTime?'Requiere un campo con fecha y hora':
-    (kind==='line'||kind==='area')&&!hasDate?'Requiere un campo de fecha':kind==='answers'&&!fields.length?'Requiere un campo disponible':'';
-  return <section aria-label="Biblioteca de widgets" style={{...card,display:'grid',gap:16,padding:'clamp(12px,2vw,22px)'}}>
+  const unavailable=(kind:GalleryKind)=>kind==='hour'&&!hasTime?t('Requires a date and time field'):
+    (kind==='line'||kind==='area')&&!hasDate?t('Requires a date field'):kind==='answers'&&!fields.length?t('Requires an available field'):'';
+  return <section aria-label={t('Widget library')} style={{...card,display:'grid',gap:16,padding:'clamp(12px,2vw,22px)'}}>
     <header style={{display:'flex',gap:10,alignItems:'flex-start',justifyContent:'space-between',flexWrap:'wrap'}}>
       <div>
-        <h2 style={{fontSize:20,margin:0}}>Elige una visualización</h2>
-        <p style={{fontSize:12,margin:'5px 0 0',color:'var(--omni-muted)'}}>Selecciona el objeto que quieres analizar.</p>
+        <h2 style={{fontSize:20,margin:0}}>{t('Choose a visualization')}</h2>
+        <p style={{fontSize:12,margin:'5px 0 0',color:'var(--omni-muted)'}}>{t('Select the object you want to analyze.')}</p>
       </div>
-      <button type="button" style={btn} onClick={onClose}>Volver al lienzo</button>
+      <button type="button" style={btn} onClick={onClose}>{t('Back to canvas')}</button>
     </header>
-    <label style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,fontSize:12,fontWeight:550}}>Objeto de Twenty
-      <select style={{...field,width:'auto',maxWidth:'100%'}} value={sourceKey} disabled={!ready} onChange={event=>onSource(event.target.value)}>
-        {!ready&&<option value={sourceKey}>Catálogo no disponible</option>}
+    <label style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,fontSize:12,fontWeight:550}}>{t('Twenty object')}<select style={{...field,width:'auto',maxWidth:'100%'}} value={sourceKey} disabled={!ready} onChange={event=>onSource(event.target.value)}>
+        {!ready&&<option value={sourceKey}>{t('Catalog unavailable')}</option>}
         {ready&&sources.map(source=><option key={source.key} value={source.key}>{source.label}</option>)}
       </select>
     </label>
-    <div className="omni-dashboard__library" role="group" aria-label="Tipo de widget">
+    <div className="omni-dashboard__library" role="group" aria-label={t('Widget type')}>
       {widgetTypes.map(kind=><button key={kind} type="button"
         style={{...btn,display:'grid',alignContent:'start',gap:7,textAlign:'left',minHeight:108,padding:10}}
-        aria-label={'Añadir '+WIDGET_LABELS[kind]} disabled={disabled||Boolean(unavailable(kind))||(!ready&&isDataWidget(kind))}
+        aria-label={(t('Add') + ' ')+t(WIDGET_LABELS[kind])} disabled={disabled||Boolean(unavailable(kind))||(!ready&&isDataWidget(kind))}
         onClick={()=>onAdd(kind)}>
         <div style={{background:'var(--omni-hover)',borderRadius:5,display:'grid',placeItems:'center'}}><WidgetSample kind={kind} accent={accent}/></div>
         <span style={{display:'grid',gap:3,minWidth:0}}>
-          <strong style={{fontWeight:650}}>{WIDGET_LABELS[kind]}</strong>
-          <span style={{fontSize:11,lineHeight:1.35,color:'var(--omni-muted)'}}>{unavailable(kind)||descriptions[kind]}</span>
+          <strong style={{fontWeight:650}}>{t(WIDGET_LABELS[kind])}</strong>
+          <span style={{fontSize:11,lineHeight:1.35,color:'var(--omni-muted)'}}>{unavailable(kind)||t(descriptions[kind])}</span>
         </span>
       </button>)}
     </div>

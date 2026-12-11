@@ -12,7 +12,7 @@ export default definePageLayoutTab({
   widgets: [
     {
       universalIdentifier: IDS.PERSON_OMNICHANNEL_WIDGET_CASES,
-      title: 'Conversaciones de todos los canales',
+      title: 'Conversations across all channels',
       type: 'FIELD',
       heightBehavior: 'FIT_CONTENT',
       configuration: {
@@ -23,7 +23,7 @@ export default definePageLayoutTab({
     },
     {
       universalIdentifier: IDS.PERSON_OMNICHANNEL_WIDGET_IDENTITIES,
-      title: 'Canales e identidades vinculados',
+      title: 'Linked channels and identities',
       type: 'FIELD',
       heightBehavior: 'FIT_CONTENT',
       configuration: {

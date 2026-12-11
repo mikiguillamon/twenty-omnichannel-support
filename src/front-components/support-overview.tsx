@@ -5,6 +5,6 @@ import { DashboardViewer } from '../ui/dashboard-page.tsx';
 export default defineFrontComponent({
   universalIdentifier:IDS.FRONT_SUPPORT_OVERVIEW,
   name:'support-overview',
-  description:'Consulta de dashboards Omnichannel con los permisos del usuario de Twenty.',
+  description:'View Omnichannel dashboards with your Twenty permissions.',
   component:DashboardViewer,
 });

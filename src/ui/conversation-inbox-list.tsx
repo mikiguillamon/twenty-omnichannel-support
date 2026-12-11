@@ -1,3 +1,4 @@
+import { t, useLocale } from 'twenty-sdk/front-component';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { ConversationThread } from '../front-components/case-timeline.tsx';
@@ -49,37 +50,37 @@ export function InboxState({ title, children }: { title: string; children?: Reac
 }
 
 function subjectOf(row: ConversationRow): string {
-  return row.subject?.trim() || (row.channel === 'PHONE' ? 'Llamada telefónica' : 'Conversación sin asunto');
+  return row.subject?.trim() || (row.channel === 'PHONE' ? t('Phone call') : t('Conversation without a subject'));
 }
 
 function originOf(row: ConversationRow): string | null {
   return (row.channel === 'EMAIL' ? row.originEmail || row.originPhone : row.originPhone || row.originEmail) ?? null;
 }
 
-function activityOf(row: ConversationRow): { dateTime: string; dateLabel: string } | null {
+function activityOf(row: ConversationRow, locale: string): { dateTime: string; dateLabel: string } | null {
   const value = row.lastMessageAt ?? row.createdAt;
   if (!value) return null;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return null;
-  const dateLabel = new Intl.DateTimeFormat('es', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+  const dateLabel = new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
   return { dateTime: date.toISOString(), dateLabel };
 }
 
 function ChannelLabel({ channel }: { channel?: ConversationChannel | null }) {
-  if (!channel) return <span className="omni-inbox__muted">Sin canal</span>;
+  if (!channel) return <span className="omni-inbox__muted">{t('No channel')}</span>;
   const icon = channel === 'EMAIL' ? 'mail' : channel === 'PHONE' ? 'call' : 'chat';
-  return <span className="omni-inbox__pill"><InboxIcon name={icon} />{conversationChannels[channel] ?? channel}</span>;
+  return <span className="omni-inbox__pill"><InboxIcon name={icon} />{t(conversationChannels[channel] ?? channel)}</span>;
 }
 
 function StatusLabel({ status }: { status?: ConversationStatus | null }) {
   if (!status) return <span className="omni-inbox__muted">—</span>;
   const tone = status === 'HUMAN_REQUIRED' || status === 'WAITING_INTERNAL' ? 'warn'
     : status === 'RESOLVED' ? 'good' : status === 'IN_PROGRESS' ? 'accent' : undefined;
-  return <span className="omni-inbox__pill" data-tone={tone}>{conversationStatuses[status] ?? status}</span>;
+  return <span className="omni-inbox__pill" data-tone={tone}>{t(conversationStatuses[status] ?? status)}</span>;
 }
 
 export function conversationCatalogLabel(item: ConversationCatalogItem): string {
-  return item.name?.trim() || item.code?.trim() || 'Sin nombre';
+  return item.name?.trim() || item.code?.trim() || t('Unnamed');
 }
 
 function catalogName(items: ConversationCatalogItem[], id?: string | null): string | null {
@@ -97,14 +98,14 @@ export type InboxCatalogs = {
 function ConversationTags({ row, onFilter }: { row: ConversationRow; onFilter?: (field: 'tag' | 'customTag', tag: string) => void }) {
   const tags = [
     ...stringTags(row.tags).map(value => ({ field: 'tag' as const, value,
-      label: Object.hasOwn(conversationTagLabels, value) ? conversationTagLabels[value] : value })),
+      label: Object.hasOwn(conversationTagLabels, value) ? t(conversationTagLabels[value]) : value })),
     ...stringTags(row.customTags).map(value => ({ field: 'customTag' as const, value, label: value })),
   ];
   if (!tags.length) return null;
-  return <div className="omni-inbox__tags" aria-label="Etiquetas de la conversación">
+  return <div className="omni-inbox__tags" aria-label={t('Conversation tags')}>
     {(onFilter ? tags.slice(0, 4) : tags).map(({ field, value, label }) => onFilter
       ? <button className="omni-inbox__pill omni-inbox__tag-action" key={field + value} type="button"
-          onClick={() => onFilter(field, value)} aria-label={'Filtrar por ' + label}>{label}</button>
+          onClick={() => onFilter(field, value)} aria-label={(t('Filter by') + ' ') + label}>{label}</button>
       : <span className="omni-inbox__pill" key={field + value}>{label}</span>)}
     {onFilter && tags.length > 4 && <span className="omni-inbox__note">+{tags.length - 4}</span>}
   </div>;
@@ -118,15 +119,16 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
   onSelect: (row: ConversationRow, trigger: HTMLButtonElement) => void;
   onFilterTag: (field: 'tag' | 'customTag', tag: string) => void;
 }) {
+  const locale = useLocale();
   return <div className="omni-inbox__table-scroll">
-    <table className="omni-inbox__table" aria-label="Conversaciones" aria-busy={loading}>
+    <table className="omni-inbox__table" aria-label={t('Conversations')} aria-busy={loading}>
       <thead><tr>
-        <th scope="col" className="omni-inbox__primary-cell">Conversación</th>
-        <th scope="col">Canal</th>
-        <th scope="col">Estado</th>
-        <th scope="col" className="omni-inbox__col-extra">Tipo y categoría</th>
-        <th scope="col" className="omni-inbox__col-extra">Seguimiento</th>
-        <th scope="col" className="omni-inbox__col-optional">Última actividad</th>
+        <th scope="col" className="omni-inbox__primary-cell">{t('Conversation')}</th>
+        <th scope="col">{t('Channel')}</th>
+        <th scope="col">{t('Status')}</th>
+        <th scope="col" className="omni-inbox__col-extra">{t('Type and category')}</th>
+        <th scope="col" className="omni-inbox__col-extra">{t('Follow-up')}</th>
+        <th scope="col" className="omni-inbox__col-optional">{t('Last activity')}</th>
       </tr></thead>
       <tbody>
         {loading ? Array.from({ length: 6 }, (_, index) => <tr key={index} aria-hidden="true">
@@ -136,7 +138,7 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
         </tr>) : rows.map(row => {
           const origin = originOf(row);
           const accountName = catalogName(catalogs.channels, row.channelInstanceId);
-          const activity = activityOf(row);
+          const activity = activityOf(row, locale);
           const classification = [catalogName(catalogs.types, row.caseTypeId), catalogName(catalogs.categories, row.categoryId)].filter(Boolean).join(' · ');
           return <tr key={row.id} data-open={row.id === selectedId}>
             <td className="omni-inbox__primary-cell">
@@ -150,13 +152,13 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
             <td><ChannelLabel channel={row.channel} />{accountName && <div className="omni-inbox__note">{accountName}</div>}</td>
             <td><StatusLabel status={row.status} /></td>
             <td className="omni-inbox__col-extra">{classification || <span className="omni-inbox__muted">—</span>}</td>
-            <td className="omni-inbox__col-extra">{row.followUp && row.followUp !== 'NONE' ? conversationFollowUps[row.followUp] : <span className="omni-inbox__muted">—</span>}</td>
+            <td className="omni-inbox__col-extra">{row.followUp && row.followUp !== 'NONE' ? t(conversationFollowUps[row.followUp]) : <span className="omni-inbox__muted">—</span>}</td>
             <td className="omni-inbox__col-optional">{activity ? <time className="omni-inbox__time" dateTime={activity.dateTime}>{activity.dateLabel}</time> : '—'}</td>
           </tr>;
         })}
       </tbody>
     </table>
-    {loading && <span role="status" className="omni-inbox__visually-hidden">Cargando conversaciones</span>}
+    {loading && <span role="status" className="omni-inbox__visually-hidden">{t('Loading conversations')}</span>}
   </div>;
 }
 
@@ -207,9 +209,9 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
     try {
       await updateConversationStatus(new RestApiClient(), row.id, status);
       onStatusChange(status);
-      setNotice('Estado actualizado.');
+      setNotice(t('Status updated.'));
     } catch {
-      setError('No se pudo cambiar el estado. Comprueba si puedes editar esta conversación.');
+      setError(t('Could not change the status. Check whether you can edit this conversation.'));
     } finally {
       setSaving(false);
     }
@@ -226,7 +228,7 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
     try {
       await openConversationRecord(row.id);
     } catch {
-      setError('No se pudo abrir la ficha de la conversación.');
+      setError(t('Could not open the conversation record.'));
     }
   }
 
@@ -240,7 +242,7 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
         <div className="omni-inbox__thread-title">
           <h2 id={titleId}>{title}</h2>
           <button ref={closeButton} className="omni-inbox__control" type="button" onClick={onClose}
-            aria-label="Cerrar conversación" title="Cerrar conversación"><InboxIcon name="close" /></button>
+            aria-label={t('Close conversation')} title={t('Close conversation')}><InboxIcon name="close" /></button>
         </div>
         <div className="omni-inbox__detail-meta">
           <div className="omni-inbox__thread-meta">
@@ -253,17 +255,17 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
           </p>}
           <ConversationTags row={row} />
           <div className="omni-inbox__controls">
-            <InboxSelect label="Estado" value={row.status ?? ''} allLabel={row.status ? undefined : 'Seleccionar estado'}
-              options={Object.entries(conversationStatuses)} onChange={value => void changeStatus(value)} disabled={saving} />
-            <button type="button" className="omni-inbox__control" onClick={() => void openRecord()}><InboxIcon name="open" />Abrir ficha</button>
+            <InboxSelect label={t('Status')} value={row.status ?? ''} allLabel={row.status ? undefined : t('Select status')}
+              options={Object.entries(conversationStatuses).map(([value, label]) => [value, t(label)])} onChange={value => void changeStatus(value)} disabled={saving} />
+            <button type="button" className="omni-inbox__control" onClick={() => void openRecord()}><InboxIcon name="open" />{t('Open record')}</button>
           </div>
           {error && <p role="alert" className="omni-inbox__alert">{error}</p>}
           {notice && <p role="status" className="omni-inbox__notice">{notice}</p>}
           {(details?.summary || details?.transcription || recording || contextError) && <div className="omni-inbox__context">
-            {details?.summary && <details><summary>Resumen de la conversación</summary><p>{details.summary}</p></details>}
-            {row.channel === 'PHONE' && details?.transcription && <details><summary>Transcripción</summary><p>{details.transcription}</p></details>}
-            {row.channel === 'PHONE' && recording && <details><summary>Grabación</summary><audio aria-label="Grabación de la llamada" controls preload="none" src={recording} /></details>}
-            {contextError && <p className="omni-inbox__note">Los detalles adicionales no están disponibles.</p>}
+            {details?.summary && <details><summary>{t('Conversation summary')}</summary><p>{details.summary}</p></details>}
+            {row.channel === 'PHONE' && details?.transcription && <details><summary>{t('Transcript')}</summary><p>{details.transcription}</p></details>}
+            {row.channel === 'PHONE' && recording && <details><summary>{t('Recording')}</summary><audio aria-label={t('Call recording')} controls preload="none" src={recording} /></details>}
+            {contextError && <p className="omni-inbox__note">{t('Additional details are unavailable.')}</p>}
           </div>}
         </div>
       </header>

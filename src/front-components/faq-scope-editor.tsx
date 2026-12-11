@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent, PageLayoutType } from 'twenty-sdk/define';
-import { useColorScheme, useSelectedRecordIds } from 'twenty-sdk/front-component';
+import { t, useColorScheme, useSelectedRecordIds } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import { GENERAL_FAQ_SCOPE, normalizeFaqScope, normalizeFaqScopes } from '../lib/faq-scopes.ts';
 
@@ -42,7 +42,7 @@ function SelectedFaqScopeEditor({ faqId }: { faqId: string | undefined }) {
           throw new Error('FAQ scope unavailable');
         }
         setScopes(record.scopeTags ?? []);
-      }).catch(() => { if (active) setError('No se pudo cargar el alcance del FAQ.'); })
+      }).catch(() => { if (active) setError(t('Could not load the FAQ scope.')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [faqId]);
@@ -53,7 +53,7 @@ function SelectedFaqScopeEditor({ faqId }: { faqId: string | undefined }) {
       const value = normalizeFaqScope(input);
       setScopes(normalizeFaqScopes([...scopes, value]));
       setInput(''); setError(''); setFeedback('');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Alcance inválido'); }
+    } catch (cause) { setError(cause instanceof Error ? t(cause.message) : t('Invalid scope')); }
   };
   const save = async () => {
     if (!faqId || scopes === null || saving) return;
@@ -62,31 +62,31 @@ function SelectedFaqScopeEditor({ faqId }: { faqId: string | undefined }) {
       const values = normalizeFaqScopes(scopes);
       await new RestApiClient().patch('/rest/supportFaqs/' + encodeURIComponent(faqId), { scopeTags: values });
       setScopes(values);
-      setFeedback('Alcance guardado.');
-    } catch { setError('No se pudo guardar. Revisa los permisos de las FAQs.'); }
+      setFeedback(t('Scope saved.'));
+    } catch { setError(t('Could not save. Check the FAQ permissions.')); }
     finally { setSaving(false); }
   };
 
   return <section style={{padding:14,display:'flex',flexDirection:'column',gap:12}}>
     <div>
-      <strong>Alcance de esta FAQ</strong>
-      <p style={{fontSize:13,color:muted}}>El bot con alcance VERANO consultará FAQs de GENERAL y VERANO. Las FAQs sin alcance no se incluyen. El alcance no sustituye al estado Publicada.</p>
+      <strong>{t('Scope of this FAQ')}</strong>
+      <p style={{fontSize:13,color:muted}}>{t('A bot with the VERANO scope will read FAQs in both GENERAL and VERANO. An FAQ needs a scope and Published status for the bot to access it.')}</p>
     </div>
-    {loading && <p>Cargando alcance…</p>}
+    {loading && <p>{t('Loading scope…')}</p>}
     {scopes !== null && <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
       {scopes.map(scope => <span key={scope} style={{border:'1px solid '+border,borderRadius:999,padding:'5px 10px',display:'inline-flex',alignItems:'center',gap:8,fontSize:13}}>
         {scope === GENERAL_FAQ_SCOPE ? 'General' : scope.replace(/_/g,' ')}
-        <button type="button" aria-label={'Quitar '+scope} disabled={!canEdit} onClick={() => {setScopes(scopes.filter(x => x !== scope));setFeedback('');}} style={{border:0,background:'transparent',color:dark?'#E2E8F0':'#475569',cursor:'pointer'}}>×</button>
+        <button type="button" aria-label={(t('Remove') + ' ')+scope} disabled={!canEdit} onClick={() => {setScopes(scopes.filter(x => x !== scope));setFeedback('');}} style={{border:0,background:'transparent',color:dark?'#E2E8F0':'#475569',cursor:'pointer'}}>×</button>
       </span>)}
-      {scopes.length === 0 && <span style={{fontSize:13,color:muted}}>Sin alcance asignado</span>}
+      {scopes.length === 0 && <span style={{fontSize:13,color:muted}}>{t('No scope assigned')}</span>}
     </div>}
     <form onSubmit={event => { event.preventDefault(); add(); }} style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-      <input aria-label="Nuevo alcance" placeholder="General, Verano, Campaña 2027…" value={input} onChange={event=>setInput(event.target.value)}
+      <input aria-label={t('New scope')} placeholder={t('General, Summer, 2027 Campaign…')} value={input} onChange={event=>setInput(event.target.value)}
         maxLength={64} disabled={!canEdit} style={{flex:'1 1 180px',padding:9,border:'1px solid '+border,borderRadius:7,background:dark?'#1E293B':'white',color:dark?'white':'#0F172A'}} />
-      <button type="submit" disabled={!canEdit||!input.trim()}>Añadir</button>
+      <button type="submit" disabled={!canEdit||!input.trim()}>{t('Add')}</button>
       <button type="button" disabled={!canEdit||scopes?.includes(GENERAL_FAQ_SCOPE)} onClick={()=>{if(scopes){setScopes([...scopes,GENERAL_FAQ_SCOPE]);setFeedback('');}}}>General</button>
     </form>
-    <div><button type="button" disabled={!canEdit} onClick={()=>void save()}>{saving?'Guardando…':'Guardar alcance'}</button></div>
+    <div><button type="button" disabled={!canEdit} onClick={()=>void save()}>{saving?t('Saving…'):t('Save scope')}</button></div>
     {error && <p role="alert" style={{color:dark?'#FDA4AF':'#B91C1C'}}>{error}</p>}
     {feedback && <p role="status" style={{fontSize:13,color:muted}}>{feedback}</p>}
   </section>;
@@ -95,7 +95,7 @@ function SelectedFaqScopeEditor({ faqId }: { faqId: string | undefined }) {
 export default defineFrontComponent({
   universalIdentifier: IDS.FRONT_FAQ_SCOPE_EDITOR,
   name: 'faq-scope-editor',
-  description: 'Editor libre de etiquetas de alcance para el FAQ actual.',
+  description: 'Free-form scope tag editor for the current FAQ.',
   component: FaqScopeEditor,
   widgetAvailability: { pageLayoutType: PageLayoutType.RECORD_PAGE, objectUniversalIdentifiers: [IDS.FAQ_OBJECT] },
 });

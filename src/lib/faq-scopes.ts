@@ -9,13 +9,13 @@ export function normalizeFaqScope(value: string): string {
   const scope = value.trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[\s-]+/g, '_').toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9_]{0,63}$/.test(scope)) {
-    throw new Error('Usa entre 1 y 64 letras, números o espacios para el alcance.');
+    throw new Error('Use 1 to 64 letters, numbers, or spaces for the scope.');
   }
   return scope;
 }
 
 export function normalizeFaqScopes(values: string[]): string[] {
-  if (values.length > 30) throw new Error('Un FAQ no puede tener más de 30 alcances.');
+  if (values.length > 30) throw new Error('An FAQ can have up to 30 scopes.');
   return [...new Set(values.map(normalizeFaqScope))];
 }
 

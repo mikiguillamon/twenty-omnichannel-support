@@ -3,7 +3,7 @@ import { IDS } from '../constants/ids.ts';
 
 export default defineView({
   universalIdentifier: IDS.VIEW_TYPES,
-  name: 'Tipos configurables',
+  name: 'Configurable types',
   objectUniversalIdentifier: IDS.TYPE_OBJECT,
   icon: 'IconTable',
   position: 1,

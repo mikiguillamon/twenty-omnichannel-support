@@ -88,7 +88,7 @@ test('new product controls are connected to the existing Studio and admin entry 
   const ui=read('src/ui/dashboard-page.tsx');
   assert.match(ui,/<DashboardPublishPanel/);
   assert.match(ui,/<DashboardTemplateReview/);
-  assert.match(ui,/Copiar plantilla/);
+  assert.match(ui,/t\('Copy template'\)/);
   assert.match(read('src/front-components/dashboard-advanced-visualization.tsx'),/StackedChart/);
   assert.match(read('src/front-components/dashboard-visualization.tsx'),/pie<ChartRow>/);
   assert.match(read('src/front-components/admin-center.tsx'),/navigationGroups/);
@@ -99,7 +99,7 @@ test('mapping refuses duplicate dimensions and portable copies preserve the orig
   const w={...makeWidget('analysis','forms'),id:'widget-test',query:{mode:'grouped',dimensions:['branch','location'],metrics:[{field:'score',aggregation:'avg',label:'Score'}],visual:'horizontal',includeEmpty:false,distributionValue:'count',maxRows:20}};
   const original={...base,widgets:[w]};
   const conflict=templates.remapTemplateField(original,w,'branch','location');
-  assert(templates.inspectDashboardTemplate(conflict,catalog).some(issue=>issue.message.includes('Dos dimensiones')&&templates.isDashboardTemplateBlocker(issue)));
+  assert(templates.inspectDashboardTemplate(conflict,catalog).some(issue=>issue.message==='Two dimensions point to the same field. Choose a different destination for each.'&&templates.isDashboardTemplateBlocker(issue)));
   const mapped=templates.remapTemplateField(original,w,'score','rating');
   assert.equal(mapped.widgets[0].query.metrics[0].field,'rating');
   assert.equal(original.widgets[0].query.metrics[0].field,'score');
@@ -143,7 +143,7 @@ test('preflight flags an imported ratio option that the destination does not off
   const dashboard={...createDashboard('Ratio'),widgets:[widget]};
   const status={...field('status','select'),options:[{label:'Sí',value:'APPROVED'}]};
   const destination=new Map([['forms',{key:'forms',label:'Forms',fields:new Map([['status',status]])}]]);
-  assert(templates.inspectDashboardTemplate(dashboard,destination).some(issue=>issue.field==='status'&&issue.message.includes('porcentaje')&&templates.isDashboardTemplateBlocker(issue)));
+  assert(templates.inspectDashboardTemplate(dashboard,destination).some(issue=>issue.field==='status'&&issue.message==='The percentage value is missing from the destination options. Choose an option from this workspace.'&&templates.isDashboardTemplateBlocker(issue)));
   const corrected=templates.remapTemplateRatioValue(dashboard,widget.id,'APPROVED');
   assert.deepEqual(templates.inspectDashboardTemplate(corrected,destination),[]);
 });

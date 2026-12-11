@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { color, defaultAnalysisQuery, normalizeAnalysisQuery, normalizeAppearance, safeDashboardUrl, type AnalysisQuery, type WidgetAppearance } from './dashboard-advanced-config.ts';
 import { NAVIGATION_ICONS, type NavigationIcon } from './navigation-icons.ts';
 /**
@@ -13,28 +14,28 @@ export const MAX_DASHBOARDS = 30;
 
 export const SOURCES = {
   supportCases: {
-    label: 'Conversaciones', singular: 'Conversación',
+    label: 'Conversations', singular: 'Conversation',
     dates: ['createdAt','firstMessageAt','lastMessageAt','resolvedAt','escalatedAt','followUpAt'],
     dimensions: ['channel','status','resolution','automation','technicalStatus','followUp','language','categoryId','caseTypeId','assignedTo','tags','customTags'],
     numeric: ['responseCount'],
     fields: ['id','subject','channel','status','resolution','automation','technicalStatus','followUp','language','category','caseType','assignedTo','responseCount','tags','customTags','createdAt','firstMessageAt','lastMessageAt','resolvedAt','escalatedAt','followUpAt'],
   },
   supportMessages: {
-    label: 'Mensajes', singular: 'Mensaje',
+    label: 'Messages', singular: 'Message',
     dates: ['createdAt','occurredAt','sentAt','deliveredAt'],
     dimensions: ['direction','senderType','deliveryStatus','replyDecision','provider'],
     numeric: ['botConfidence'],
     fields: ['id','subject','direction','senderType','deliveryStatus','replyDecision','provider','botConfidence','createdAt','occurredAt','sentAt','deliveredAt'],
   },
   supportEvaluations: {
-    label: 'Evaluaciones', singular: 'Evaluación',
+    label: 'Evaluations', singular: 'Evaluation',
     dates: ['createdAt','reviewedAt'],
     dimensions: ['verdict','targetScope','followupStatus','reviewer'],
     numeric: ['score'],
     fields: ['id','verdict','targetScope','followupStatus','reviewer','score','createdAt','reviewedAt'],
   },
   supportChannels: {
-    label: 'Canales', singular: 'Canal',
+    label: 'Channels', singular: 'Channel',
     dates: ['createdAt','lastEventAt','lastErrorAt'],
     dimensions: ['channelType','status','health'],
     numeric: [],
@@ -106,9 +107,9 @@ export function dashboardLinkUrl(value:unknown):string {
 }
 
 export function dashboardLinkListProblem(links:readonly DashboardLink[] = []):string|undefined {
-  if(!links.length)return 'Añade al menos un enlace.';
+  if(!links.length)return t('Add at least one link.');
   const invalid=links.findIndex(link=>!link.title.trim()||!dashboardLinkUrl(link.url));
-  if(invalid>=0)return 'Completa el título y el destino del enlace '+(invalid+1)+'. Usa una URL HTTPS o una ruta interna de Twenty.';
+  if(invalid>=0)return t('Enter a title and destination for link {number}. Use an HTTPS URL or an internal Twenty path.', { number: invalid + 1 });
 }
 
 function normalizeDashboardLinks(value:unknown):DashboardLink[] {
@@ -143,7 +144,7 @@ export function periodFrom(value:unknown):Period {
   return key==='custom' ? {key,start:start||undefined,end:end||undefined} : {key};
 }
 export function makeWidget(kind:WidgetKind='kpi',source:Source='supportCases',title?:string):DashboardWidget {
-  return {id:newId(),title:title||(kind==='links'?WIDGET_LABELS.links:'Nuevo '+(kind==='kpi'?'indicador':'gráfico')),kind,source,
+  return {id:newId(),title:title||(kind==='links'?t(WIDGET_LABELS.links):kind==='kpi'?t('New metric'):t('New chart')),kind,source,
     aggregation:'count',valueField:'',groupBy:fieldsFor(source,'dimensions')[0]||'',
     dateField:dateFor(source),filters:[],ratioField:'',ratioValue:'',width:kind==='kpi'?3:6,
     height:kind==='kpi'||kind==='shortcut'?2:!isDataWidget(kind)?3:5,compare:kind==='kpi'||kind==='line'||kind==='area',periodOverride:null,text:'',url:'',
@@ -166,7 +167,7 @@ export function normalizeWidget(value:unknown):DashboardWidget {
   const position=readPosition(raw.position,width,height);
   return {
     id:typeof raw.id==='string' && /^[a-zA-Z0-9-]{4,70}$/.test(raw.id)?raw.id:newId(),
-    title:safeText(raw.title,90)||'Sin título',kind,source,aggregation:aggregate,
+    title:safeText(raw.title,90)||t('Untitled'),kind,source,aggregation:aggregate,
     valueField:field(raw.valueField),
     groupBy:field(raw.groupBy,dimensions[0]??''),
     dateField:field(raw.dateField,isBuiltinSource(source)?dateFor(source):''),
@@ -187,7 +188,7 @@ export function normalizeDashboard(value:unknown):Dashboard {
   const widgets=raw.widgets.map(normalizeWidget);
   if(new Set(widgets.map(w=>w.id)).size!==widgets.length)throw Error('DASHBOARD_DUPLICATE_WIDGETS');
   const dashboard:Dashboard={id:typeof raw.id==='string'&&/^[a-zA-Z0-9-]{4,70}$/.test(raw.id)?raw.id:newId(),
-    title:safeText(raw.title,90)||'Nuevo dashboard',description:safeText(raw.description,240),
+    title:safeText(raw.title,90)||t('New dashboard'),description:safeText(raw.description,240),
     icon:safeText(raw.icon,8)||'📊',period:periodFrom(raw.period),widgets,
     isDefault:raw.isDefault===true,
     updatedAt:typeof raw.updatedAt==='string'&&!Number.isNaN(Date.parse(raw.updatedAt))?raw.updatedAt:new Date().toISOString()};
@@ -345,12 +346,12 @@ export function resizeDashboardWidgetTo(
     entry.id === widgetId ? {...entry,width:safeWidth,height:safeNextHeight} : entry)};
 }
 
-export function createDashboard(title='Nuevo dashboard'):Dashboard {
+export function createDashboard(title=t('New dashboard')):Dashboard {
   return {id:newId(),title,description:'',icon:'📊',period:{key:'30d'},widgets:[],isDefault:false,updatedAt:new Date().toISOString()};
 }
 export function defaultDashboard():Dashboard {
-  const dashboard=createDashboard('Visión general');
-  dashboard.description='Actividad, automatización y calidad de atención en todos los canales.';
+  const dashboard=createDashboard(t('Overview'));
+  dashboard.description=t('Activity, automation and service quality across all channels.');
   dashboard.isDefault=true;
   const kpi=(title:string,source:Source,filters:DashboardFilter[]=[],ratioField='',ratioValue='')=>{
     const widget=makeWidget('kpi',source,title);
@@ -363,16 +364,16 @@ export function defaultDashboard():Dashboard {
     return w;
   };
   dashboard.widgets=[
-    kpi('Conversaciones', 'supportCases'),
-    kpi('Atención humana', 'supportCases',[{field:'status',operator:'eq',value:'HUMAN_REQUIRED'}]),
-    kpi('Automatizadas', 'supportCases',[],'status','AUTOMATED'),
-    kpi('Errores técnicos', 'supportCases',[{field:'technicalStatus',operator:'eq',value:'ERROR'}]),
-    chart('line','supportCases','Evolución de conversaciones'),
-    chart('donut','supportCases','Distribución por canal','channel'),
-    chart('bar','supportCases','Estado de las conversaciones','status'),
-    chart('donut','supportEvaluations','Calidad de respuestas','verdict'),
-    chart('hour','supportMessages','Actividad por horas'),
-    chart('bar','supportCases','Tipos de conversación','caseTypeId'),
+    kpi(t('Conversations'), 'supportCases'),
+    kpi(t('Human assistance'), 'supportCases',[{field:'status',operator:'eq',value:'HUMAN_REQUIRED'}]),
+    kpi(t('Automated'), 'supportCases',[],'status','AUTOMATED'),
+    kpi(t('Technical errors'), 'supportCases',[{field:'technicalStatus',operator:'eq',value:'ERROR'}]),
+    chart('line','supportCases',t('Conversation trends')),
+    chart('donut','supportCases',t('Channel breakdown'),'channel'),
+    chart('bar','supportCases',t('Conversation status'),'status'),
+    chart('donut','supportEvaluations',t('Response quality'),'verdict'),
+    chart('hour','supportMessages',t('Hourly activity')),
+    chart('bar','supportCases',t('Conversation types'),'caseTypeId'),
   ];
   dashboard.widgets[4].width=8;
   dashboard.widgets[5].width=4;
@@ -383,10 +384,10 @@ export function defaultDashboard():Dashboard {
   return dashboard;
 }
 export const WIDGET_LABELS:Record<WidgetKind,string>={
-  kpi:'Indicador',bar:'Barras',donut:'Anillo',line:'Línea',area:'Área',table:'Barras',hour:'Actividad horaria',shortcut:'Acceso directo',text:'Texto',analysis:'Análisis avanzado',
-  answers:'Respuestas únicas',links:'Lista de enlaces',
+  kpi:'Metric',bar:'Bars',donut:'Donut',line:'Line',area:'Area',table:'Bars',hour:'Hourly activity',shortcut:'Shortcut',text:'Text',analysis:'Advanced analysis',
+  answers:'Unique responses',links:'Link list',
 };
 export const PERIOD_LABELS:Record<PeriodKey,string>={
-  today:'Hoy',yesterday:'Ayer','7d':'Últimos 7 días','30d':'Últimos 30 días','90d':'Últimos 90 días',
-  thisMonth:'Este mes',previousMonth:'Mes anterior',all:'Todo',custom:'Rango personalizado',
+  today:'Today',yesterday:'Yesterday','7d':'Last 7 days','30d':'Last 30 days','90d':'Last 90 days',
+  thisMonth:'This month',previousMonth:'Previous month',all:'All time',custom:'Custom range',
 };

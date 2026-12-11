@@ -81,12 +81,9 @@ test('dashboard editing retains configure and remove actions, with dedicated mov
   assert.match(ui,/onPointerCancel=\{e=>\{if\(gesture.current\?\.pointerId===e.pointerId\)clearGesture\(\);\}\}/);
   assert.match(ui,/onLostPointerCapture=/);
   assert(ui.includes('finishGesture(e.pointerId)'));
-  assert(ui.includes("aria-label={'Configurar '+w.title}"));
-  assert(ui.includes("aria-label={'Eliminar '+w.title}"));
-  assert(!ui.includes('title="Mover antes"'));
-  assert(!ui.includes('title="Mover después"'));
-  assert(!ui.includes('title="Reducir anchura"'));
-  assert(!ui.includes('title="Ampliar anchura"'));
+  assert.match(ui, /aria-label=\{\(t\('Configure'\) \+ ' '\)\s*\+\s*w.title\}/);
+  assert.match(ui, /aria-label=\{\(t\('Delete'\) \+ ' '\)\s*\+\s*w.title\}/);
+  assert.doesNotMatch(ui, /title=(?:"|\{t\(')(?:Move before|Move after|Decrease width|Increase width|Mover antes|Mover después|Reducir anchura|Ampliar anchura)/);
 });
 
 test('the Twenty grid keeps its host children mounted when reading order changes', () => {
@@ -115,9 +112,9 @@ test('stable manifest retires the app-owned technical sidebar after preflight',(
   assert(read('src/front-components/admin-center.tsx').includes('<NavigationPreflight/>'));
 });
 
- test('n8n workspace settings remain reachable in both the settings launcher and full admin', () => {
+test('n8n workspace settings remain reachable in both the settings launcher and full admin', () => {
   const hub=read('src/front-components/admin-center.tsx');
-  assert.match(hub, /\['n8n', 'Integración n8n'\]/);
+  assert.match(hub, /\['n8n', 'n8n integration'\]/);
   assert.equal((hub.match(/<N8nIntegrationSettings \/>/g) ?? []).length, 2);
   const settings=read('src/ui/n8n-integration-settings.tsx');
   assert.match(settings, /canManageApplications\(client\)/);

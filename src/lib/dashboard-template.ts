@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { defaultAnalysisQuery, safeDashboardUrl } from './dashboard-advanced-config.ts';
 import { DASHBOARD_LINK_URL_LENGTH, dashboardLinkListProblem, isDataWidget, isSource, isDashboardField, type Dashboard, type DashboardWidget } from './dashboard-model.ts';
 import type { DashboardCatalog, DashboardFieldKind } from './dashboard-metadata.ts';
@@ -16,21 +17,21 @@ export function dashboardTemplateFields(widget:DashboardWidget,original:Dashboar
   if(!isDataWidget(widget.kind))return [];
   const result:TemplateField[]=[];
   const push=(field:string,originalField:string,label:string,kinds?:readonly DashboardFieldKind[])=>{if(field)result.push({field,originalField,label,kinds});};
-  push(widget.dateField,original.dateField,'Fecha de referencia',widget.kind==='hour'?dateTimeKinds:dateKinds);
-  widget.filters.forEach((filter,index)=>push(filter.field,original.filters[index].field,'Filtro'));
+  push(widget.dateField,original.dateField,t('Reference date'),widget.kind==='hour'?dateTimeKinds:dateKinds);
+  widget.filters.forEach((filter,index)=>push(filter.field,original.filters[index].field,t('Filter')));
   if(widget.kind==='analysis'){
     const query=widget.query??defaultAnalysisQuery();
     const originalQuery=original.query??defaultAnalysisQuery();
-    if(query.mode!=='metrics')query.dimensions.forEach((field,index)=>push(field,originalQuery.dimensions[index],'Dimensión'));
+    if(query.mode!=='metrics')query.dimensions.forEach((field,index)=>push(field,originalQuery.dimensions[index],t('Dimension')));
     if(query.mode==='metrics'||query.mode==='grouped')query.metrics.forEach((metric,index)=>{
-      if(metric.aggregation!=='count')push(metric.field,originalQuery.metrics[index].field,'Métrica',numericOperations.includes(metric.aggregation)?numericKinds:undefined);
+      if(metric.aggregation!=='count')push(metric.field,originalQuery.metrics[index].field,t('Metric'),numericOperations.includes(metric.aggregation)?numericKinds:undefined);
     });
   }else if(widget.kind==='answers'){
-    push(widget.groupBy,original.groupBy,'Campo de respuesta');
+    push(widget.groupBy,original.groupBy,t('Response field'));
   }else{
-    if(['bar','donut','table'].includes(widget.kind))push(widget.groupBy,original.groupBy,'Agrupación');
-    if(widget.aggregation==='ratio')push(widget.ratioField,original.ratioField,'Campo del porcentaje');
-    else if(widget.aggregation!=='count')push(widget.valueField,original.valueField,'Métrica',numericOperations.includes(widget.aggregation)?numericKinds:undefined);
+    if(['bar','donut','table'].includes(widget.kind))push(widget.groupBy,original.groupBy,t('Grouping'));
+    if(widget.aggregation==='ratio')push(widget.ratioField,original.ratioField,t('Percentage field'));
+    else if(widget.aggregation!=='count')push(widget.valueField,original.valueField,t('Metric'),numericOperations.includes(widget.aggregation)?numericKinds:undefined);
   }
   return result;
 }
@@ -42,19 +43,19 @@ export function inspectDashboardTemplate(dashboard:Dashboard,catalog:DashboardCa
     const issue=(code:TemplateIssue['code'],message:string,field?:string,kinds?:readonly DashboardFieldKind[])=>issues.push({widgetId:widget.id,code,message,field,kinds});
     if(widget.kind==='text')continue;
     if(widget.kind==='shortcut'){
-      if(!widget.url)issue('link','Configura el destino de este acceso.');
-      else if(!safeDashboardUrl(widget.url))issue('link','El destino no es una URL permitida.');
-      else if(widget.url.startsWith('/'))issue('link','Revisa este enlace interno: puede apuntar a otro workspace.');
+      if(!widget.url)issue('link',t('Set a destination for this shortcut.'));
+      else if(!safeDashboardUrl(widget.url))issue('link',t('Enter an allowed URL for this destination.'));
+      else if(widget.url.startsWith('/'))issue('link',t('Check this internal link. It may point to another workspace.'));
       continue;
     }
     if(widget.kind==='links'){
       const problem=dashboardLinkListProblem(widget.links);
       if(problem)issue('link',problem);
-      if(widget.links?.some(link=>link.url.startsWith('/')))issue('link','Revisa los enlaces internos: pueden apuntar a otro workspace.');
+      if(widget.links?.some(link=>link.url.startsWith('/')))issue('link',t('Check the internal links. They may point to another workspace.'));
       continue;
     }
     const source=catalog.get(widget.source);
-    if(!source){issue('source','El objeto '+widget.source+' no está disponible en este workspace.');continue;}
+    if(!source){issue('source',t('The object {source} is unavailable in this workspace.', { source: widget.source }));continue;}
     const seen=new Set<string>();
     for(const requirement of dashboardTemplateFields(widget)){
       const {field,kinds,label}=requirement;
@@ -62,27 +63,27 @@ export function inspectDashboardTemplate(dashboard:Dashboard,catalog:DashboardCa
       const code=!actual?'field':kinds&&!kinds.includes(actual.kind)?'type':undefined;
       if(code&&!seen.has(code+':'+field)){
         seen.add(code+':'+field);
-        issue(code,label+': '+field+(code==='field'?' no está disponible.':' tiene un tipo incompatible.'),field,kinds);
+        issue(code,code==='field'?t('{label}: {field} is unavailable.', { label, field }):t('{label}: {field} has an incompatible type.', { label, field }),field,kinds);
       }
     }
-    if(['line','area','hour'].includes(widget.kind)&&!widget.dateField)issue('configuration','Selecciona una fecha de referencia en Studio.');
-    if(['bar','donut','table'].includes(widget.kind)&&!widget.groupBy)issue('configuration','Revisa la agrupación en Studio.');
-    if(widget.kind==='answers'&&!widget.groupBy)issue('configuration','Selecciona el campo de respuesta en Studio.');
+    if(['line','area','hour'].includes(widget.kind)&&!widget.dateField)issue('configuration',t('Select a reference date in Studio.'));
+    if(['bar','donut','table'].includes(widget.kind)&&!widget.groupBy)issue('configuration',t('Review the grouping in Studio.'));
+    if(widget.kind==='answers'&&!widget.groupBy)issue('configuration',t('Select the answer field in Studio.'));
     if(widget.kind==='analysis'){
       const query=widget.query??defaultAnalysisQuery();
-      if(query.mode!=='metrics'&&new Set(query.dimensions).size!==query.dimensions.length)issue('field','Dos dimensiones apuntan al mismo campo. Elige un destino distinto para cada una.');
-      if(query.mode!=='metrics'&&!query.dimensions.length)issue('configuration','Selecciona las dimensiones en Studio.');
-      if((query.mode==='metrics'||query.mode==='grouped')&&(!query.metrics.length||query.metrics.some(metric=>metric.aggregation!=='count'&&!metric.field)))issue('configuration','Completa las métricas en Studio.');
+      if(query.mode!=='metrics'&&new Set(query.dimensions).size!==query.dimensions.length)issue('field',t('Two dimensions point to the same field. Choose a different destination for each.'));
+      if(query.mode!=='metrics'&&!query.dimensions.length)issue('configuration',t('Select the dimensions in Studio.'));
+      if((query.mode==='metrics'||query.mode==='grouped')&&(!query.metrics.length||query.metrics.some(metric=>metric.aggregation!=='count'&&!metric.field)))issue('configuration',t('Complete the metrics in Studio.'));
     }else if(widget.aggregation==='ratio'){
       const options=source.fields.get(widget.ratioField)?.options;
-      if(!widget.ratioField||!widget.ratioValue)issue('configuration','Revisa el campo y el valor del porcentaje en Studio.');
+      if(!widget.ratioField||!widget.ratioValue)issue('configuration',t('Review the percentage field and value in Studio.'));
       else if(options?.length&&!options.some(option=>option.value===widget.ratioValue)){
-        issue('value','El valor del porcentaje no existe entre las opciones de destino. Selecciona una opción de este workspace.',widget.ratioField);
+        issue('value',t('The percentage value is missing from the destination options. Choose an option from this workspace.'),widget.ratioField);
       }
-    }else if(widget.aggregation!=='count'&&!widget.valueField)issue('configuration','Selecciona la métrica en Studio.');
+    }else if(widget.aggregation!=='count'&&!widget.valueField)issue('configuration',t('Select the metric in Studio.'));
     for(const filter of widget.filters){
       const options=source.fields.get(filter.field)?.options;
-      if(options?.length&&!options.some(option=>option.value===filter.value))issue('configuration','Revisa un valor de filtro que no figura en las opciones del campo '+filter.field+'.');
+      if(options?.length&&!options.some(option=>option.value===filter.value))issue('configuration',t('Review the filter value missing from the options for {field}.', { field: filter.field }));
     }
   }
   return issues;

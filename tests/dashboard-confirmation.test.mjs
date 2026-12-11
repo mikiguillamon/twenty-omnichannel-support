@@ -25,6 +25,6 @@ test('dashboard confirmation exposes its title, description and two native actio
     const titleId=html.match(/aria-labelledby="([^"]+)"/)[1],descriptionId=html.match(/aria-describedby="([^"]+)"/)[1];
     assert(html.includes('id="'+titleId+'"'));assert(html.includes('id="'+descriptionId+'"'));
     assert.match(html,/Retirar el acceso/);assert.match(html,/Se conserva el dashboard/);
-    assert.deepEqual([...html.matchAll(/<button[^>]*type="button"[^>]*>([^<]+)<\/button>/g)].map(match=>match[1]),['Cancelar','Retirar']);
+    assert.deepEqual([...html.matchAll(/<button[^>]*type="button"[^>]*>([^<]+)<\/button>/g)].map(match=>match[1]),['Cancel','Retirar']);
   }finally{loader.deregister();}
 });

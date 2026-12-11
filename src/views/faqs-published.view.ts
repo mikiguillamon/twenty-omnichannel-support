@@ -1,6 +1,6 @@
 import { defineView, ViewFilterOperand } from 'twenty-sdk/define';
 import { IDS } from '../constants/ids.ts';
-export default defineView({ universalIdentifier: IDS.VIEW_FAQS_PUBLISHED, name: "FAQs publicadas", objectUniversalIdentifier: IDS.FAQ_OBJECT, icon: 'IconTable', position: 1,
+export default defineView({ universalIdentifier: IDS.VIEW_FAQS_PUBLISHED, name: 'Published FAQs', objectUniversalIdentifier: IDS.FAQ_OBJECT, icon: 'IconTable', position: 1,
   fields: [
     { universalIdentifier: IDS.VIEWCOL_FAQS_PUBLISHED_FAQ_QUESTION, fieldMetadataUniversalIdentifier: IDS.FAQ_QUESTION, position: 0, isVisible: true, size: 300 },
     { universalIdentifier: IDS.VIEWCOL_FAQS_PUBLISHED_FAQ_CATEGORY, fieldMetadataUniversalIdentifier: IDS.FAQ_CATEGORY_RELATION, position: 1, isVisible: true, size: 150 },

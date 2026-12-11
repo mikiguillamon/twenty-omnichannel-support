@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { IDS } from '../src/constants/ids.ts';
+import { FAQ_FIELDS } from '../src/lib/faq-manager.ts';
+import faqObject from '../src/objects/support-faq.object.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('app is publicly distributable under MIT',()=>{
   const pkg=JSON.parse(read('package.json'));
@@ -46,7 +49,7 @@ test('human evaluation captures corrections and source reference',()=>{
 test('new omnichannel fields, person relations and labels are stable',()=>{
   const source=read('src/objects/support-case.object.ts');
   for(const field of ['followUp','followUpAt','comments','language','transcription','recording'])assert(source.includes("name: '"+field+"'"));
-  assert(source.includes("labelPlural: 'Conversaciones'"));
+  assert(source.includes("labelPlural: 'Conversations'"));
   assert(read('src/page-layouts/person-omnichannel.page.ts').includes('personRecordPage'));
   assert(read('src/ui/dashboard-page.tsx').includes('fetchWorkspaceDataset('));
 });
@@ -65,7 +68,7 @@ test('conversation types mirror categories and FAQ scope tags are independent', 
   assert(ingestion.includes("'typeCode'"));
   assert(ingestion.includes("'subject'"));
   assert(ingestion.includes("'tags'"));
-  assert(read('src/front-components/faq-scope-editor.tsx').includes('Guardar alcance'));
+  assert.match(read('src/front-components/faq-scope-editor.tsx'), /t\('Save scope'\)/);
   assert(read('src/page-layouts/support-faq-record.page.ts').includes('IDS.FRONT_FAQ_SCOPE_EDITOR'));
 });
 
@@ -74,6 +77,22 @@ test('FAQ detail view retains existing editorial and publication fields', () => 
   for (const field of ['FAQ_VARIANTS', 'FAQ_TAGS', 'FAQ_CUSTOM_TAGS', 'FAQ_SOURCEURL',
     'FAQ_UPDATEDBYREFERENCE', 'FAQ_REVISION', 'FAQ_PUBLISHED_AT', 'FAQ_SYNCED_AT']) {
     assert(source.includes('IDS.' + field), 'Missing ' + field);
+  }
+});
+
+test('FAQ schema and REST field selection expose pending question tracking', () => {
+  assert.equal(faqObject.success, true);
+  const fields = new Map(faqObject.config.fields.map(field => [field.name, field]));
+  assert.deepEqual(fields.get('status').options.map(option => option.value),
+    ['DRAFT', 'PUBLISHED', 'ARCHIVED', 'UNANSWERED']);
+  assert.equal(fields.get('status').defaultValue, "'DRAFT'");
+  for (const [name, type, id] of [
+    ['preguntado', 'NUMBER', IDS.FAQ_ASKED_COUNT],
+    ['ultima', 'DATE_TIME', IDS.FAQ_LAST_ASKED_AT],
+  ]) {
+    assert.equal(fields.get(name).type, type);
+    assert.equal(fields.get(name).universalIdentifier, id);
+    assert(FAQ_FIELDS.split(',').includes(name));
   }
 });
 

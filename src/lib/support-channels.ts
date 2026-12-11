@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 
 export type ChannelType = 'EMAIL' | 'WHATSAPP' | 'INSTAGRAM' | 'TELEGRAM' | 'PHONE';
@@ -52,21 +53,21 @@ export function effectivePolicy(channel: SupportChannel): ChannelPolicy {
 
 export function validatePolicy(value: ChannelPolicy, type: ChannelType): string | null {
   const modes: GroupingMode[] = ['THREAD', 'MESSAGE', 'HYBRID', 'SESSION', 'MANUAL'];
-  if (!modes.includes(value.groupingMode)) return 'Selecciona una estrategia válida.';
+  if (!modes.includes(value.groupingMode)) return t('Select a valid strategy.');
   if (type !== 'EMAIL' && value.groupingMode === 'THREAD')
-    return 'La agrupación por hilo está reservada a proveedores que entregan identificadores de hilo, como el email.';
+    return t('Thread grouping requires a provider that supplies thread identifiers, such as email.');
   if (type === 'EMAIL' && ['SESSION', 'HYBRID'].includes(value.groupingMode))
-    return 'En email, usa hilo, mensaje o revisión manual.';
+    return t('For email, use thread, message or manual review.');
   if (!Number.isInteger(value.continuationHours) || value.continuationHours < 1 || value.continuationHours > 8760)
-    return 'La continuidad debe estar entre 1 y 8760 horas.';
+    return t('The continuity window must be between 1 and 8,760 hours.');
   if (!Number.isInteger(value.reopenHours) || value.reopenHours < 0 || value.reopenHours > 8760)
-    return 'La reapertura debe estar entre 0 y 8760 horas.';
+    return t('The reopening window must be between 0 and 8,760 hours.');
   if (!Number.isFinite(value.minClassificationConfidence) ||
     value.minClassificationConfidence < 0.5 || value.minClassificationConfidence > 1)
-    return 'La confianza debe estar entre 0,50 y 1.';
-  if (!['REVIEW','NEW'].includes(value.ambiguousAction)) return 'Selecciona qué hacer si existe ambigüedad.';
+    return t('Confidence must be between 0.50 and 1.');
+  if (!['REVIEW','NEW'].includes(value.ambiguousAction)) return t('Choose what to do when a match is ambiguous.');
   if (!Number.isInteger(value.autoCloseDays) || value.autoCloseDays < 1 || value.autoCloseDays > 365)
-    return 'El cierre por inactividad debe estar entre 1 y 365 días.';
+    return t('The inactivity timeout must be between 1 and 365 days.');
   return null;
 }
 

@@ -1,3 +1,4 @@
+import { t } from 'twenty-sdk/front-component';
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 type PointKey = string | number;
@@ -87,7 +88,7 @@ export function useChartInspection<Key extends PointKey>() {
 
 export function ChartInspectionKeyboard({hintId,detail}:{hintId:string;detail?:InspectionDetail}){
   return <>
-    <span id={hintId} className="omni-chart-sr">Usa las flechas izquierda y derecha para recorrer los valores. Escape cierra el detalle.</span>
+    <span id={hintId} className="omni-chart-sr">{t('Use the left and right arrow keys to browse values. Press Escape to close the details.')}</span>
     <span className="omni-chart-sr" role="status">{detail?inspectionText(detail):''}</span>
   </>;
 }
@@ -106,7 +107,7 @@ export function ChartInspectionTooltip({detail,x=100,y,compact=false,touchFilter
         {item.label&&<span>{item.label}</span>}
         <strong>{item.value}</strong>
       </div>)}
-      {touchFilter&&<span className="omni-chart-tooltip__date">Toca otra vez para filtrar</span>}
+      {touchFilter&&<span className="omni-chart-tooltip__date">{t('Tap again to filter')}</span>}
     </>}
   </div>;
 }
