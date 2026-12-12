@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getApplicationVariable, t, useUserId } from 'twenty-sdk/front-component';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { normalizeDashboardTheme, type DashboardTheme } from '../lib/dashboard-theme.ts';
+import { startAppearanceLoad } from '../lib/workspace-appearance-load.ts';
+import { type DashboardTheme } from '../lib/dashboard-theme.ts';
 import { parseWorkspaceAppearance, WORKSPACE_APPEARANCE_ROUTE, WORKSPACE_APPEARANCE_VARIABLE } from '../lib/workspace-appearance.ts';
 
 const AppearanceContext = createContext<{
@@ -30,31 +31,19 @@ function LoadWorkspaceAppearance({ children, signedIn }: { children: ReactNode; 
   const load = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
+    const controller = startAppearanceLoad({
+      read: signedIn ? async signal => new RestApiClient().get<{ theme?: unknown }>(
+        '/s' + WORKSPACE_APPEARANCE_ROUTE, { signal },
+      ) : undefined,
+      reveal: () => setAppearance(current => current ?? {}),
+      apply: theme => {
+        // Preserve the theme reference when revalidation confirms the worker snapshot.
+        setAppearance(current => current && JSON.stringify(current.theme) === JSON.stringify(theme)
+          ? current : { theme });
+      },
+    });
     load.current = controller;
-    const fallback = () => setAppearance(current => current ?? {});
-    // Bound the wait even if the host never supplies a user or the request stalls.
-    const timeout = setTimeout(() => {
-      if (controller.signal.aborted) return;
-      controller.abort();
-      fallback();
-    }, 5500);
-
-    if (signedIn) {
-      void new RestApiClient().get<{ theme?: unknown }>('/s' + WORKSPACE_APPEARANCE_ROUTE, { signal: controller.signal })
-        .then(result => {
-          if (controller.signal.aborted) return;
-          const theme = normalizeDashboardTheme(result.theme);
-          if (theme || result.theme === null) {
-            // Preserve the theme reference when revalidation confirms the worker snapshot.
-            setAppearance(current => current && JSON.stringify(current.theme) === JSON.stringify(theme)
-              ? current : { theme });
-          } else fallback();
-        })
-        .catch(() => { if (!controller.signal.aborted) fallback(); })
-        .finally(() => clearTimeout(timeout));
-    }
-    return () => { clearTimeout(timeout); controller.abort(); };
+    return () => controller.abort();
   }, [signedIn]);
 
   const pending = appearance === null;
