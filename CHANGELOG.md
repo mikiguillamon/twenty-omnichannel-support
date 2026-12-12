@@ -1,3 +1,8 @@
+## 2.8.1 — Acceso más rápido cuando la apariencia tarda en responder
+
+- Si Twenty ya ha identificado al usuario y el espacio no proporciona colores iniciales, los controles se muestran tras un máximo de 300 ms de espera por el tema. La consulta continúa en segundo plano y aplica los colores guardados si llegan después.
+- Se conserva el tema inicial cuando está disponible. Guardar un color o salir de la página cancela la respuesta pendiente.
+
 ## 2.8.0 — Menos esperas en dashboards y conversaciones
 
 - El visor carga el dashboard sin el editor de Studio. Solicita los permisos en paralelo, comparte cálculos idénticos y cancela las consultas pendientes al cambiar los filtros.
