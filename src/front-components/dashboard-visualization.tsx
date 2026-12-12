@@ -99,27 +99,32 @@ function DonutPlot({parts,legend,total,recordCount,format,rowColor,showLegend,sh
   const detailFor=(row:ChartRow)=>({label:row.label,values:[
     {value:visibility?.percentages===false?format(row.values[0]):format(row.values[0])+' · '+share(row),color:rowColor(row)},
   ]});
-  return <div className="omni-chart-donut__main">
-      <div className="omni-chart-donut__figure">
-        <svg viewBox="-80 -80 160 160" role={showLegend?'img':'group'}
-          aria-label={(t('Distribution:') + ' ')+parts.map(row=>row.label+' '+format(row.values[0])).join(', ')}
-          style={{width:'100%',aspectRatio:1,display:'block'}}>
-          {segments.map(segment=>{
-            const point=inspection.point(segment.data.key);
-            return <path key={segment.data.key} d={sector(segment)??''} fill={rowColor(segment.data)}
-              opacity={current && activeKey!==segment.data.key ? .32 : 1} {...point}
-              tabIndex={showLegend?undefined:0} role={showLegend?undefined:'button'}
-              aria-label={showLegend?undefined:inspectionText(detailFor(segment.data))}
-              aria-pressed={showLegend?undefined:inspection.pinned===segment.data.key}
-              onKeyDown={event=>{
-                if(point.onKeyDown(event))return;
-                if(event.key==='Enter'||event.key===' '){event.preventDefault();point.onClick();}
-              }}/>;
-          })}
-        </svg>
-        <div className="omni-chart-donut__center" data-length={length}>
-          {showCenterValue&&<strong style={{fontSize:metricFontSize(31,display)}} title={visibility?.tooltips===false?undefined:display}>{display}</strong>}
-          {showCenterLabel&&<span title={visibility?.tooltips===false?undefined:label}>{label}</span>}
+  // Keep the row budget independent of hover and exclude slices on other pages.
+  const legendRows=showLegend?legend.length:0;
+  return <div className="omni-chart-donut__space" style={{['--omni-donut-rows' as string]:legendRows}}>
+    <div className="omni-chart-donut__main">
+      <div className="omni-chart-donut__plot">
+        <div className="omni-chart-donut__figure">
+          <svg viewBox="-80 -80 160 160" role={showLegend?'img':'group'}
+            aria-label={(t('Distribution:') + ' ')+parts.map(row=>row.label+' '+format(row.values[0])).join(', ')}
+            style={{width:'100%',aspectRatio:1,display:'block'}}>
+            {segments.map(segment=>{
+              const point=inspection.point(segment.data.key);
+              return <path key={segment.data.key} d={sector(segment)??''} fill={rowColor(segment.data)}
+                opacity={current && activeKey!==segment.data.key ? .32 : 1} {...point}
+                tabIndex={showLegend?undefined:0} role={showLegend?undefined:'button'}
+                aria-label={showLegend?undefined:inspectionText(detailFor(segment.data))}
+                aria-pressed={showLegend?undefined:inspection.pinned===segment.data.key}
+                onKeyDown={event=>{
+                  if(point.onKeyDown(event))return;
+                  if(event.key==='Enter'||event.key===' '){event.preventDefault();point.onClick();}
+                }}/>;
+            })}
+          </svg>
+          <div className="omni-chart-donut__center" data-length={length}>
+            {showCenterValue&&<strong style={{fontSize:metricFontSize(31,display)}} title={visibility?.tooltips===false?undefined:display}>{display}</strong>}
+            {showCenterLabel&&<span title={visibility?.tooltips===false?undefined:label}>{label}</span>}
+          </div>
         </div>
       </div>
       {showLegend&&<div className="omni-chart-donut__legend">
@@ -141,6 +146,7 @@ function DonutPlot({parts,legend,total,recordCount,format,rowColor,showLegend,sh
         })}
       </div>}
       <ChartInspectionTooltip detail={current?detailFor(current):undefined} enabled={visibility?.tooltips}/>
+    </div>
   </div>;
 }
 

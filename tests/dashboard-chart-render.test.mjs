@@ -164,6 +164,26 @@ test('a high-cardinality ranking and an all-zero donut keep the individual categ
   }
 });
 
+test('donut layout reserves only visible legend rows, independently of the number of sectors',()=>{
+  const widget={...makeWidget('donut','companies'),groupBy:'city'};
+  const labels=['Una categoría con un nombre largo que debe poder ocupar varias líneas','Sur','Este','Oeste','Centro','Otra','Final'];
+  const points=labels.map((name,i)=>({name,value:labels.length-i}));
+  const pagination={enabled:true,size:5};
+  const plot=(rows,showLegend=true)=>render({...widget,appearance:{pagination,showLegend}},summary(rows));
+  const page=plot(points);
+  assert.match(page,/--omni-donut-rows:5/);
+  assert.equal(page.match(/class="omni-chart-donut__key"/g)?.length,5);
+  assert.equal(page.match(/class="omni-chart-donut__filter"/g)?.length,5);
+  assert.equal(page.match(/<path [^>]+data-chart-point=/g)?.length,6); // Includes the remaining categories as a sector.
+  assert(page.includes(labels[0]));
+  const hidden=plot(points,false);
+  assert.match(hidden,/--omni-donut-rows:0/);
+  assert.doesNotMatch(hidden,/class="omni-chart-donut__legend"/);
+  const zero=plot([points[0],{name:'Sin registros',value:0}]);
+  assert.match(zero,/--omni-donut-rows:2/);
+  assert.equal(zero.match(/<path [^>]+data-chart-point=/g)?.length,1);
+});
+
 test('a donut with overlapping groups uses a ranking to avoid presenting duplicates as parts of a total',()=>{
   const data=summary([{name:'Norte',value:7},{name:'Sur',value:5}]);
   data.summary.overlappingGroups=true;

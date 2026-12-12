@@ -1,3 +1,8 @@
+## 2.7.1 — Gráficos de anillo adaptables
+
+- Los gráficos de anillo eligen entre colocar la leyenda debajo o al lado según el ancho, la altura útil y las categorías visibles. Las etiquetas largas se ajustan a varias líneas.
+- El visor, el lienzo y la vista previa adaptan el diámetro al espacio disponible al redimensionar el widget o cambiar de página, conservando las medidas guardadas.
+
 ## 2.7.0 — Más espacio para los datos y la edición
 
 - Los dashboards ajustan los márgenes de cada tarjeta a su ancho y alinean las cifras y las leyendas. En tabletas caben hasta cuatro indicadores compactos por fila.
