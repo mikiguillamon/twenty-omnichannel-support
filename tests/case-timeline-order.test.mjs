@@ -33,7 +33,7 @@ test('ties are deterministic and invalid dates appear last', () => {
 test('timeline applies API ordering and a local chronological fallback', async () => {
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('../src/front-components/case-timeline.tsx', import.meta.url), 'utf8');
-  assert.match(source, /loadConversationMessages\(new RestApiClient\(\), caseId\)/);
+  assert.match(source, /loadConversationMessages\(new RestApiClient\(\), caseId, undefined, controller.signal\)/);
   assert.match(source, /setItems\(mergeConversationMessages\(records, \[\]\)\)/);
 });
 

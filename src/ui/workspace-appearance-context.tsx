@@ -45,8 +45,11 @@ function LoadWorkspaceAppearance({ children, signedIn }: { children: ReactNode; 
         .then(result => {
           if (controller.signal.aborted) return;
           const theme = normalizeDashboardTheme(result.theme);
-          if (theme || result.theme === null) setAppearance({ theme });
-          else fallback();
+          if (theme || result.theme === null) {
+            // Preserve the theme reference when revalidation confirms the worker snapshot.
+            setAppearance(current => current && JSON.stringify(current.theme) === JSON.stringify(theme)
+              ? current : { theme });
+          } else fallback();
         })
         .catch(() => { if (!controller.signal.aborted) fallback(); })
         .finally(() => clearTimeout(timeout));

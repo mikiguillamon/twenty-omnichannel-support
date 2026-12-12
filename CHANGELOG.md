@@ -1,3 +1,10 @@
+## 2.8.0 — Menos esperas en dashboards y conversaciones
+
+- El visor carga el dashboard sin el editor de Studio. Solicita los permisos en paralelo, comparte cálculos idénticos y cancela las consultas pendientes al cambiar los filtros.
+- Twenty puede calcular las series de recuentos por día o mes en el servidor. Las consultas de columnas ligeras leen más registros por página.
+- La bandeja abre la vista enlazada antes de completar la lista de vistas. Reduce las consultas de etiquetas, mensajes y destinatarios, y evita recalcular las filas sin cambios.
+- La recepción de mensajes agrupa las búsquedas de contactos y usuarios y reduce los datos que devuelven las escrituras.
+
 ## 2.7.1 — Gráficos de anillo adaptables
 
 - Los gráficos de anillo eligen entre colocar la leyenda debajo o al lado según el ancho, la altura útil y las categorías visibles. Las etiquetas largas se ajustan a varias líneas.

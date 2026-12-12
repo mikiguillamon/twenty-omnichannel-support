@@ -95,7 +95,7 @@ test('the Twenty grid keeps its host children mounted when reading order changes
 
 test('embedded dashboards fit the administration frame and reflow when their container narrows', () => {
   const hub = read('src/front-components/admin-center.tsx');
-  const dashboards = read('src/ui/dashboard-page.tsx');
+  const dashboards = read('src/ui/dashboard-reader.tsx');
   assert.match(hub, /<Dashboards embedded /);
   assert.match(dashboards, /padding: embedded \? 0 :/);
   const styles = read('src/ui/dashboard-styles.ts');

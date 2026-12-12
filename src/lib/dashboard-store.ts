@@ -1,5 +1,6 @@
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { DASHBOARD_PREFIX, newId, normalizeDashboard, type Dashboard, type StoredDashboard } from './dashboard-model.ts';
+import { isDashboardId } from './dashboard-links.ts';
 import { fetchAllRestRecords } from './rest-collections.ts';
 
 // Keep old settings untouched for rollback, but do not grant their administrative
@@ -19,14 +20,14 @@ function storedConfigJson(dashboard: Dashboard): string {
   return json;
 }
 
-function readDedicated(client: RestApiClient): Promise<DashboardRecord[]> {
+function readDedicated(client: RestApiClient, key?:string, signal?:AbortSignal): Promise<DashboardRecord[]> {
   return fetchAllRestRecords<DashboardRecord>(client, 'supportDashboards', 'id,dashboardKey,configJson,enabled',
-    'dashboardKey[startsWith]:' + JSON.stringify(DASHBOARD_PREFIX));
+    key ? 'dashboardKey[eq]:' + JSON.stringify(key) : 'dashboardKey[startsWith]:' + JSON.stringify(DASHBOARD_PREFIX),signal);
 }
 
-function readLegacy(client: RestApiClient): Promise<LegacySetting[]> {
+function readLegacy(client: RestApiClient, signal?:AbortSignal): Promise<LegacySetting[]> {
   return fetchAllRestRecords<LegacySetting>(client, 'supportSettings', 'id,key,valueText,enabled',
-    'key[startsWith]:' + JSON.stringify(DASHBOARD_PREFIX));
+    'key[startsWith]:' + JSON.stringify(DASHBOARD_PREFIX),signal);
 }
 
 function parseDashboard(key:string,value:unknown):Dashboard|null {
@@ -38,23 +39,28 @@ function parseDashboard(key:string,value:unknown):Dashboard|null {
   return null;
 }
 
-export async function loadDashboards(client:RestApiClient=new RestApiClient(), {includeLegacy=true}: {includeLegacy?:boolean} = {}):Promise<StoredDashboard[]> {
+export async function loadDashboards(client:RestApiClient=new RestApiClient(),
+  {includeLegacy=true, dashboardId, signal}: {includeLegacy?:boolean; dashboardId?:string; signal?:AbortSignal} = {}):Promise<StoredDashboard[]> {
+  if(dashboardId!==undefined&&!isDashboardId(dashboardId))return [];
+  const requestedKey=dashboardId?keyFor(dashboardId):undefined;
+  // Only Studio lists legacy definitions. Both reads are independent, but
+  // dedicated rows must be processed first to mask archived legacy entries.
+  const [rows,legacy]=await Promise.all([
+    readDedicated(client,requestedKey,signal),
+    includeLegacy&&!requestedKey?readLegacy(client,signal).catch(()=>[]):[],
+  ]);
   // Dedicated records are the authoritative source, including archived records
   // that must mask (not resurrect) corresponding legacy settings.
-  const rows=await readDedicated(client);
   const seen=new Set<string>();
   const dashboards:StoredDashboard[]=[];
   for(const row of rows) {
     if(typeof row.dashboardKey!=='string'||!row.dashboardKey.startsWith(DASHBOARD_PREFIX))continue;
+    if(requestedKey&&row.dashboardKey!==requestedKey)continue;
     seen.add(row.dashboardKey);
     if(row.enabled===false)continue;
     const dashboard=parseDashboard(row.dashboardKey,row.configJson);
     if(dashboard)dashboards.push({settingId:row.id,dashboard,storage:'dedicated'});
   }
-  // Only Studio requests legacy definitions. Published dashboards must not
-  // read administrative settings, even when the viewer has that permission.
-  let legacy:LegacySetting[]=[];
-  if(includeLegacy)try { legacy=await readLegacy(client); }catch{/* A denied legacy request never widens privileges. */}
   for(const row of legacy){
     if(!row.key?.startsWith(DASHBOARD_PREFIX)||seen.has(row.key)||row.enabled===false)continue;
     const dashboard=parseDashboard(row.key,row.valueText);

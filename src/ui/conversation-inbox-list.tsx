@@ -1,11 +1,11 @@
 import { t, useLocale } from 'twenty-sdk/front-component';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { ConversationThread } from '../front-components/case-timeline.tsx';
 import { openConversationRecord } from '../lib/conversation-inbox-navigation.ts';
 import {
   conversationChannels, conversationFollowUps, conversationStatuses,
-  conversationTagLabels, loadConversationDetails, updateConversationStatus,
+  conversationTagLabels, updateConversationStatus,
   type ConversationCatalogItem, type ConversationChannel, type ConversationDetails, type ConversationRow, type ConversationStatus,
 } from '../lib/conversation-inbox.ts';
 import { stringTags } from '../lib/tag-values.ts';
@@ -38,11 +38,12 @@ export function InboxSelect({ label, value, options, onChange, allLabel, disable
   allLabel?: string;
   disabled?: boolean;
 }) {
+  const choices = useMemo(() => options.map(([id, name]) => <option key={id} value={id}>{name}</option>), [options]);
   return <label className="omni-inbox__field">
     <span>{label}</span>
     <select className="omni-inbox__select" value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
       {allLabel && <option value="">{allLabel}</option>}
-      {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      {choices}
     </select>
   </label>;
 }
@@ -59,12 +60,12 @@ function originOf(row: ConversationRow): string | null {
   return (row.channel === 'EMAIL' ? row.originEmail || row.originPhone : row.originPhone || row.originEmail) ?? null;
 }
 
-function activityOf(row: ConversationRow, locale: string): { dateTime: string; dateLabel: string } | null {
+function activityOf(row: ConversationRow, formatter: Intl.DateTimeFormat): { dateTime: string; dateLabel: string } | null {
   const value = row.lastMessageAt ?? row.createdAt;
   if (!value) return null;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return null;
-  const dateLabel = new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+  const dateLabel = formatter.format(date);
   return { dateTime: date.toISOString(), dateLabel };
 }
 
@@ -113,7 +114,7 @@ function ConversationTags({ row, onFilter }: { row: ConversationRow; onFilter?: 
   </div>;
 }
 
-export function ConversationTable({ rows, catalogs, selectedId, loading, onSelect, onFilterTag }: {
+export const ConversationTable = memo(function ConversationTable({ rows, catalogs, selectedId, loading, onSelect, onFilterTag }: {
   rows: ConversationRow[];
   catalogs: InboxCatalogs;
   selectedId: string | null;
@@ -122,6 +123,13 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
   onFilterTag: (field: 'tag' | 'customTag', tag: string) => void;
 }) {
   const locale = useLocale();
+  const formatter = useMemo(() => new Intl.DateTimeFormat(locale, {
+    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+  }), [locale]);
+  const labels = useMemo(() => {
+    const index = (items: ConversationCatalogItem[]) => new Map(items.map(item => [item.id, conversationCatalogLabel(item)]));
+    return { channels: index(catalogs.channels), types: index(catalogs.types), categories: index(catalogs.categories) };
+  }, [catalogs, locale]);
   return <div className="omni-inbox__table-scroll">
     {/* Keep table semantics when narrow rows are laid out with CSS grid. */}
     <table className="omni-inbox__table" role="table" aria-label={t('Conversations')} aria-busy={loading}>
@@ -140,9 +148,9 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
           <td className="omni-inbox__col-extra"><span className="omni-inbox__skeleton" /></td><td className="omni-inbox__col-optional"><span className="omni-inbox__skeleton" /></td>
         </tr>) : rows.map(row => {
           const origin = originOf(row);
-          const accountName = catalogName(catalogs.channels, row.channelInstanceId);
-          const activity = activityOf(row, locale);
-          const classification = [catalogName(catalogs.types, row.caseTypeId), catalogName(catalogs.categories, row.categoryId)].filter(Boolean).join(' · ');
+          const accountName = labels.channels.get(row.channelInstanceId ?? '');
+          const activity = activityOf(row, formatter);
+          const classification = [labels.types.get(row.caseTypeId ?? ''), labels.categories.get(row.categoryId ?? '')].filter(Boolean).join(' · ');
           return <tr key={row.id} role="row" data-open={row.id === selectedId}>
             <td role="cell" className="omni-inbox__primary-cell">
               <button className="omni-inbox__subject" type="button" title={subjectOf(row)} aria-haspopup="dialog"
@@ -165,7 +173,7 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
     </table>
     {loading && <span role="status" className="omni-inbox__visually-hidden">{t('Loading conversations')}</span>}
   </div>;
-}
+});
 
 function secureRecording(value?: string | null): string | null {
   if (!value) return null;
@@ -183,8 +191,8 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
   onClose: () => void;
   onStatusChange: (status: ConversationStatus) => void;
 }) {
-  const [details, setDetails] = useState<ConversationDetails | null>(null);
-  const [contextError, setContextError] = useState(false);
+  const [details, setDetails] = useState<ConversationDetails | null>();
+  const contextError = details === null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -194,16 +202,6 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
   useEffect(() => {
     closeButton.current?.focus?.({ preventScroll: true });
   }, []);
-
-  useEffect(() => {
-    let current = true;
-    void loadConversationDetails(new RestApiClient(), row.id).then(data => {
-      if (current) setDetails(data);
-    }).catch(() => {
-      if (current) setContextError(true);
-    });
-    return () => { current = false; };
-  }, [row.id]);
 
   async function changeStatus(value: string) {
     if (saving || !Object.hasOwn(conversationStatuses, value) || value === row.status) return;
@@ -274,7 +272,7 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
           </div>}
         </div>
       </header>
-      <ConversationThread caseId={row.id} popup />
+      <ConversationThread caseId={row.id} popup context={row.channel === 'PHONE' ? 'phone' : 'summary'} onDetails={setDetails} />
     </section>
   </div>;
 }

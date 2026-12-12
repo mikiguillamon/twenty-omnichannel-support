@@ -1,7 +1,7 @@
 import { t } from 'twenty-sdk/front-component';
 import { analysisFields, defaultAnalysisQuery } from './dashboard-advanced-config.ts';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { fieldsFor, isBuiltinSource, isDataWidget, type DashboardWidget, type Period, type Source } from './dashboard-model.ts';
+import { fieldsFor, isBuiltinSource, isDataWidget, isSource, type DashboardFilter, type DashboardWidget, type Period, type Source } from './dashboard-model.ts';
 import { builtinDashboardCatalog, displayDashboardValue, type DashboardField, type DashboardSource } from './dashboard-metadata.ts';
 import { hasTag, stringTags, tagKey } from './tag-values.ts';
 
@@ -10,33 +10,50 @@ export type Dataset = {rows:RecordData[];complete:boolean;total:number;fields?: 
 export type Point = {name:string;value:number|null};
 export type Summary = {value:number|null;points:Point[];previous:number|null;complete:boolean;total:number;overlappingGroups:boolean;groupValues?:string[];previousPoints?:Point[]};
 const PAGE_SIZE=60;
+// Twenty 2.50 accepts at most 200 rows per REST request. Use that limit
+// only for narrow projections without unbounded text or nested data.
+const LIGHT_PAGE_SIZE=200;
+const lightFields=new Set(['DATE','DATE_TIME','NUMBER','NUMERIC','RATING','BOOLEAN','SELECT','UUID']);
 const MAX_RECORDS=3000;
+export type DashboardSignal = {cancelled:boolean; signal?:AbortSignal};
 
-function responseCollection(response:unknown,resource:string):{rows:RecordData[];cursor:string|null;total:number|null}{
+export function checkDashboardSignal(signal?:DashboardSignal):void{
+  if(signal?.cancelled||signal?.signal?.aborted)throw Error('DASHBOARD_CANCELLED');
+}
+
+function responseCollection(response:unknown,resource:string,limit=PAGE_SIZE):{rows:RecordData[];cursor:string|null;total:number|null}{
   if(!response||typeof response!=='object')throw Error('DASHBOARD_REST_INVALID');
   const root=response as Record<string,unknown>;
   const data=root.data&&typeof root.data==='object'?root.data as Record<string,unknown>:root;
   const rows=data[resource];
   if(!Array.isArray(rows))throw Error('DASHBOARD_REST_COLLECTION');
   const page=(root.pageInfo??data.pageInfo) as {hasNextPage?:boolean;endCursor?:string}|undefined;
-  const count=root.totalCount??data.totalCount;
+  const rawCount=root.totalCount??data.totalCount;
+  const count=typeof rawCount==='string'&&/^\d+$/.test(rawCount)?Number(rawCount):rawCount;
   const total=typeof count==='number'&&Number.isSafeInteger(count)&&count>=0?count:null;
-  if(page&&page.hasNextPage===true&&!page.endCursor)throw Error('DASHBOARD_REST_CURSOR');
-  if(!page&&rows.length===PAGE_SIZE)throw Error('DASHBOARD_REST_CURSOR');
+  if(page&&(typeof page.hasNextPage!=='boolean'||(page.hasNextPage&&(!page.endCursor||typeof page.endCursor!=='string'))))throw Error('DASHBOARD_REST_CURSOR');
+  if(rows.length>limit||(!page&&rows.length>=Math.min(PAGE_SIZE,limit)))throw Error('DASHBOARD_REST_CURSOR');
   return {rows:rows as RecordData[],cursor:page?.hasNextPage?page.endCursor??null:null,total};
 }
-async function fetchRecords(source:Source,columns:string[],api:RestApiClient,signal?:{cancelled:boolean}):Promise<Dataset>{
+async function fetchRecords(source:Source,columns:string[],api:RestApiClient,signal?:DashboardSignal,filter?:string,pageSize=PAGE_SIZE):Promise<Dataset>{
   const records=new Map<string, RecordData>();
   const seenCursors=new Set<string>();
-  let cursor:string|null=null,total=0;
-  for(let index=0;index<MAX_RECORDS/PAGE_SIZE;index++){
-    if(signal?.cancelled)throw Error('DASHBOARD_CANCELLED');
-    const query:Record<string,string|number>={fields:columns.join(','),limit:PAGE_SIZE,depth:0,order_by:'id[AscNullsLast]'};
+  let cursor:string|null=null,total=0,overlap=false;
+  for(let index=0;index<MAX_RECORDS/PAGE_SIZE&&records.size<MAX_RECORDS;index++){
+    checkDashboardSignal(signal);
+    const limit=Math.min(pageSize,MAX_RECORDS-records.size);
+    const query:Record<string,string|number>={fields:columns.join(','),limit,depth:0,order_by:'id[AscNullsLast]'};
+    if(filter)query.filter=filter;
     if(cursor)query.starting_after=cursor;
-    const response:unknown=await api.get('/rest/'+source,{query});
-    const page=responseCollection(response,source);
+    const response:unknown=await api.get('/rest/'+source,{query,signal:signal?.signal});
+    checkDashboardSignal(signal);
+    const page=responseCollection(response,source,limit);
+    // The local renderer rejects incomplete data. Stop as soon as Twenty
+    // confirms that the result cannot fit.
+    if(page.total!==null&&page.total>MAX_RECORDS)return {rows:[],complete:false,total:page.total};
     for (const row of page.rows) {
       if (!row || typeof row.id!=='string' || !row.id) throw Error('DASHBOARD_REST_RECORD_ID');
+      if(records.has(row.id))overlap=true;
       records.set(row.id,row);
     }
     total=Math.max(total,page.total??0);
@@ -45,10 +62,10 @@ async function fetchRecords(source:Source,columns:string[],api:RestApiClient,sig
     if(seenCursors.has(cursor))throw Error('DASHBOARD_REST_CURSOR_LOOP');
     seenCursors.add(cursor);
   }
-  return {rows:[...records.values()],complete:!cursor&&total<=records.size,total:Math.max(total,records.size)};
+  return {rows:[...records.values()],complete:!cursor&&!overlap&&total<=records.size,total:Math.max(total,records.size)};
 }
 
-export function fetchDataset(source:Source,api:RestApiClient,signal?:{cancelled:boolean}):Promise<Dataset>{
+export function fetchDataset(source:Source,api:RestApiClient,signal?:DashboardSignal):Promise<Dataset>{
   if(!isBuiltinSource(source))return Promise.reject(Error('DASHBOARD_SOURCE_UNAVAILABLE'));
   return fetchRecords(source,[...fieldsFor(source,'fields')],api,signal);
 }
@@ -63,7 +80,7 @@ export function workspaceWidgetFields(widget: DashboardWidget): string[] {
 }
 
 /** Only columns sourced from current workspace metadata can be selected. */
-export async function fetchWorkspaceDataset(source: DashboardSource, keys: string[], api: RestApiClient, signal?: {cancelled:boolean}): Promise<Dataset> {
+export async function fetchWorkspaceDataset(source: DashboardSource, keys: string[], api: RestApiClient, signal?: DashboardSignal, filter?:string): Promise<Dataset> {
   const fields = new Map<string, DashboardField>();
   for (const key of keys) {
     const field = source.fields.get(key);
@@ -71,7 +88,8 @@ export async function fetchWorkspaceDataset(source: DashboardSource, keys: strin
     fields.set(key, field);
   }
   const columns = [...new Set(['id', ...[...fields.values()].map(field => field.column).sort()])];
-  const data = await fetchRecords(source.key, columns, api, signal);
+  const narrow=columns.length<=8&&[...fields.values()].every(field=>lightFields.has(field.metadataType??''));
+  const data = await fetchRecords(source.key, columns, api, signal, filter, narrow?LIGHT_PAGE_SIZE:PAGE_SIZE);
   return { ...data, rows: projectDashboardRows(data.rows,fields), fields };
 }
 
@@ -108,10 +126,11 @@ export async function fetchWorkspaceRecordPage(source:DashboardSource,keys:strin
 }
 
 export function dashboardValues(value: unknown): string[] {
-  const values: unknown[] = Array.isArray(value) ? value : [value];
-  return [...new Set(values.filter(entry => (typeof entry === 'string' && entry !== '') ||
-    typeof entry === 'boolean' || (typeof entry === 'number' && Number.isFinite(entry))).map(String))];
+  if(!Array.isArray(value))return scalar(value)?[String(value)]:[];
+  return [...new Set(value.filter(scalar).map(String))];
 }
+const scalar=(value:unknown)=>typeof value==='string'?value!=='':
+  typeof value==='boolean'||(typeof value==='number'&&Number.isFinite(value));
 
 export function uniqueDashboardAnswers(values:Iterable<string>,field:DashboardField|undefined):Pick<Summary,'points'|'groupValues'> {
   const answers=[...new Set(values)].filter(value=>value.trim()).map(key=>({key,label:displayDashboardValue(field,key)}));
@@ -125,7 +144,7 @@ function numericValue(value: unknown): number {
   return NaN;
 }
 function localDate(date:Date):string{
-  const year=date.getFullYear(),month=String(date.getMonth()+1).padStart(2,'0'),day=String(date.getDate()).padStart(2,'0');
+  const year=String(date.getFullYear()).padStart(4,'0'),month=String(date.getMonth()+1).padStart(2,'0'),day=String(date.getDate()).padStart(2,'0');
   return year+'-'+month+'-'+day;
 }
 export type Range = {from:Date|null;to:Date|null};
@@ -155,6 +174,69 @@ export function previousDashboardRange(range:Range):Range{
   from.setDate(from.getDate()-days);
   return {from,to:range.from};
 }
+
+export function rawDashboardField(source:DashboardSource,key:string):DashboardField|undefined{
+  const field=source.fields.get(key);
+  return field&&field.key===key&&field.column===key&&isSource(key)&&field.metadataType?field:undefined;
+}
+
+const filterTypes=new Set(['TEXT','SELECT','RATING','BOOLEAN','UUID']);
+export function dashboardFilterPredicate(source:DashboardSource,filter:DashboardFilter):string|null{
+  const field=rawDashboardField(source,filter.field);
+  // REST expressions are not JSON. Do not interpolate delimiters, escaping or
+  // field paths. Local neq includes missing values and tag matching normalizes
+  // spelling, so neither operation is equivalent to a SQL comparison.
+  if(!field||field.key==='customTags'||!filterTypes.has(field.metadataType!)||
+     filter.operator!=='eq'||!/^[\p{L}\p{N}_-]{1,120}$/u.test(filter.value))return null;
+  if(field.metadataType==='BOOLEAN'&&!['true','false'].includes(filter.value))return null;
+  if(field.metadataType==='UUID'&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(filter.value))return null;
+  if(field.metadataType==='RATING'&&!/^RATING_[1-5]$/.test(filter.value))return null;
+  return field.key+'[eq]:'+filter.value;
+}
+
+/** Match native REST boundaries and the local calendar (including DST). */
+export function dashboardDatePredicates(source:DashboardSource,key:string,range:Range):string[]|null{
+  if(!key||!range.from)return [];
+  const field=rawDashboardField(source,key);
+  if(!field||!range.to||
+    !Number.isFinite(range.from.getTime())||!Number.isFinite(range.to.getTime()))return null;
+  if(field.metadataType==='DATE'){
+    if([range.from,range.to].some(d=>d.getHours()||d.getMinutes()||d.getSeconds()||d.getMilliseconds()))return null;
+    return [key+'[gte]:'+localDate(range.from),key+'[lt]:'+localDate(range.to)];
+  }
+  if(field.metadataType!=='DATE_TIME')return null;
+  return [key+'[gte]:'+range.from.toISOString(),key+'[lt]:'+range.to.toISOString()];
+}
+
+// The shared window must include every current and comparison period. Each
+// widget still applies its own exact period and predicates locally.
+function sharedDateWindow(source:DashboardSource,widgets:readonly DashboardWidget[],period:Period,now:Date):string[]{
+  const key=widgets[0]?.dateField;
+  if(!key)return [];
+  let from:Date|null=null,to:Date|null=null;
+  for(const widget of widgets){
+    if(widget.dateField!==key)return [];
+    const range=getRange(widget.periodOverride??period,now);
+    if(!range.from||!range.to)return [];
+    const start=widget.compare&&widget.kind!=='analysis'&&widget.kind!=='answers'
+      ?previousDashboardRange(range).from:range.from;
+    if(!start||!Number.isFinite(start.getTime())||!Number.isFinite(range.to.getTime()))return [];
+    if(!from||start<from)from=start;
+    if(!to||range.to>to)to=range.to;
+  }
+  return dashboardDatePredicates(source,key,{from,to})??[];
+}
+export function workspaceDatasetFilter(source:DashboardSource,widgets:readonly DashboardWidget[],period:Period,now=new Date()):string{
+  if(!widgets.length||widgets.some(widget=>widget.source!==source.key))return '';
+  const predicates=sharedDateWindow(source,widgets,period,now);
+  // A narrower predicate from a single chart would silently exclude rows
+  // required by the other charts for the same object.
+  const common=widgets[0].filters.filter(filter=>widgets.every(widget=>widget.filters.some(other=>
+    filter.field===other.field&&filter.operator===other.operator&&filter.value===other.value)));
+  const safe=common.map(filter=>dashboardFilterPredicate(source,filter)).filter((p):p is string=>p!==null);
+  predicates.push(...new Set(safe.sort()));
+  return predicates.length?'and('+predicates.join(',')+')':'';
+}
 function within(value:unknown,range:Range):boolean{
   if(!range.from)return true;
   const millis=localTimestamp(value);
@@ -163,6 +245,7 @@ function within(value:unknown,range:Range):boolean{
 const localTimestamp = (value: unknown): number => typeof value==='string'
   ? Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value+'T00:00:00' : value) : NaN;
 export function filtered(rows:RecordData[],w:DashboardWidget,range:Range):RecordData[]{
+  if(!w.filters.length&&(!w.dateField||!range.from))return rows;
   return rows.filter(row=>(!w.dateField||within(row[w.dateField],range))&&w.filters.every(f=>{
     const matches=f.field==='customTags' ? hasTag(row.customTags,f.value) : dashboardValues(row[f.field]).includes(f.value);
     return f.operator==='eq'?matches:!matches;
@@ -214,7 +297,7 @@ function seriesPeriod(range:Range,rows:RecordData[],w:DashboardWidget):Range {
   return {from:new Date(min.getFullYear(),min.getMonth(),min.getDate()),
     to:new Date(max.getFullYear(),max.getMonth(),max.getDate()+1)};
 }
-function monthDistance(range:Range):boolean{
+export function monthlyTimeline(range:Range):boolean{
   return Boolean(range.from&&range.to&&range.to.getTime()-range.from.getTime()>120*86400000);
 }
 function groupTimeline(rows:RecordData[],widget:DashboardWidget,monthly:boolean){
@@ -229,6 +312,11 @@ function groupTimeline(rows:RecordData[],widget:DashboardWidget,monthly:boolean)
   return groups;
 }
 function timelinePoints(groups:Map<string,RecordData[]>,w:DashboardWidget,range:Range,monthly:boolean,field?:DashboardField):Point[]{
+  const values=new Map<string,number|null>();
+  for(const [key,rows] of groups)values.set(key,aggregate(rows,w,field));
+  return timelineMetricPoints(values,range,monthly,aggregate([],w,field));
+}
+export function timelineMetricPoints(values:ReadonlyMap<string,number|null>,range:Range,monthly:boolean,empty:number|null):Point[]{
   if(!range.from||!range.to)return [];
   const cursor=new Date(range.from);
   if(monthly)cursor.setDate(1);
@@ -238,14 +326,14 @@ function timelinePoints(groups:Map<string,RecordData[]>,w:DashboardWidget,range:
   const maxBuckets=monthly?120:125;
   for(let i=0;cursor<range.to&&i<maxBuckets;i++){
     const key=monthly?localDate(cursor).slice(0,7):localDate(cursor);
-    points.push({name:key,value:aggregate(groups.get(key)??[],w,field)});
+    points.push({name:key,value:values.has(key)?values.get(key)!:empty});
     if(monthly)cursor.setMonth(cursor.getMonth()+1);
     else cursor.setDate(cursor.getDate()+1);
   }
   if(cursor<range.to){
     // Highly unusual >10-year range. Preserve all known buckets rather than
     // representing a truncated timeline as the entire range.
-    return [...groups.entries()].map(([name,records])=>({name,value:aggregate(records,w,field)}))
+    return [...values.entries()].map(([name,value])=>({name,value}))
       .sort((a,b)=>a.name.localeCompare(b.name));
   }
   return points;
@@ -266,7 +354,7 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
   const value=aggregate(relevant,w,metricField);
   if(w.kind==='line'||w.kind==='area'){
     const timelineRange=seriesPeriod(range,relevant,w);
-    const monthly=monthDistance(timelineRange);
+    const monthly=monthlyTimeline(timelineRange);
     const points=timelinePoints(groupTimeline(relevant,w,monthly),w,timelineRange,monthly,metricField);
     // Daily bins in equal calendar windows compare by their position in each window.
     // Longer periods retain a whole-window comparison without aligning uneven months.
@@ -308,13 +396,24 @@ export function summarize(data:Dataset,w:DashboardWidget,period:Period,now=new D
   }
   return {value,points,previous,complete:data.complete,total:data.total,overlappingGroups,...(groupValues?{groupValues}:{})};
 }
+// Charts format each point separately. Retain at most one formatter per
+// precision, replacing it immediately when the workspace locale changes.
+const metricFormats: {locale:string;format:Intl.NumberFormat}[]=[];
+function metricFormat(locale:string,digits:0|1):Intl.NumberFormat{
+  let entry=metricFormats[digits];
+  if(entry?.locale!==locale){
+    entry={locale,format:new Intl.NumberFormat(locale,{maximumFractionDigits:digits})};
+    metricFormats[digits]=entry;
+  }
+  return entry.format;
+}
 export function formatMetric(value:number|null,aggregation:DashboardWidget['aggregation'],locale='en'):string{
   if(value===null||!Number.isFinite(value))return '—';
-  return new Intl.NumberFormat(locale,{maximumFractionDigits:aggregation==='count'||aggregation==='distinct'?0:1}).format(value)+(aggregation==='ratio'?' %':'');
+  return metricFormat(locale,aggregation==='count'||aggregation==='distinct'?0:1).format(value)+(aggregation==='ratio'?' %':'');
 }
 export function metricDelta(current:number|null,previous:number|null,locale='en'):string|null{
   if(current===null||previous===null)return null;
   if(previous===0)return current===0?'0 %':t('No baseline');
   const difference=(current-previous)/Math.abs(previous)*100;
-  return (difference>0?'+':'')+new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(difference)+' %';
+  return (difference>0?'+':'')+metricFormat(locale,1).format(difference)+' %';
 }

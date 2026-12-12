@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { conversationMessageKind, decideConversationProposal, loadConversationMessages, mergeConversationMessages } from '../src/lib/conversation-thread.ts';
+import { conversationMessageKind, decideConversationProposal, loadConversationMessages, loadReplyRecipient, mergeConversationMessages } from '../src/lib/conversation-thread.ts';
+import { replyLinkFor } from '../src/lib/reply-link.ts';
 
 test('distingue mensajes entrantes y salientes, incluso en registros sin dirección', () => {
   assert.equal(conversationMessageKind({ id: 'in', direction: 'INBOUND', deliveryStatus: 'SENT' }), 'inbound');
@@ -42,6 +43,57 @@ test('merges overlapping message pages chronologically and keeps the current mes
   const first = { id: 'first', occurredAt: '2026-11-19T12:00:00Z' };
   const last = { id: 'last', occurredAt: '2026-11-19T13:00:00Z', proposalStatus: 'CONFIRMED' };
   assert.deepEqual(mergeConversationMessages([last], [first, { ...last, proposalStatus: 'PENDING' }]), [first, last]);
+});
+
+const identityId = '811d0d5e-d23c-4f25-95cf-fc545087b8d9';
+const whatsapp = { id: 'case-a', channel: 'WHATSAPP', externalIdentityId: identityId };
+
+test('no additional recipient requests with a direct recipient or an unsupported channel', async () => {
+  const api = { async get() { assert.fail('Unexpected identity request'); } };
+  await loadReplyRecipient(api, { ...whatsapp, originPhone: '+34600112233' });
+  await loadReplyRecipient(api, { ...whatsapp, channel: 'EMAIL', originEmail: 'contact@example.org' });
+  await loadReplyRecipient(api, { ...whatsapp, channel: 'PHONE' });
+  await loadReplyRecipient(api, { ...whatsapp, channel: 'OTHER' });
+});
+
+test('WhatsApp reads identity and aliases concurrently and waits for both results', async () => {
+  const requests = [];
+  const api = { get(path, { query }) {
+    assert.equal(query.depth, 0);
+    return new Promise(resolve => requests.push({ path, query, resolve }));
+  } };
+  const pending = loadReplyRecipient(api, whatsapp);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].path, '/rest/supportExternalIdentities/' + identityId);
+  assert.equal(requests[0].query.fields, 'id,externalUserId');
+  assert.equal(requests[1].path, '/rest/supportIdentityAliases');
+  assert.equal(requests[1].query.fields, 'aliasType,aliasValue');
+  assert.equal(requests[1].query.filter, 'externalIdentityId[eq]:"' + identityId + '"');
+  requests[0].resolve({ data: { supportExternalIdentity: { id: identityId, externalUserId: '123456789@lid' } } });
+  requests[1].resolve({ data: { supportIdentityAliases: [{ aliasType: 'WHATSAPP_PN', aliasValue: '34600112233@s.whatsapp.net' }] } });
+  const { identity, aliases } = await pending;
+  assert.equal(replyLinkFor(whatsapp, identity, aliases)?.href, 'https://wa.me/34600112233');
+});
+
+test('WhatsApp never falls back to the primary number on partial or forbidden alias reads', async () => {
+  for (const forbidden of [false, true]) {
+    const api = { async get(path) {
+      if (path.endsWith(identityId)) return { data: { supportExternalIdentity: { id: identityId, externalUserId: '34600112233@s.whatsapp.net' } } };
+      if (forbidden) throw { status: 403 };
+      return { data: { supportIdentityAliases: [], pageInfo: { hasNextPage: true, endCursor: 'more' } } };
+    } };
+    await assert.rejects(loadReplyRecipient(api, whatsapp), forbidden ? { status: 403 } : /ALIASES_UNAVAILABLE/);
+  }
+});
+
+test('closing a thread cancels pending message processing even after a late response', async () => {
+  const controller = new AbortController();
+  const api = { async get(_, { signal }) {
+    assert.equal(signal, controller.signal);
+    controller.abort();
+    return { data: { get supportMessages() { assert.fail('Processed an obsolete response'); } } };
+  } };
+  await assert.rejects(loadConversationMessages(api, 'case-a', undefined, controller.signal), { name: 'AbortError' });
 });
 
 test('reads previously saved HTML bodies and drafts as text with line breaks', async () => {

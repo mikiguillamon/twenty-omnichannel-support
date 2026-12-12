@@ -1,4 +1,5 @@
 import type { RestApiClient } from 'twenty-client-sdk/rest';
+import type { ReplyCase } from './reply-link.ts';
 import { fetchAllRestRecords } from './rest-collections.ts';
 import { hasTag, readTag } from './tag-values.ts';
 
@@ -70,8 +71,7 @@ export type ConversationRow = {
   customTags?: string[] | null;
 };
 
-export type ConversationDetails = {
-  id: string;
+export type ConversationDetails = ReplyCase & {
   summary?: string | null;
   transcription?: string | null;
   recording?: { primaryLinkUrl?: string | null } | null;
@@ -91,7 +91,9 @@ type RestEnvelope = { data?: Record<string, unknown>; pageInfo?: unknown; totalC
 export const CONVERSATION_PAGE_SIZE = 20;
 export const CONVERSATION_SEARCH_LIMIT = 120;
 export const CONVERSATION_VIEW_NAME_LIMIT = 80;
-const MAX_TAG_SCAN_PAGES = 12;
+// Scan at most 240 candidates per click, independent of the 20 visible rows.
+const TAG_BATCH_SIZE = 60;
+const MAX_TAG_SCAN_PAGES = 240 / TAG_BATCH_SIZE;
 
 export function isRecordUuid(value: unknown): value is string {
   return typeof value === 'string' && /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(value);
@@ -132,6 +134,11 @@ export function buildConversationFilter(value: unknown): string | undefined {
   for (const field of ['channel', 'status', 'followUp', 'channelInstanceId', 'caseTypeId', 'categoryId'] as const) {
     if (filters[field]) predicates.push(`${field}[eq]:${JSON.stringify(filters[field])}`);
   }
+  // Twenty supports containsAny for the predefined MULTI_SELECT values.
+  // Free-form tags still need normalized, case-insensitive membership checks.
+  if (filters.tag && Object.hasOwn(conversationTagLabels, filters.tag)) {
+    predicates.push(`tags[containsAny]:[${filters.tag}]`);
+  }
   if (filters.search) {
     // Twenty 2.50 strips the enclosing quotes without interpreting JSON escapes.
     const terms = filters.search.includes('"') && filters.search.includes("'")
@@ -148,20 +155,25 @@ export function buildConversationFilter(value: unknown): string | undefined {
   return predicates[0];
 }
 
-async function loadRawConversationPage(client: RestApiClient, filters: ConversationFilters, cursor?: string): Promise<ConversationPage> {
+async function loadRawConversationPage(
+  client: RestApiClient, filters: ConversationFilters, cursor: string | undefined, limit: number, signal?: AbortSignal,
+): Promise<ConversationPage> {
+  signal?.throwIfAborted();
   const { sort } = filters;
   const filter = buildConversationFilter(filters);
   const direction = sort === 'oldest' ? 'AscNullsLast' : 'DescNullsLast';
   const result = await client.get<RestEnvelope>('/rest/supportCases', {
+    signal,
     query: {
       fields: 'id,subject,channel,status,followUp,channelInstance,caseType,category,assignedTo,lastMessageAt,createdAt,originEmail,originPhone,tags,customTags',
       depth: 0,
       order_by: `lastMessageAt[${direction}],id[AscNullsLast]`,
-      limit: CONVERSATION_PAGE_SIZE,
+      limit,
       ...(filter ? { filter } : {}),
       ...(cursor ? { starting_after: cursor } : {}),
     },
   });
+  signal?.throwIfAborted();
   const rows = result.data?.supportCases;
   if (!Array.isArray(rows)) throw new Error('CONVERSATION_RESPONSE_INVALID');
   const pagination = asRecord(result.pageInfo) ?? asRecord(result.data?.pageInfo);
@@ -170,7 +182,7 @@ async function loadRawConversationPage(client: RestApiClient, filters: Conversat
   const nextCursor = pagination?.hasNextPage === true ? pagination.endCursor : null;
   if ((pagination && typeof pagination.hasNextPage !== 'boolean') ||
       (pagination?.hasNextPage === true && (typeof nextCursor !== 'string' || !nextCursor || nextCursor === cursor)) ||
-      (!pagination && rows.length >= CONVERSATION_PAGE_SIZE)) throw new Error('CONVERSATION_CURSOR_INVALID');
+      rows.length > limit || (!pagination && rows.length >= limit)) throw new Error('CONVERSATION_CURSOR_INVALID');
   return { rows: rows as ConversationRow[], totalCount, nextCursor: typeof nextCursor === 'string' ? nextCursor : null };
 }
 
@@ -182,16 +194,18 @@ function readTagCursor(cursor: string | undefined): [string | undefined, number]
   if (!cursor) return [undefined, 0];
   const value: unknown = JSON.parse(cursor);
   if (!Array.isArray(value) || value.length !== 2 || (value[0] !== null && typeof value[0] !== 'string') ||
-    !Number.isInteger(value[1]) || value[1] < 0 || value[1] >= CONVERSATION_PAGE_SIZE) {
+    !Number.isInteger(value[1]) || value[1] < 0 || value[1] >= TAG_BATCH_SIZE) {
     throw new Error('CONVERSATION_CURSOR_INVALID');
   }
   return [value[0] ?? undefined, value[1]];
 }
 
-export async function loadConversationPage(client: RestApiClient, filters: ConversationFilters, cursor?: string): Promise<ConversationPage> {
+export async function loadConversationPage(client: RestApiClient, filters: ConversationFilters, cursor?: string, signal?: AbortSignal): Promise<ConversationPage> {
   const normalized = normalizeConversationFilters(filters);
   const { tag, customTag } = normalized;
-  if (!tag && !customTag) return loadRawConversationPage(client, normalized, cursor);
+  if (!customTag && (!tag || Object.hasOwn(conversationTagLabels, tag))) {
+    return loadRawConversationPage(client, normalized, cursor, CONVERSATION_PAGE_SIZE, signal);
+  }
 
   // Twenty 2.50 REST does not expose the same membership operators for all
   // array types. Apply them to each page after the scalar filters on the server.
@@ -201,7 +215,8 @@ export async function loadConversationPage(client: RestApiClient, filters: Conve
   for (let scanned = 0; scanned < MAX_TAG_SCAN_PAGES; scanned++) {
     if (sourceCursor && seen.has(sourceCursor)) throw new Error('CONVERSATION_CURSOR_INVALID');
     if (sourceCursor) seen.add(sourceCursor);
-    const page = await loadRawConversationPage(client, normalized, sourceCursor);
+    const page = await loadRawConversationPage(client, normalized, sourceCursor, TAG_BATCH_SIZE, signal);
+    if (page.nextCursor && seen.has(page.nextCursor)) throw new Error('CONVERSATION_CURSOR_INVALID');
     for (let index = offset; index < page.rows.length; index++) {
       const row = page.rows[index];
       if ((tag && !hasTag(row.tags, tag)) || (customTag && !hasTag(row.customTags, customTag))) continue;
@@ -209,22 +224,36 @@ export async function loadConversationPage(client: RestApiClient, filters: Conve
       rows.push(row);
     }
     if (!page.nextCursor) return { rows, totalCount: cursor ? null : rows.length, nextCursor: null };
+    if (rows.length === CONVERSATION_PAGE_SIZE) return { rows, totalCount: null, nextCursor: tagCursor(page.nextCursor, 0) };
     sourceCursor = page.nextCursor;
     offset = 0;
   }
   return { rows, totalCount: null, nextCursor: tagCursor(sourceCursor, 0) };
 }
 
-export function loadConversationCatalog(client: RestApiClient, resource: 'supportChannels' | 'supportTypes' | 'supportCategories') {
+export function loadConversationCatalog(client: RestApiClient, resource: 'supportChannels' | 'supportTypes' | 'supportCategories', signal?: AbortSignal) {
   const fields = resource === 'supportChannels' ? 'id,name,code,channelType' : 'id,name,code';
-  return fetchAllRestRecords<ConversationCatalogItem>(client, resource, fields);
+  return fetchAllRestRecords<ConversationCatalogItem>(client, resource, fields, undefined, signal);
 }
 
-export async function loadConversationDetails(client: RestApiClient, id: string): Promise<ConversationDetails> {
+export async function loadConversationDetails(
+  client: Pick<RestApiClient, 'get'>, id: string, context: 'phone' | 'summary' | 'none', signal?: AbortSignal,
+): Promise<ConversationDetails> {
   if (!isRecordUuid(id)) throw new Error('CONVERSATION_ID_INVALID');
-  const result = await client.get<RestEnvelope>('/rest/supportCases/' + id, {
-    query: { fields: 'id,summary,transcription,recording', depth: 0 },
-  });
+  signal?.throwIfAborted();
+  const fields = 'id,channel,originEmail,originPhone,subject,externalIdentity'
+    + (context === 'phone' ? ',summary,transcription,recording' : context === 'summary' ? ',summary' : '');
+  const path = '/rest/supportCases/' + id;
+  let result: RestEnvelope;
+  try {
+    result = await client.get<RestEnvelope>(path, { query: { fields, depth: 0 }, signal });
+  } catch (error) {
+    // Twenty rejects a whole projection with HTTP 400 for one unreadable field.
+    // Let it select only the current member's readable fields in that case.
+    if (signal?.aborted || !error || typeof error !== 'object' || !('status' in error) || error.status !== 400) throw error;
+    result = await client.get<RestEnvelope>(path, { query: { depth: 0 }, signal });
+  }
+  signal?.throwIfAborted();
   const record = asRecord(result.data?.supportCase);
   if (!record || record.id !== id) throw new Error('CONVERSATION_RESPONSE_INVALID');
   return record as ConversationDetails;
@@ -244,8 +273,20 @@ export function parseConversationView(value: unknown): ConversationView | null {
   }
 }
 
-export async function loadConversationViews(client: RestApiClient): Promise<ConversationView[]> {
-  const records = await fetchAllRestRecords<unknown>(client, 'supportConversationViews', 'id,viewName,configJson');
+const viewFields = 'id,viewName,configJson';
+
+export async function loadConversationView(client: Pick<RestApiClient, 'get'>, id: string, signal?: AbortSignal) {
+  if (!isRecordUuid(id)) throw new Error('CONVERSATION_VIEW_ID_INVALID');
+  const result = await client.get<RestEnvelope>('/rest/supportConversationViews/' + id, {
+    query: { fields: viewFields, depth: 0 }, signal,
+  });
+  const view = parseConversationView(result.data?.supportConversationView);
+  return view?.id === id ? view : null;
+}
+
+export async function loadConversationViews(client: RestApiClient, signal?: AbortSignal): Promise<ConversationView[]> {
+  const records = await fetchAllRestRecords<unknown>(client, 'supportConversationViews', viewFields, undefined, signal);
+  signal?.throwIfAborted();
   return records.flatMap(record => {
     const view = parseConversationView(record);
     return view ? [view] : [];

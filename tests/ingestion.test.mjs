@@ -28,6 +28,7 @@ class MemoryStore {
     return this.rowsFor(type).filter(row =>
       Object.entries(filter).every(([field, value]) => {
         const got = field.split('.').reduce((obj, key) => obj?.[key], row);
+        if (Array.isArray(value)) return value.includes(got);
         return String(got ?? '') === String(value);
       })).slice(0, limit);
   }
@@ -154,6 +155,17 @@ test('messages in the same email thread share a case', async () => {
   assert.equal(first.caseId,second.caseId);
   assert.equal(store.rowsFor('supportCases').length,1);
   assert.equal(store.rowsFor('supportMessages').length,2);
+});
+
+test('a replay without structured names does not fetch the linked Person', async () => {
+  const store = new MemoryStore();
+  const original = await ingest(email(), store);
+  const get = store.get.bind(store);
+  store.get = async (type, id) => {
+    assert.notEqual(type, 'people');
+    return get(type, id);
+  };
+  assert.deepEqual(await ingest(email(), store), { ...original, status: 'duplicate' });
 });
 
 test('persists every line break of incoming plain text, including blank lines at the edges', async () => {
@@ -412,8 +424,12 @@ test('the Twenty REST activity write filters on case ID and old or missing dates
   assert.deepEqual(calls, [[
     '/rest/supportCases',
     { lastMessageAt: occurredAt },
-    { query: { filter: `and(id[eq]:"${caseId}",or(lastMessageAt[lt]:"${occurredAt}",lastMessageAt[is]:NULL))` } },
+    { query: { filter: `and(id[eq]:"${caseId}",or(lastMessageAt[lt]:"${occurredAt}",lastMessageAt[is]:NULL))`, fields: 'id' } },
   ]]);
+  const messageId = 'c03e19b8-ce71-4bfc-a4e8-a34a92d52726';
+  await store.linkMessageIfMissing(messageId, caseId);
+  assert.deepEqual(calls[1], ['/rest/supportMessages', { supportCaseId: caseId },
+    { query: { filter: `and(id[eq]:"${messageId}",supportCaseId[is]:NULL)`, fields: 'id' } }]);
 });
 
 test('an existing Person is reused by verified matching email, never duplicated', async () => {
@@ -577,6 +593,9 @@ test('the Twenty PATCH filters on the stored delivery state and counts rows retu
 test('filters escape untrusted values and encode multiple conditions', () => {
   assert.equal(serializeFilter({code:'test"and'}),'code[eq]:"test\\"and"');
   assert.equal(serializeFilter({externalIdentityId:'id-a',channelInstanceId:'id-b'}),'and(externalIdentityId[eq]:"id-a",channelInstanceId[eq]:"id-b")');
+  assert.equal(serializeFilter({ externalKey: ['PN', 'LID'] }), 'or(externalKey[eq]:"PN",externalKey[eq]:"LID")');
+  assert.throws(() => serializeFilter({ externalKey: [] }), /empty/i);
+  assert.throws(() => serializeFilter({ externalKey: ['PN', ''] }), /empty/i);
 });
 
 test('outgoing email resolves recipient without inventing a new thread ID', async () => {
@@ -934,6 +953,49 @@ test('a malformed or unverified phone is not used as a WhatsApp identity', () =>
 const personA = 'f00652fc-1ae5-47b2-82be-3d6cac124db1';
 const personB = 'c660b579-6847-448d-8cc5-578a925c71cf';
 const directChat = (messageId, extra = {}) => whatsapp({ routingMode: 'CHAT', messageId, ...extra });
+
+test('CHAT resolves PN and LID together per table and matches a partial result by key, not position', async () => {
+  const store = new MemoryStore('WHATSAPP');
+  const initial = await ingest(directChat('pn-only', { remoteJid: '', remoteJidAlt: '' }), store);
+  const list = store.list.bind(store);
+  const calls = [];
+  store.list = async (resource, filter, limit) => {
+    if (['supportIdentityAliases', 'supportExternalIdentities'].includes(resource)) {
+      calls.push([resource, filter.externalKey, limit]);
+    }
+    return (await list(resource, filter, limit)).reverse();
+  };
+  const event = directChat('paired');
+  const paired = await ingest(event, store);
+  assert.equal(paired.identityId, initial.identityId);
+  assert.equal(paired.caseId, initial.caseId);
+  assert.equal(paired.reviewRequired, false);
+  const { aliases, ns } = keys(event, store.rowsFor('supportChannels')[0]);
+  assert.deepEqual(store.rowsFor('supportIdentityAliases').map(row => row.externalKey).sort(),
+    aliases.map(alias => alias.externalKey).sort());
+  const expected = [
+    ['supportIdentityAliases', aliases.map(alias => alias.externalKey), 2],
+    ['supportExternalIdentities', [ns + ':USER:' + event.externalUserId, ns + ':USER:' + aliases[0].aliasValue], 2],
+  ];
+  assert.deepEqual(calls, expected);
+  calls.length = 0;
+  assert.equal((await ingest(event, store)).status, 'duplicate');
+  assert.deepEqual(calls, expected);
+});
+
+test('CHAT fails closed when an identity batch contains unexpected or repeated keys', async () => {
+  for (const duplicate of [true, false]) {
+    const store = new MemoryStore('WHATSAPP');
+    const list = store.list.bind(store);
+    store.list = async (resource, filter, limit) => {
+      if (resource !== 'supportIdentityAliases') return list(resource, filter, limit);
+      const externalKey = duplicate ? filter.externalKey[0] : 'unrelated';
+      return [{ id: 'one', externalKey }, { id: 'two', externalKey }];
+    };
+    await assert.rejects(ingest(directChat('unexpected'), store), /unexpected/i);
+    assert.equal(store.writes.length, 0);
+  }
+});
 
 test('CHAT converges on one WhatsApp history for concurrent inbound/outbound and PN/LID aliases', async () => {
   const store = new MemoryStore('WHATSAPP');
@@ -1293,7 +1355,7 @@ test('the Twenty REST chat Person link only writes when the same record still ha
   for (const resource of ['supportExternalIdentities', 'supportCases']) {
     await store.linkPersonIfMissing(resource, id, personId);
     assert.deepEqual(calls.at(-1), ['/rest/' + resource, { personId },
-      { query: { filter: 'and(id[eq]:"' + id + '",personId[is]:NULL)' } }]);
+      { query: { filter: 'and(id[eq]:"' + id + '",personId[is]:NULL)', fields: 'id' } }]);
   }
 });
 

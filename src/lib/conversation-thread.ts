@@ -3,6 +3,8 @@ import { RestApiClientError, type RestApiClient } from 'twenty-client-sdk/rest';
 import { readRestCollection } from './rest-collections.ts';
 import { sortMessagesChronologically } from './sort-support-messages.ts';
 import { storedMessageText } from './message-text.ts';
+import { replyLinkFor, type ReplyAlias, type ReplyCase, type ReplyIdentity } from './reply-link.ts';
+import { isRecordUuid } from './conversation-inbox.ts';
 
 export { PROPOSAL_BODY_LIMIT } from './proposal-constants.ts';
 export type ProposalStatus = 'PENDING' | 'CONFIRMED' | 'DISCARDED';
@@ -33,8 +35,10 @@ export function conversationMessageKind(message: ConversationMessage) {
   return 'unknown';
 }
 
-export async function loadConversationMessages(client: Pick<RestApiClient, 'get'>, caseId: string, cursor?: string) {
+export async function loadConversationMessages(client: Pick<RestApiClient, 'get'>, caseId: string, cursor?: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const response = await client.get('/rest/supportMessages', {
+    signal,
     query: {
       filter: 'supportCaseId[eq]:' + JSON.stringify(caseId),
       order_by: 'occurredAt[DescNullsLast],id[DescNullsLast]',
@@ -44,12 +48,40 @@ export async function loadConversationMessages(client: Pick<RestApiClient, 'get'
       fields: 'id,body,draftBody,occurredAt,senderType,direction,deliveryStatus,proposalStatus,replyDecision,callTranscription,callRecording',
     },
   });
+  signal?.throwIfAborted();
   const page = readRestCollection<ConversationMessage>(response, 'supportMessages');
   return { ...page, records: page.records.map(message => ({
     ...message,
     ...(typeof message.body === 'string' && { body: storedMessageText(message.body) }),
     ...(typeof message.draftBody === 'string' && { draftBody: storedMessageText(message.draftBody) }),
   })) };
+}
+
+export async function loadReplyRecipient(client: Pick<RestApiClient, 'get'>, record: ReplyCase, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const id = record.externalIdentityId;
+  if (!id || replyLinkFor(record) || !['WHATSAPP', 'EMAIL', 'INSTAGRAM', 'TELEGRAM'].includes(record.channel ?? '')) {
+    return { identity: null, aliases: [] };
+  }
+  if (!isRecordUuid(id)) throw new Error('IDENTITY_INVALID');
+
+  // Both reads depend only on the case. Never expose a partial WhatsApp result.
+  type Identity = ReplyIdentity & { id: string };
+  const [response, aliasResponse] = await Promise.all([
+    client.get<{ data?: { supportExternalIdentity?: Identity } }>('/rest/supportExternalIdentities/' + id, {
+      query: { fields: 'id,externalUserId', depth: 0 }, signal,
+    }),
+    record.channel === 'WHATSAPP' ? client.get('/rest/supportIdentityAliases', {
+      query: { fields: 'aliasType,aliasValue', filter: 'externalIdentityId[eq]:' + JSON.stringify(id), limit: 60, depth: 0 }, signal,
+    }) : undefined,
+  ]);
+  signal?.throwIfAborted();
+  const identity = response.data?.supportExternalIdentity;
+  if (!identity || identity.id !== id) throw new Error('IDENTITY_UNAVAILABLE');
+  if (record.channel !== 'WHATSAPP') return { identity, aliases: [] };
+  const page = readRestCollection<ReplyAlias>(aliasResponse, 'supportIdentityAliases');
+  if (page.nextCursor) throw new Error('ALIASES_UNAVAILABLE');
+  return { identity, aliases: page.records };
 }
 
 export function mergeConversationMessages(current: ConversationMessage[], older: ConversationMessage[]): ConversationMessage[] {

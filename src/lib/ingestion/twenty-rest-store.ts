@@ -35,8 +35,10 @@ function responseObject(response: ApiResponse, resource: string, operation: 'cre
 export function serializeFilter(fields: Filter): string {
   const items = Object.entries(fields).map(([field, value]) => {
     if (!/^[A-Za-z][A-Za-z0-9_.]*$/.test(field)) throw Error('Invalid filter field');
-    if (!value) throw Error('Empty filter value for ' + field);
-    return field + '[eq]:' + JSON.stringify(value);
+    const values = typeof value === 'string' ? [value] : value;
+    if (!values.length || values.some(item => !item)) throw Error('Empty filter value for ' + field);
+    const predicates = values.map(item => field + '[eq]:' + JSON.stringify(item));
+    return predicates.length === 1 ? predicates[0] : 'or(' + predicates.join(',') + ')';
   });
   if (items.length === 0) throw Error('At least one filter is required');
   return items.length === 1 ? items[0] : 'and(' + items.join(',') + ')';
@@ -96,16 +98,16 @@ export class TwentyRestIngestionStore implements IngestionStore {
     const older = 'lastMessageAt[lt]:' + JSON.stringify(occurredAt);
     const same = recoveredChanges ? ',lastMessageAt[eq]:' + JSON.stringify(occurredAt) : '';
     const filter = `and(${id},or(${older}${same},lastMessageAt[is]:NULL))`;
-    await this.api.patch('/rest/supportCases', { ...recoveredChanges, lastMessageAt: occurredAt }, { query: { filter } });
+    await this.api.patch('/rest/supportCases', { ...recoveredChanges, lastMessageAt: occurredAt }, { query: { filter, fields: 'id' } });
   }
   async linkPersonIfMissing(resource: 'supportExternalIdentities' | 'supportCases', id: string, personId: string): Promise<void> {
     if (!isRecordId(id) || !isRecordId(personId)) throw Error('Invalid Person link');
     const filter = 'and(' + serializeFilter({ id }) + ',personId[is]:NULL)';
-    await this.api.patch('/rest/' + resource, { personId }, { query: { filter } });
+    await this.api.patch('/rest/' + resource, { personId }, { query: { filter, fields: 'id' } });
   }
   async linkMessageIfMissing(messageId: string, caseId: string): Promise<void> {
     if (!isRecordId(messageId) || !isRecordId(caseId)) throw Error('Invalid message link');
     const filter = 'and(' + serializeFilter({ id: messageId }) + ',supportCaseId[is]:NULL)';
-    await this.api.patch('/rest/supportMessages', { supportCaseId: caseId }, { query: { filter } });
+    await this.api.patch('/rest/supportMessages', { supportCaseId: caseId }, { query: { filter, fields: 'id' } });
   }
 }

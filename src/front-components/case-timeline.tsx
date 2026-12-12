@@ -1,25 +1,18 @@
 import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from '../ui/workspace-appearance-context.tsx';
 import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent, PageLayoutType } from 'twenty-sdk/define';
 import { t, useSelectedRecordIds, useColorScheme, useLocale } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import { replyLinkFor, replyUnavailableReason } from '../lib/reply-link.ts';
 import type { ReplyCase, ReplyIdentity, ReplyAlias } from '../lib/reply-link.ts';
+import { loadConversationDetails, type ConversationDetails } from '../lib/conversation-inbox.ts';
 import {
-  conversationMessageKind, decideConversationProposal, loadConversationMessages, mergeConversationMessages,
+  conversationMessageKind, decideConversationProposal, loadConversationMessages, loadReplyRecipient, mergeConversationMessages,
   PROPOSAL_BODY_LIMIT, proposalDecisionError, type ConversationMessage, type ProposalStatus,
 } from '../lib/conversation-thread.ts';
 import { conversationThreadStyles } from '../ui/conversation-thread.styles.ts';
-
-function unwrapRecord<T>(response: unknown, name: string): T | null {
-  if (!response || typeof response !== 'object') return null;
-  const root = response as Record<string, unknown>;
-  const data = root.data && typeof root.data === 'object' ? root.data as Record<string, unknown> : root;
-  const record = data[name] ?? data.record;
-  return record && typeof record === 'object' && !Array.isArray(record) ? record as T : null;
-}
 
 const deliveryLabels: Record<string, string> = {
   RECEIVED: 'Recibido', PENDING: 'Pending send', SENT: 'Sent', DELIVERED: 'Delivered', FAILED: 'Failed to send',
@@ -75,8 +68,11 @@ function ProposalEditor({ message, onDecide }: DecisionProps) {
   </div>;
 }
 
-function ThreadMessage({ message, onDecide }: DecisionProps) {
-  const dateLabel = new Intl.DateTimeFormat(useLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+const ThreadMessage = memo(function ThreadMessage({ message, dateLabel, onDecide }: {
+  message: ConversationMessage;
+  dateLabel: Intl.DateTimeFormat;
+  onDecide: (id: string, status: ProposalStatus, text: string) => void;
+}) {
   const kind = conversationMessageKind(message);
   const sender = message.senderType === 'BOT' ? t('Bot') : message.senderType === 'AGENT' ? t('Agent')
     : message.senderType === 'CUSTOMER' || kind === 'inbound' ? t('Customer')
@@ -100,7 +96,7 @@ function ThreadMessage({ message, onDecide }: DecisionProps) {
         {delivery && Object.hasOwn(deliveryLabels, delivery) ? t(deliveryLabels[delivery]) : directionLabel}
       </span>}
     </header>
-    {proposal === 'PENDING' ? <ProposalEditor message={message} onDecide={onDecide} /> :
+    {proposal === 'PENDING' ? <ProposalEditor message={message} onDecide={(status, text) => onDecide(message.id, status, text)} /> :
       proposal !== 'DISCARDED' && <p className="omni-thread-text">{content || t('No content')}</p>}
     {(message.callTranscription || recording?.startsWith('https://')) && <div className="omni-thread-media">
       {message.callTranscription && <details><summary>{t('View transcript')}</summary><p className="omni-thread-text">{message.callTranscription}</p></details>}
@@ -111,21 +107,28 @@ function ThreadMessage({ message, onDecide }: DecisionProps) {
     </div>}
     {validDate && <time className="omni-thread-time" dateTime={occurred.toISOString()}>{dateLabel.format(occurred)}</time>}
   </li>;
-}
+});
 
 function CaseTimeline() {
   const [caseId] = useSelectedRecordIds();
   return <ConversationThread caseId={caseId} />;
 }
 
-type ConversationThreadProps = { caseId: string | undefined; popup?: boolean };
+type ConversationThreadProps = {
+  caseId: string | undefined;
+  popup?: boolean;
+  context?: 'phone' | 'summary' | 'none';
+  onDetails?: (details: ConversationDetails | null) => void;
+};
 
-export function ConversationThread({ caseId, popup }: ConversationThreadProps) {
-  return <WorkspaceAppearanceBoundary><SelectedCaseTimeline key={caseId} caseId={caseId} popup={popup} /></WorkspaceAppearanceBoundary>;
+export function ConversationThread({ caseId, ...options }: ConversationThreadProps) {
+  return <WorkspaceAppearanceBoundary><SelectedCaseTimeline key={caseId} caseId={caseId} {...options} /></WorkspaceAppearanceBoundary>;
 }
 
-function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps) {
+function SelectedCaseTimeline({ caseId, popup = false, context = 'none', onDetails }: ConversationThreadProps) {
   const colorScheme = useColorScheme();
+  const locale = useLocale();
+  const dateLabel = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }), [locale]);
   const accent = useWorkspaceAppearance()?.theme?.accent;
   const colors = accent ? workspaceAccentStyles(accent, colorScheme === 'dark' ? '#242B38' : '#FFFFFF') : undefined;
   const [items, setItems] = useState<ConversationMessage[]>([]);
@@ -140,21 +143,28 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
   const [replyAliases, setReplyAliases] = useState<ReplyAlias[]>([]);
   const [replyLoading, setReplyLoading] = useState(Boolean(caseId));
   const [replyError, setReplyError] = useState('');
+  const historyRequest = useRef<AbortController | null>(null);
+  const applyDecision = useCallback((id: string, proposalStatus: ProposalStatus, text: string) => {
+    setItems(current => current.map(item => item.id === id ? {
+      ...item, proposalStatus, ...(proposalStatus === 'CONFIRMED' ? { draftBody: text } : {}),
+    } : item));
+  }, []);
 
   useEffect(() => {
     if (!caseId) return;
-    let active = true;
+    const controller = new AbortController();
+    historyRequest.current = controller;
     setLoading(true);
     setError('');
     setOlderError('');
-    void loadConversationMessages(new RestApiClient(), caseId).then(({ records, nextCursor }) => {
-      if (!active) return;
+    void loadConversationMessages(new RestApiClient(), caseId, undefined, controller.signal).then(({ records, nextCursor }) => {
+      if (controller.signal.aborted) return;
       setItems(mergeConversationMessages(records, []));
       setNextCursor(nextCursor);
     }).catch(() => {
-      if (active) setError(t('Could not load messages. Refresh the history or check your Twenty permissions.'));
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      if (!controller.signal.aborted) setError(t('Could not load messages. Refresh the history or check your Twenty permissions.'));
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [caseId, revision]);
 
   async function loadOlder() {
@@ -162,7 +172,7 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
     setLoadingOlder(true);
     setOlderError('');
     try {
-      const page = await loadConversationMessages(new RestApiClient(), caseId, nextCursor);
+      const page = await loadConversationMessages(new RestApiClient(), caseId, nextCursor, historyRequest.current?.signal);
       if (page.nextCursor === nextCursor) throw new Error('REST_CURSOR_LOOP');
       setItems(current => mergeConversationMessages(current, page.records));
       setNextCursor(page.nextCursor);
@@ -175,7 +185,8 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
 
   useEffect(() => {
     if (!caseId) return;
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     setReplyCase(null);
     setReplyIdentity(null);
     setReplyAliases([]);
@@ -183,34 +194,26 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
     setReplyLoading(true);
     const api = new RestApiClient();
     void (async () => {
+      let record: ConversationDetails | undefined;
       try {
-        const caseResponse = await api.get('/rest/supportCases/' + encodeURIComponent(caseId));
-        const record = unwrapRecord<ReplyCase>(caseResponse, 'supportCase');
-        if (!active) return;
-        if (!record) throw new Error('CASE_UNAVAILABLE');
+        record = await loadConversationDetails(api, caseId, context, signal);
+        if (signal.aborted) return;
+        onDetails?.(record);
         setReplyCase(record);
-        if (!record.externalIdentityId || replyLinkFor(record)) return;
-        const identityResponse = await api.get('/rest/supportExternalIdentities/' + encodeURIComponent(record.externalIdentityId));
-        if (!active) return;
-        setReplyIdentity(unwrapRecord<ReplyIdentity>(identityResponse, 'supportExternalIdentity'));
-        if (record.channel !== 'WHATSAPP') return;
-        const aliases = await api.get<{ data?: { supportIdentityAliases?: ReplyAlias[] }; pageInfo?: { hasNextPage?: boolean } }>(
-          '/rest/supportIdentityAliases', {
-            query: { filter: 'externalIdentityId[eq]:' + JSON.stringify(record.externalIdentityId), limit: 60, depth: 0 },
-          },
-        );
-        if (!Array.isArray(aliases.data?.supportIdentityAliases) || aliases.pageInfo?.hasNextPage) {
-          throw new Error('ALIASES_UNAVAILABLE');
-        }
-        if (active) setReplyAliases(aliases.data.supportIdentityAliases);
+        const { identity, aliases } = await loadReplyRecipient(api, record, signal);
+        if (signal.aborted) return;
+        setReplyIdentity(identity);
+        setReplyAliases(aliases);
       } catch {
-        if (active) setReplyError(t('Could not verify the conversation recipient.'));
+        if (signal.aborted) return;
+        if (!record) onDetails?.(null);
+        setReplyError(t('Could not verify the conversation recipient.'));
       } finally {
-        if (active) setReplyLoading(false);
+        if (!signal.aborted) setReplyLoading(false);
       }
     })();
-    return () => { active = false; };
-  }, [caseId, revision]);
+    return () => controller.abort();
+  }, [caseId, revision, context, onDetails]);
 
   const canResolveReply = replyCase && (replyCase.channel !== 'WHATSAPP' || (!replyLoading && !replyError));
   const reply = canResolveReply ? replyLinkFor(replyCase, replyIdentity, replyAliases) : null;
@@ -241,9 +244,7 @@ function SelectedCaseTimeline({ caseId, popup = false }: ConversationThreadProps
             {olderError && <p className="omni-thread-error" role="alert">{olderError}</p>}
           </div>}
           {items.length > 0 && <ol className="omni-thread-list" role="list">{items.map(message => <ThreadMessage key={message.id} message={message}
-            onDecide={(proposalStatus, text) => setItems(current => current.map(item => item.id === message.id ? {
-              ...item, proposalStatus, ...(proposalStatus === 'CONFIRMED' ? { draftBody: text } : {}),
-            } : item))} />)}</ol>}
+            dateLabel={dateLabel} onDecide={applyDecision} />)}</ol>}
         </div>
       </div>
       {caseId && <footer className="omni-thread-footer">
