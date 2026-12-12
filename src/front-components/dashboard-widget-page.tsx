@@ -35,7 +35,7 @@ export function WidgetPager({ page, pageCount, first, shown, total, setPage, dar
   const number = new Intl.NumberFormat(locale);
   const button = {
     font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid currentColor',
-    borderRadius: 5, minHeight: 26, padding: '2px 8px', cursor: 'pointer',
+    borderRadius: 5, cursor: 'pointer',
   };
 
   return <div className="omni-widget-pager" style={{
@@ -45,9 +45,16 @@ export function WidgetPager({ page, pageCount, first, shown, total, setPage, dar
     <span aria-live="polite" className={showRange ? undefined : 'omni-chart-sr'}>{showRange
       ? t('{start}–{end} of {total}', { start: number.format(first + 1), end: number.format(first + shown), total: number.format(total) })
       : t('Page {number}', { number: number.format(page + 1) })}</span>
-    <div style={{ display: 'flex', gap: 6 }}>
-      <button type="button" style={button} disabled={page === 0} onClick={() => setPage(page - 1)}>{t('Previous')}</button>
-      <button type="button" style={button} disabled={page + 1 === pageCount} onClick={() => setPage(page + 1)}>{t('Next')}</button>
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {([-1,1] as const).map(step=>{
+        const label=step===-1?t('Previous'):t('Next');
+        return <button key={step} type="button" style={button} aria-label={label} disabled={page+step<0||page+step>=pageCount} onClick={()=>setPage(page+step)}>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d={step===-1?'M10 3 5 8l5 5':'M6 3l5 5-5 5'}/>
+          </svg>
+          <span>{label}</span>
+        </button>;
+      })}
     </div>
   </div>;
 }

@@ -1,11 +1,67 @@
-import { GRID_COLUMNS, MAX_LAYOUT_ROWS, layoutDashboard, moveDashboardWidgetTo, resizePositionedWidget, type Dashboard, type DashboardWidget } from './dashboard-model.ts';
+import {
+  GRID_COLUMNS, MAX_LAYOUT_ROWS, isDataWidget, layoutDashboard, layoutWidgetRows,
+  moveDashboardWidgetTo, resizePositionedWidget, sizeWidgetDraft,
+  type Dashboard, type DashboardWidget, type WidgetKind,
+} from './dashboard-model.ts';
 
-export const GRID_ROW_HEIGHT = 48;
+export const GRID_ROW_HEIGHT = 60;
 export const GRID_GAP = 12;
+export const POSITIONED_CANVAS_MIN_WIDTH = 960;
 export type CanvasAction = 'move' | 'resize';
+
+// Size choices are ordinary grid coordinates. Existing dashboards, including
+// custom sizes between the presets, do not need a new persisted layout.
+const sizes = (...pairs: [number, number][]) => pairs.map(([width, height]) => ({ width, height }));
+const metricSizes = sizes([3, 2], [4, 3], [6, 3], [12, 4]);
+const chartSizes = sizes([4, 5], [6, 5], [8, 6], [12, 7]);
+const listSizes = sizes([4, 5], [6, 5], [8, 7], [12, 9]);
+const textSizes = sizes([4, 3], [6, 3], [8, 4], [12, 5]);
+const presets = {
+  kpi: metricSizes, shortcut: sizes([3, 2], [6, 2], [8, 3], [12, 3]),
+  text: textSizes, links: sizes([4, 3], [6, 3], [8, 5], [12, 7]),
+  line: chartSizes, area: chartSizes, hour: chartSizes, donut: chartSizes,
+  bar: listSizes, table: listSizes, answers: listSizes,
+  analysis: sizes([4, 5], [6, 5], [8, 7], [12, 8]),
+} satisfies Record<WidgetKind, ReturnType<typeof sizes>>;
+
+export function widgetSizePresets(kind: WidgetKind) {
+  return presets[kind];
+}
+
+type Pairing = 'single' | 'pair' | 'compact';
+const group = (kind: WidgetKind) => kind === 'kpi' ? 'metric' : isDataWidget(kind) ? 'chart' : 'content';
+const fitsPhonePair = (widget: DashboardWidget) => widget.kind === 'kpi' && widget.width <= 4
+  && (widget.appearance?.showTitle === false || widget.title.length <= 28)
+  && (widget.appearance?.visibility?.subtitle === false || (widget.appearance?.subtitle?.length ?? 0) <= 40);
+
+/** Match adjacent tiles on the same row. An orphan takes the entire line,
+ * so a later widget never jumps ahead or stretches a short metric into a chart. */
+export function responsivePairs(ordered: readonly DashboardWidget[]): Pairing[] {
+  const result = Array<Pairing>(ordered.length).fill('single');
+  for (let i = 0; i + 1 < ordered.length; i++) {
+    const a = ordered[i], b = ordered[i + 1];
+    if (a.position?.y !== b.position?.y || Math.max(a.width, b.width) > 6 ||
+        group(a.kind) !== group(b.kind) || Math.abs(a.height - b.height) > 2) continue;
+    result[i] = result[i + 1] = fitsPhonePair(a) && fitsPhonePair(b) ? 'compact' : 'pair';
+    i++;
+  }
+  return result;
+}
 
 export function canvasOrder(widgets: readonly DashboardWidget[]): DashboardWidget[] {
   return [...widgets].sort((a,b)=>a.position!.y-b.position!.y||a.position!.x-b.position!.x);
+}
+
+// Repack only when the current coordinates already follow automatic rows.
+// In freeform layouts the original collision resolver honours manual offsets.
+export function resizeCanvasWidget(base: Dashboard, id: string, width: number, height: number): Dashboard {
+  const ordered = canvasOrder(layoutDashboard(base).widgets);
+  if (layoutWidgetRows(ordered, group).some((item, i) => item !== ordered[i])) {
+    return resizePositionedWidget(base, id, width, height);
+  }
+  const resized = ordered.map(item => item.id === id ? sizeWidgetDraft(item, width, height) : item);
+  const byId = new Map(layoutWidgetRows(resized, group).map(item => [item.id, item]));
+  return { ...base, widgets: base.widgets.map(item => byId.get(item.id)!) };
 }
 
 export function stepCanvasWidget(base: Dashboard, id: string, direction: -1 | 1): Dashboard {

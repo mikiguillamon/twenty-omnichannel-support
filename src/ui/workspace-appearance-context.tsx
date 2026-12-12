@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useUserId } from 'twenty-sdk/front-component';
+import { getApplicationVariable, t, useUserId } from 'twenty-sdk/front-component';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { normalizeDashboardTheme, type DashboardTheme } from '../lib/dashboard-theme.ts';
-import { WORKSPACE_APPEARANCE_ROUTE } from '../lib/workspace-appearance.ts';
+import { parseWorkspaceAppearance, WORKSPACE_APPEARANCE_ROUTE, WORKSPACE_APPEARANCE_VARIABLE } from '../lib/workspace-appearance.ts';
 
 const AppearanceContext = createContext<{
   theme: DashboardTheme | undefined;
@@ -13,25 +13,56 @@ export function useWorkspaceAppearance() {
   return useContext(AppearanceContext);
 }
 
+// Twenty supplies public variables to each workspace's worker before the first render.
+// An empty snapshot can predate an administrator's first save in this session.
+function initialAppearance() {
+  try {
+    const theme = parseWorkspaceAppearance(getApplicationVariable(WORKSPACE_APPEARANCE_VARIABLE));
+    return theme ? { theme } : null;
+  } catch {
+    return null;
+  }
+}
+
 function LoadWorkspaceAppearance({ children, signedIn }: { children: ReactNode; signedIn: boolean }) {
-  const [theme, setTheme] = useState<DashboardTheme>();
+  const [appearance, setAppearance] = useState<{ theme?: DashboardTheme } | null>(() =>
+    signedIn ? initialAppearance() : null);
   const load = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!signedIn) return;
     const controller = new AbortController();
     load.current = controller;
-    void new RestApiClient().get<{ theme?: unknown }>('/s' + WORKSPACE_APPEARANCE_ROUTE, { signal: controller.signal })
-      .then(result => {
-        if (!controller.signal.aborted) setTheme(normalizeDashboardTheme(result.theme));
-      }).catch(() => { /* An unavailable theme never blocks workspace content. */ });
-    return () => controller.abort();
+    const fallback = () => setAppearance(current => current ?? {});
+    // Bound the wait even if the host never supplies a user or the request stalls.
+    const timeout = setTimeout(() => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      fallback();
+    }, 5500);
+
+    if (signedIn) {
+      void new RestApiClient().get<{ theme?: unknown }>('/s' + WORKSPACE_APPEARANCE_ROUTE, { signal: controller.signal })
+        .then(result => {
+          if (controller.signal.aborted) return;
+          const theme = normalizeDashboardTheme(result.theme);
+          if (theme || result.theme === null) setAppearance({ theme });
+          else fallback();
+        })
+        .catch(() => { if (!controller.signal.aborted) fallback(); })
+        .finally(() => clearTimeout(timeout));
+    }
+    return () => { clearTimeout(timeout); controller.abort(); };
   }, [signedIn]);
 
-  return <AppearanceContext.Provider value={{ theme, applySavedTheme: next => {
+  const pending = appearance === null;
+  return <AppearanceContext.Provider value={{ theme: appearance?.theme, applySavedTheme: next => {
     load.current?.abort();
-    setTheme(next);
-  } }}>{children}</AppearanceContext.Provider>;
+    setAppearance({ theme: next });
+  } }}>
+    {pending && <div role="status" style={{ padding: 16, fontSize: 13 }}>{t('Loading…')}</div>}
+    {/* Mount data consumers immediately so their requests run alongside appearance. */}
+    <div hidden={pending} style={{ display: pending ? 'none' : 'contents' }}>{children}</div>
+  </AppearanceContext.Provider>;
 }
 
 export function WorkspaceAppearanceBoundary({ children }: { children: ReactNode }) {

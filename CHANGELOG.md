@@ -1,3 +1,9 @@
+## 2.6.0 — Widgets adaptables y carga de la apariencia
+
+- Elige **Compacto**, **Medio**, **Ancho** o **Completo** en cada widget. También puedes ajustar las medidas y la posición exactas.
+- Los dashboards adaptan la distribución, los valores, las etiquetas y las leyendas al espacio disponible. El editor permite ordenar y redimensionar los widgets desde el móvil.
+- Omnichannel espera a conocer la apariencia del espacio de trabajo antes de mostrar los controles. Los widgets ajustan el contraste del color heredado y respetan los colores personalizados.
+
 ## 2.5.0 — Apariencia por workspace
 
 - Configura el color principal y la paleta desde **Administración Omnichannel → Espacio de trabajo → Apariencia del espacio de trabajo**. Los dashboards y las demás pantallas de Omnichannel comparten esa configuración en el mismo workspace.

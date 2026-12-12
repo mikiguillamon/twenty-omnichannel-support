@@ -4,9 +4,15 @@ import { t, useSelectedObjectMetadata, useUserId } from 'twenty-sdk/front-compon
 import { IDS } from '../constants/ids.ts';
 import { canManageApplications } from '../lib/admin-navigation.ts';
 import { FaqManagerEntry } from '../ui/faq-manager-page.tsx';
+import { WorkspaceAppearanceBoundary } from '../ui/workspace-appearance-context.tsx';
 import { AdminFrame, AdminWorkspace } from './admin-center.tsx';
 
 function AdminFull() {
+  // Keep the same appearance while the permissions notice gives way to the page.
+  return <WorkspaceAppearanceBoundary><AdminContent /></WorkspaceAppearanceBoundary>;
+}
+
+function AdminContent() {
   const userId = useUserId();
   const selectedObject = useSelectedObjectMetadata();
   const [attempt, setAttempt] = useState(0);

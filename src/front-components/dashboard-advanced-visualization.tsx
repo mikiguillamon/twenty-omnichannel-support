@@ -3,7 +3,7 @@ import { t, useLocale } from 'twenty-sdk/front-component';
 import { useMemo } from 'react';
 import { analysisRowFilters, type ChartActions } from '../lib/dashboard-exploration.ts';
 import { ColumnChart, HorizontalChart, StackedChart, type ChartFormat, type ChartRow, type ChartSeries } from './dashboard-chart-primitives.tsx';
-import { ChartMetricInspection } from './dashboard-chart-inspection.tsx';
+import { ChartMetricInspection, metricFontSize } from './dashboard-chart-inspection.tsx';
 import { WidgetPager, useWidgetPage } from './dashboard-widget-page.tsx';
 import { summarizeAdvanced, type AnalysisResult } from '../lib/dashboard-advanced-analytics.ts';
 import { analysisVisual, defaultAnalysisQuery, normalizeAppearance, normalizeChartPresentation, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
@@ -79,16 +79,18 @@ export function ResolvedAdvancedVisualization({widget,result,dark,actions}:{widg
     total={unpagedRows.length} setPage={setPage} dark={dark} showRange={visibility?.pagerRange}/>;
   if(visual==='kpis'){
     const showValues=visibility?.summary!==false&&chart.values;
+    const labels=rows.map(row=>formattedValue(row.values[0],appearance,metricOperation(row.sourceIndex),locale));
+    const fontSize=metricFontSize(appearance.valueSize,labels.reduce((a,b)=>a.length>b.length?a:b,''));
     return <div className="omni-chart-analysis">
       {(showLabels||showValues)&&<div className="omni-chart-analysis__cards">
-        {rows.map(row=><ChartMetricInspection key={row.key} label={row.label}
+        {rows.map((row,index)=><ChartMetricInspection key={row.key} label={row.label}
           values={visibility?.summary===false?[]:[{value:formattedValue(row.values[0],{...appearance,compact:false},metricOperation(row.sourceIndex),locale)}]}
           showTooltip={visibility?.tooltips!==false&&visibility?.summary!==false}
           style={{minWidth:0,textAlign:appearance.alignment}}>
           {showLabels&&<div className="omni-chart-analysis__label" style={{color:muted}}>{row.label}</div>}
           {showValues&&<strong className="omni-chart-metric__value" data-missing={row.values[0]===null}
-            style={{fontSize:'min('+appearance.valueSize+'px, 15cqi)',color:query.metrics[row.sourceIndex]?.color||appearance.accent||appearance.foreground||undefined}}>
-            {formattedValue(row.values[0],appearance,metricOperation(row.sourceIndex),locale)}
+            style={{fontSize,color:query.metrics[row.sourceIndex]?.color||appearance.accent||appearance.foreground||undefined}}>
+            {labels[index]}
           </strong>}
         </ChartMetricInspection>)}
       </div>}

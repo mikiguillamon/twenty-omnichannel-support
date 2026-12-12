@@ -379,3 +379,41 @@ test('dashboard colors are inherited and can be overridden by a widget',()=>{
   assert.doesNotMatch(local,/fill="#(A92C72|9E0018|032C95)"/);
   assert.match(renderChart({...input,widget:makeWidget('bar')}),/background:#A92C72/);
 });
+
+test('uneven time series separate calendar labels without losing inspection points',()=>{
+  const months=['2021-01','2021-02','2021-03','2021-04','2025-01'];
+  const html=render(makeWidget('line','companies'),summary(months.map((name,index)=>({name,value:index+1}))));
+  for(const name of months)assert(html.includes('data-period="'+name+'"'));
+  const axis=html.match(/class="omni-chart-timeline__dates"[^>]*>(.*?)<\/div>/)?.[1];
+  assert(axis.includes('enero de 2021')&&axis.includes('enero de 2025'));
+  assert.doesNotMatch(axis,/febrero de 2021|marzo de 2021|abril de 2021/);
+});
+
+test('short pages of wide columns keep their own scroll area and exact value labels',()=>{
+  const query={...defaultAnalysisQuery(),mode:'distribution',visual:'vertical'};
+  const rows=['Barcelona','Girona','Lleida','Tarragona'].map((label,i)=>({key:String(i),label,values:[12000000+i]}));
+  const native={kind:'analysis',analysis:{recordCount:5,overlap:false,columns:[{label:'Value',aggregation:'count'}],rows}};
+  const html=render({...makeWidget('analysis'),query,appearance:{suffix:' €',visibility:{tooltips:false}}},native);
+  assert.match(html,/class="omni-chart-columns__viewport"/);
+  for(const [i,row] of rows.entries()){
+    assert(html.includes('>'+row.label+'<'));
+    assert(html.includes('>12.000.00'+i+' €<'));
+  }
+  assert.doesNotMatch(html,/omni-widget-pager/);
+});
+
+test('compact page controls keep their localized names when space only allows arrows',()=>{
+  const html=render(makeWidget('answers'),summary(Array.from({length:6},(_,i)=>({name:String(i),value:null}))));
+  assert.match(html,/<button[^>]*aria-label="Anterior"[^>]*disabled/);
+  assert.match(html,/<button[^>]*aria-label="Siguiente"/);
+});
+
+test('inherited widget ink remains readable on dark and custom surfaces without changing explicit accents', () => {
+  const input = { native:summary([]), period:{key:'all'}, dark:true, theme:{accent:'#222B36'} };
+  const metric = makeWidget('kpi');
+  const valueColor = widget => renderChart({...input,widget}).match(/class="omni-chart-metric__value"[^>]*color:(#[0-9a-f]{6})/i)?.[1];
+  assert.match(valueColor(metric), /^#[0-9a-f]{6}$/i);
+  assert.notEqual(valueColor(metric).toLowerCase(), '#222b36');
+  assert.equal(valueColor({...metric,appearance:{background:'#FFFFFF'}}), '#222B36');
+  assert.equal(valueColor({...metric,appearance:{accent:'#CC5577'}}), '#CC5577');
+});

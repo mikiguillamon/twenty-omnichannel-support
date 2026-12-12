@@ -52,6 +52,23 @@ function positions(points: Point[]) {
   return times.map((value, index) => 2 + 96 * (ordered ? (value - times[0]) / (times[last] - times[0]) : index / last));
 }
 
+// Choose labels by elapsed time, not by index. Several calendar buckets can
+// occupy the same few pixels when a historical series has a long gap.
+function dateLabels(x:number[]) {
+  if(x.length<2)return x.map((_,i)=>({i,minor:false}));
+  const last=x.length-1;
+  function closest(target:number,threshold:number) {
+    const index=x.reduce((best,value,i)=>Math.abs(target-value)<Math.abs(target-x[best])?i:best,0);
+    return Math.abs(x[index]-target)<=threshold?index:undefined;
+  }
+  const middle=closest(50,16);
+  const minor=(target:number)=>{
+    const index=closest(target,5);
+    return index!==undefined&&(middle===undefined||Math.abs(x[index]-x[middle])>=16)?index:undefined;
+  };
+  return [0,minor(26),middle,minor(74),last].flatMap(i=>i===undefined?[]:[{i,minor:i!==0&&i!==last&&i!==middle}]);
+}
+
 export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,format,presentation,wholeValues,showLegend=true,pagination,visibility}: Props) {
   const locale=useLocale();
   const comparison=visibility?.comparison===false?undefined:previousPoints;
@@ -76,7 +93,7 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
     const trace = line<Vertex>().x(point => x[point.index]*3).y(point => y(point.value)).curve(kind==='area'?curveMonotoneX:curveLinear);
     const fill = area<Vertex>().x(point => x[point.index]*3).y0(y(0)).y1(point => y(point.value)).curve(curveMonotoneX);
     return {
-      x, y,
+      x, y, dates:dateLabels(x),
       ticks: chartTicks(scale, 4, wholeValues),
       paths: segments.filter(run => run.length > 1).map(run => ({line: trace(run), area: kind==='area'?fill(run):null})),
       previousPaths:previousSegments.filter(run=>run.length>1).map(run=>trace(run)),
@@ -95,7 +112,6 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
   const currentY = current?.value == null ? 50 : geometry.y(current.value);
   const stroke = accent || chartColor(0, dark, presentation.palette, presentation.customColors);
   const referenceColor=dark?'#A1B1C9':'#72839A';
-  const dates = [...new Set([0, ...[0.25, 0.5, 0.75].map(fraction => Math.round(last*fraction)), last])];
   function detailAt(at:number){
     const point=points[at],prior=comparison?.[at];
     const values:InspectionDetail['values']=[
@@ -151,9 +167,8 @@ export function DashboardTimeline({points,previousPoints,kind,dark,title,accent,
         <ChartInspectionKeyboard hintId={inspection.hintId} detail={onPage(inspection.focused)?detailAt(inspection.focused):undefined}/>
       </div>
       {visibility?.categoryLabels!==false&&<div className="omni-chart-timeline__dates" aria-hidden="true">
-        {dates.map((i,n)=>{
-          const edge=n===0?'start':n===dates.length-1?'end':'inside';
-          const minor=edge==='inside'&&i!==Math.round(last*0.5);
+        {geometry.dates.map(({i,minor})=>{
+          const edge=i===0?'start':i===last?'end':'inside';
           const point=visibleRows[i];
           return <span key={i} data-edge={visibleRows.length===1?'inside':edge} data-minor={minor?'true':'false'}
             style={{left:geometry.x[i]+'%'}} title={showTooltip?label(locale,point.name,true):undefined}>{label(locale,point.name)}</span>;
