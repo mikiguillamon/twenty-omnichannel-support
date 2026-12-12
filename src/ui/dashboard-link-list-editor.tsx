@@ -16,14 +16,14 @@ export function DashboardLinkListEditor({links,onChange,styles:{field,btn,accent
     {links.map((link,index)=>{
       const patch=(changes:Partial<DashboardLink>)=>onChange(links.map(item=>item.id===link.id?{...item,...changes}:item));
       const invalidUrl=Boolean(link.url.trim()&&!dashboardLinkUrl(link.url));
-      return <fieldset key={link.id} style={{display:'grid',gap:9,minWidth:0,margin:0,padding:12,border:'1px solid var(--omni-rule)',borderRadius:8}}>
-        <legend style={{fontSize:12,fontWeight:600}}>{t('Link') + ' '}{index+1}</legend>
+      return <fieldset key={link.id} style={{display:'grid',gap:12,minWidth:0,margin:0,padding:'12px 0 0',border:0,borderTop:'1px solid var(--omni-rule)'}}>
+        <legend style={{fontSize:13,fontWeight:600,padding:'0 8px 0 0'}}>{t('Link') + ' '}{index+1}</legend>
         <label style={{fontSize:12}}>{t('Link title')}<input style={field} value={link.title} required maxLength={DASHBOARD_LINK_TITLE_LENGTH} onChange={event=>patch({title:event.target.value})}/>
         </label>
         <label style={{fontSize:12}}>{t('HTTPS URL or internal path')}<input style={field} value={link.url} required inputMode="url" aria-invalid={invalidUrl}
             placeholder={t('https://… or /objects/…')} maxLength={DASHBOARD_LINK_URL_LENGTH} onChange={event=>patch({url:event.target.value})}/>
         </label>
-        <label style={{fontSize:12,display:'flex',gap:7,alignItems:'center'}}>
+        <label style={{fontSize:12,display:'flex',gap:8,alignItems:'center'}}>
           <input type="checkbox" checked={link.showIcon} onChange={event=>patch({showIcon:event.target.checked})}/>{t('Show icon')}</label>
         {link.showIcon&&<>
           <details>
@@ -36,7 +36,7 @@ export function DashboardLinkListEditor({links,onChange,styles:{field,btn,accent
             </div>
           </details>
           <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
-            <label style={{display:'inline-flex',alignItems:'center',gap:7,fontSize:12}}>{t('Icon color')}<input type="color" value={link.color||accent} style={{width:44,minHeight:36}} onChange={event=>patch({color:event.target.value})}/>
+            <label style={{display:'inline-flex',alignItems:'center',gap:8,fontSize:12}}>{t('Icon color')}<input type="color" value={link.color||accent} style={{width:44,minHeight:36}} onChange={event=>patch({color:event.target.value})}/>
             </label>
             {link.color&&<button type="button" style={btn} onClick={()=>patch({color:''})}>{t('Reset color')}</button>}
           </div>

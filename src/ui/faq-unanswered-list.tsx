@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { t, openCommandConfirmationModal, useLocale } from 'twenty-sdk/front-component';
 import {
@@ -8,15 +8,6 @@ import {
 } from '../lib/faq-manager.ts';
 import { faqErrorMessage } from './faq-error-message.ts';
 
-type Styles = {
-  card: CSSProperties;
-  field: CSSProperties;
-  button: CSSProperties;
-  primary: CSSProperties;
-  fg: string;
-  muted: string;
-};
-
 type Props = {
   faqs: SupportFaq[];
   categories: SupportFaqCategory[];
@@ -24,12 +15,11 @@ type Props = {
   loadFailed: boolean;
   onBusyChange: (busy: boolean) => void;
   onChange: (id: string, faq: SupportFaq | null) => void;
-  styles: Styles;
 };
 
 const PAGE_SIZE = 40;
 
-export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBusyChange, onChange, styles }: Props) {
+export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBusyChange, onChange }: Props) {
   const locale = useLocale();
   const faqLanguage = faqLanguageForLocale(locale);
   const numberFormat = useMemo(() => new Intl.NumberFormat(locale), [locale]);
@@ -41,7 +31,7 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
   const [error, setError] = useState('');
   const request = useRef(false);
   const sortControl = useRef<HTMLSelectElement>(null);
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const returnFocus = useRef<HTMLButtonElement | HTMLSelectElement | null>(null);
   const rows = useMemo(() => unansweredFaqs(faqs, order), [faqs, order]);
 
   function open(eventTarget: HTMLButtonElement, item: SupportFaq | 'new') {
@@ -51,11 +41,17 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
   }
 
   function close(removed = false) {
+    if (removed) returnFocus.current = sortControl.current;
     setDialog(null);
     setError('');
-    if (removed) sortControl.current?.focus?.();
-    else returnFocus.current?.focus?.();
   }
+
+  // The opener stays disabled until the save has finished.
+  useEffect(() => {
+    if (dialog !== null || busy) return;
+    returnFocus.current?.focus?.();
+    returnFocus.current = null;
+  }, [dialog, busy]);
 
   async function mutate(work: () => Promise<void>) {
     if (request.current || loading) return;
@@ -141,62 +137,61 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
   }
 
   return <>
-    <div style={{ ...styles.card, display: 'flex', alignItems: 'end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-      <label style={{ display: 'grid', gap: 5, fontSize: 13 }}>{t('Sort by')}<select ref={sortControl} style={styles.field} value={order}
+    <div className="omni-faq__row" style={{ alignItems: 'end' }}>
+      <label className="omni-faq__sort">{t('Sort by')}<select ref={sortControl} value={order}
           onChange={event => { setOrder(event.target.value as UnansweredFaqOrder); setLimit(PAGE_SIZE); }}>
           <option value="recent">{t('Last asked')}</option>
           <option value="frequency">{t('Times asked')}</option>
         </select>
       </label>
-      <button type="button" style={styles.primary} disabled={loading || loadFailed || busy}
+      <button type="button" className="omni-faq__primary" disabled={loading || loadFailed || busy}
         onClick={event => open(event.currentTarget, 'new')}>{t('Add a pending question')}</button>
     </div>
 
-    {loading && <p role="status" style={{ color: styles.muted }}>{t('Loading pending questions…')}</p>}
+    {loading && <p role="status">{t('Loading pending questions…')}</p>}
     {error && dialog === null && <p role="alert">{error}</p>}
-    {!loading && !loadFailed && rows.length === 0 && <p style={styles.card}>{t('No pending questions.')}</p>}
-    {!loading && !loadFailed && <div style={{ display: 'grid', gap: 8 }}>
+    {!loading && !loadFailed && rows.length === 0 && <p className="omni-faq__panel">{t('No pending questions.')}</p>}
+    {!loading && !loadFailed && rows.length > 0 && <div className="omni-faq__panel omni-faq__list omni-faq__pending">
       {rows.slice(0, limit).map(faq => {
         const count = faqAskedCount(faq);
         const date = faqLastAskedTime(faq);
-        return <article key={faq.id} style={{ ...styles.card, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ display: 'grid', justifyItems: 'center', minWidth: 52 }}>
-            <strong style={{ fontSize: 20, fontVariantNumeric: 'tabular-nums' }}>{numberFormat.format(count)}</strong>
-            <span style={{ fontSize: 12, color: styles.muted }}>{count === 1 ? t('time') : t('times')}</span>
+        return <article key={faq.id}>
+          <div className="omni-faq__count">
+            <strong>{numberFormat.format(count)}</strong>
+            <small>{count === 1 ? t('time') : t('times')}</small>
           </div>
-          <div style={{ flex: '1 1 200px', minWidth: 0, overflowWrap: 'anywhere' }}>
-            <strong style={{ fontSize: 14 }}>{faq.question || t('Untitled question')}</strong>
-            <div style={{ marginTop: 4, fontSize: 12, color: styles.muted }}>
+          <div>
+            <strong>{faq.question || t('Untitled question')}</strong>
+            <p>
               {Number.isFinite(date) ? <>{t('Last asked') + ' '}<time dateTime={faq.ultima ?? undefined}>{dateFormat.format(date)}</time></> : t('Unknown date')}
-            </div>
+            </p>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <button type="button" style={styles.primary} disabled={busy}
+          <div className="omni-faq__actions">
+            <button type="button" className="omni-faq__reply" disabled={busy}
               onClick={event => open(event.currentTarget, faq)}>{t('Reply')}</button>
-            <button type="button" style={styles.button} disabled={busy}
+            <button type="button" disabled={busy}
               onClick={() => void discard(faq)}>{t('Discard')}</button>
           </div>
         </article>;
       })}
-      {rows.length > limit && <button type="button" style={{ ...styles.button, justifySelf: 'center' }}
-        onClick={() => setLimit(current => current + PAGE_SIZE)}>{t('Show more questions')}</button>}
     </div>}
+    {!loading && !loadFailed && rows.length > limit && <button type="button" style={{ alignSelf: 'center' }}
+        onClick={() => setLimit(current => current + PAGE_SIZE)}>{t('Show more questions')}</button>}
 
     {dialog !== null && <ResolutionDialog
       faq={dialog === 'new' ? null : dialog} categories={categories} saving={busy || loading}
-      error={error} styles={styles} onSave={values => void save(values)} onClose={() => close()}
+      error={error} onSave={values => void save(values)} onClose={() => close()}
     />}
   </>;
 }
 
 type ResolutionValues = { question: string; answer: string; categoryId: string };
 
-function ResolutionDialog({ faq, categories, saving, error, styles, onSave, onClose }: {
+function ResolutionDialog({ faq, categories, saving, error, onSave, onClose }: {
   faq: SupportFaq | null;
   categories: SupportFaqCategory[];
   saving: boolean;
   error: string;
-  styles: Styles;
   onSave: (values: ResolutionValues) => void;
   onClose: () => void;
 }) {
@@ -204,6 +199,8 @@ function ResolutionDialog({ faq, categories, saving, error, styles, onSave, onCl
   const titleId = useId();
   const descriptionId = useId();
   const categoryControl = useRef<HTMLSelectElement>(null);
+  const questionControl = useRef<HTMLTextAreaElement>(null);
+  const answerControl = useRef<HTMLTextAreaElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
   const [categoryId, setCategoryId] = useState(faq?.categoryId ?? '');
@@ -214,38 +211,33 @@ function ResolutionDialog({ faq, categories, saving, error, styles, onSave, onCl
     .sort((first, second) => (first.name ?? '').localeCompare(second.name ?? '', locale));
   useEffect(() => { categoryControl.current?.focus?.(); }, []);
 
-  return <div style={{
-    position: 'fixed', inset: 0, zIndex: 100, display: 'grid', placeItems: 'center',
-    overflowY: 'auto', padding: 18, background: 'rgba(0, 0, 0, 0.54)',
-  }}>
-    <section role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}
-      style={{ ...styles.card, width: '100%', maxWidth: 560, boxSizing: 'border-box', color: styles.fg, padding: 22 }}
+  return <div className="omni-faq__overlay">
+    <section className="omni-faq__panel" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}
       onKeyDown={event => {
         if (event.key === 'Escape' && !saving) {
           event.preventDefault();
           event.stopPropagation();
           onClose();
         }
-        if (event.key !== 'Tab') return;
-        const last = canSave ? submit.current : cancel.current;
-        if (event.shiftKey && event.target === categoryControl.current) {
-          event.preventDefault();
-          last?.focus?.();
-        } else if (!event.shiftKey && event.target === last) {
-          event.preventDefault();
-          categoryControl.current?.focus?.();
-        }
+        if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+        // WebKit can skip buttons when tabbing. Keep both actions in the modal's focus order.
+        const controls = [categoryControl.current, questionControl.current, answerControl.current,
+          cancel.current, canSave ? submit.current : null].filter(Boolean);
+        const index = controls.findIndex(control => control === event.target);
+        if (index < 0) return;
+        event.preventDefault();
+        controls[(index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus?.();
       }}>
-      <h3 id={titleId} style={{ margin: 0, fontSize: 17 }}>{faq ? t('Answer question') : t('Add a pending question')}</h3>
-      <p id={descriptionId} style={{ color: styles.muted, fontSize: 13, margin: '6px 0 16px' }}>
+      <h3 id={titleId}>{faq ? t('Answer question') : t('Add a pending question')}</h3>
+      <p id={descriptionId}>
         {faq ? t('Adjust the question if needed and write the answer you want to publish.') : t('Save a question to answer later.')}
       </p>
       {error && <p role="alert">{error}</p>}
-      <form style={{ display: 'grid', gap: 13 }} onSubmit={event => {
+      <form className="omni-faq__form" onSubmit={event => {
         event.preventDefault();
         if (canSave) onSave({ categoryId, question, answer });
       }}>
-        <label style={{ display: 'grid', gap: 5, fontSize: 13 }}>{t('Category')}<select ref={categoryControl} value={categoryId} style={styles.field} onChange={event => setCategoryId(event.target.value)}>
+        <label>{t('Category')}<select ref={categoryControl} value={categoryId} onChange={event => setCategoryId(event.target.value)}>
             <option value="">{t('No category')}</option>
             {categoryId && !availableCategories.some(category => category.id === categoryId) &&
               <option value={categoryId}>{t('Category unavailable')}</option>}
@@ -254,15 +246,15 @@ function ResolutionDialog({ faq, categories, saving, error, styles, onSave, onCl
             </option>)}
           </select>
         </label>
-        <label style={{ display: 'grid', gap: 5, fontSize: 13 }}>{t('Question *')}<textarea required value={question} maxLength={2000} rows={3}
-            style={{ ...styles.field, resize: 'vertical' }} onChange={event => setQuestion(event.target.value)} />
+        <label>{t('Question *')}<textarea ref={questionControl} required value={question} maxLength={2000} rows={3}
+            onChange={event => setQuestion(event.target.value)} />
         </label>
-        {faq && <label style={{ display: 'grid', gap: 5, fontSize: 13 }}>{t('Answer *')}<textarea required value={answer} maxLength={25000} rows={5}
-            style={{ ...styles.field, resize: 'vertical' }} onChange={event => setAnswer(event.target.value)} />
+        {faq && <label>{t('Answer *')}<textarea ref={answerControl} required value={answer} maxLength={25000} rows={5}
+            onChange={event => setAnswer(event.target.value)} />
         </label>}
-        <div style={{ display: 'flex', justifyContent: 'end', flexWrap: 'wrap', gap: 8 }}>
-          <button ref={cancel} type="button" aria-disabled={saving} style={styles.button} onClick={() => { if (!saving) onClose(); }}>{t('Cancel')}</button>
-          <button ref={submit} type="submit" disabled={!canSave} style={styles.primary}>
+        <div className="omni-faq__actions">
+          <button ref={cancel} type="button" aria-disabled={saving} onClick={() => { if (!saving) onClose(); }}>{t('Cancel')}</button>
+          <button ref={submit} type="submit" disabled={!canSave} className="omni-faq__primary">
             {saving ? t('Saving…') : faq ? t('Publish answer') : t('Save question')}
           </button>
         </div>

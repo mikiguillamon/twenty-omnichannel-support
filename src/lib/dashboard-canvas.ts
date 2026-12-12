@@ -28,7 +28,7 @@ export function widgetSizePresets(kind: WidgetKind) {
   return presets[kind];
 }
 
-type Pairing = 'single' | 'pair' | 'compact';
+type Pairing = 'single' | 'pair' | 'compact' | 'quartet';
 const group = (kind: WidgetKind) => kind === 'kpi' ? 'metric' : isDataWidget(kind) ? 'chart' : 'content';
 const fitsPhonePair = (widget: DashboardWidget) => widget.kind === 'kpi' && widget.width <= 4
   && (widget.appearance?.showTitle === false || widget.title.length <= 28)
@@ -42,6 +42,17 @@ export function responsivePairs(ordered: readonly DashboardWidget[]): Pairing[] 
     const a = ordered[i], b = ordered[i + 1];
     if (a.position?.y !== b.position?.y || Math.max(a.width, b.width) > 6 ||
         group(a.kind) !== group(b.kind) || Math.abs(a.height - b.height) > 2) continue;
+    // A tablet can keep a full desktop row of four small KPIs. Never merge
+    // different rows, or stretch shorter cards to match a much taller one.
+    if (i + 3 < ordered.length && ordered[i + 3].position?.y === a.position?.y) {
+      const row = ordered.slice(i, i + 4);
+      const heights = row.map(widget => widget.height);
+      if (row.every(fitsPhonePair) && Math.max(...heights) - Math.min(...heights) <= 2) {
+        result.fill('quartet', i, i + 4);
+        i += 3;
+        continue;
+      }
+    }
     result[i] = result[i + 1] = fitsPhonePair(a) && fitsPhonePair(b) ? 'compact' : 'pair';
     i++;
   }

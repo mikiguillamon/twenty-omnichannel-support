@@ -49,11 +49,11 @@ export function WidgetGallery({sources,sourceKey,onSource,onAdd,onClose,ready,di
   const hasDate=hasTime||fields.some(field=>field.kind==='date');
   const unavailable=(kind:GalleryKind)=>kind==='hour'&&!hasTime?t('Requires a date and time field'):
     (kind==='line'||kind==='area')&&!hasDate?t('Requires a date field'):kind==='answers'&&!fields.length?t('Requires an available field'):'';
-  return <section aria-label={t('Widget library')} style={{...card,display:'grid',gap:16,padding:'clamp(12px,2vw,22px)'}}>
-    <header style={{display:'flex',gap:10,alignItems:'flex-start',justifyContent:'space-between',flexWrap:'wrap'}}>
+  return <section aria-label={t('Widget library')} className="omni-dashboard__gallery" style={card}>
+    <header style={{display:'flex',gap:12,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
       <div>
-        <h2 style={{fontSize:20,margin:0}}>{t('Choose a visualization')}</h2>
-        <p style={{fontSize:12,margin:'5px 0 0',color:'var(--omni-muted)'}}>{t('Select the object you want to analyze.')}</p>
+        <h2 style={{fontSize:18,fontWeight:650,margin:0}}>{t('Choose a visualization')}</h2>
+        <p style={{fontSize:13,margin:'4px 0 0',color:'var(--omni-muted)'}}>{t('Select the object you want to analyze.')}</p>
       </div>
       <button type="button" style={btn} onClick={onClose}>{t('Back to canvas')}</button>
     </header>
@@ -64,13 +64,13 @@ export function WidgetGallery({sources,sourceKey,onSource,onAdd,onClose,ready,di
     </label>
     <div className="omni-dashboard__library" role="group" aria-label={t('Widget type')}>
       {widgetTypes.map(kind=><button key={kind} type="button"
-        style={{...btn,display:'grid',alignContent:'start',gap:7,textAlign:'left',minHeight:108,padding:10}}
+        style={{...btn,padding:12}}
         aria-label={(t('Add') + ' ')+t(WIDGET_LABELS[kind])} disabled={disabled||Boolean(unavailable(kind))||(!ready&&isDataWidget(kind))}
         onClick={()=>onAdd(kind)}>
-        <div style={{background:'var(--omni-hover)',borderRadius:5,display:'grid',placeItems:'center'}}><WidgetSample kind={kind} accent={accent}/></div>
-        <span style={{display:'grid',gap:3,minWidth:0}}>
+        <div className="omni-dashboard__sample"><WidgetSample kind={kind} accent={accent}/></div>
+        <span style={{display:'grid',gap:4,minWidth:0}}>
           <strong style={{fontWeight:650}}>{t(WIDGET_LABELS[kind])}</strong>
-          <span style={{fontSize:11,lineHeight:1.35,color:'var(--omni-muted)'}}>{unavailable(kind)||t(descriptions[kind])}</span>
+          <span style={{fontSize:12,fontWeight:450,lineHeight:1.4,color:'var(--omni-muted)'}}>{unavailable(kind)||t(descriptions[kind])}</span>
         </span>
       </button>)}
     </div>

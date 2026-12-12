@@ -1,3 +1,4 @@
+import { surface } from './surface-tokens.ts';
 import type { CSSProperties } from 'react';
 import { t } from 'twenty-sdk/front-component';
 import { MAX_PALETTE_COLORS, type ChartPalette } from '../lib/dashboard-advanced-config.ts';
@@ -5,9 +6,19 @@ import { chartColor, DEFAULT_DASHBOARD_ACCENT, normalizeDashboardTheme, type Das
 
 type Styles = { field: CSSProperties; btn: CSSProperties };
 
+const colorField: CSSProperties = {
+  display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 4, minWidth: 0, fontSize: 13, fontWeight: 550,
+};
+const colorInput: CSSProperties = {
+  boxSizing: 'border-box', minHeight: surface.controlHeight, width: surface.controlHeight, flex: 'none',
+  padding: 2, border: '1px solid var(--omni-rule, var(--omni-line))', borderRadius: surface.controlRadius,
+  background: 'transparent', cursor: 'pointer',
+};
+const colorCode: CSSProperties = { fontSize: 12, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' };
+
 function PaletteSwatches({ colors }: { colors: readonly string[] }) {
-  return <div aria-hidden="true" style={{ display: 'flex', gap: 2, borderRadius: 5, overflow: 'hidden' }}>
-    {colors.map((color, index) => <span key={index} style={{ background: color, flex: 1, height: 12 }} />)}
+  return <div aria-hidden="true" style={{ display: 'flex', gap: 2, borderRadius: 6, overflow: 'hidden' }}>
+    {colors.map((color, index) => <span key={index} style={{ background: color, flex: 1, height: 20 }} />)}
   </div>;
 }
 
@@ -29,8 +40,8 @@ export function DashboardPaletteEditor({ value, inherited, dark, onChange, style
     ? effective.customColors
     : Array.from({ length: 8 }, (_, index) => chartColor(index, dark, effective.palette));
   const custom = value.customColors ?? swatches.slice(0, 4);
-  return <div style={{ display: 'grid', gap: 7 }}>
-    <label style={{ fontSize: 12 }}>{t('Palette')}
+  return <div style={{ display: 'grid', gap: 8, minWidth: 0 }}>
+    <label style={colorField}>{t('Palette')}
       <select aria-label={t('Palette')} style={field} value={value.palette} onChange={event => {
         const palette = event.target.value as ChartPalette['palette'];
         onChange({ ...value, palette, ...(palette === 'custom' ? { customColors: custom } : {}) });
@@ -40,15 +51,19 @@ export function DashboardPaletteEditor({ value, inherited, dark, onChange, style
     </label>
     <PaletteSwatches colors={swatches} />
     {value.palette === 'custom' && <>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 5 }}>
-        {custom.map((color, index) => <div key={index} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, max(140px, 50% - 4px)), 1fr))', gap: 8 }}>
+        {custom.map((color, index) => <div key={index} style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
           <input type="color" aria-label={t('Palette color {number}', { number: index + 1 })}
-            value={color} style={{ width: 35, minHeight: 34, padding: 2 }}
+            value={color} style={colorInput}
             onChange={event => onChange({ ...value, customColors: custom.map((item, i) => i === index ? event.target.value : item) })} />
-          <span style={{ fontSize: 11 }}>{color.toUpperCase()}</span>
-          {custom.length > 2 && <button type="button" style={{ ...btn, paddingInline: 6 }}
+          <span style={colorCode}>{color.toUpperCase()}</span>
+          {custom.length > 2 && <button type="button" style={{ ...btn, padding: 4, display: 'grid', placeItems: 'center', minWidth: 32, marginInlineStart: 'auto' }}
             aria-label={t('Remove palette color {number}', { number: index + 1 })}
-            onClick={() => onChange({ ...value, customColors: custom.filter((_, i) => i !== index) })}>×</button>}
+            onClick={() => onChange({ ...value, customColors: custom.filter((_, i) => i !== index) })}>
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <path d="M3 3l10 10M13 3L3 13" />
+            </svg>
+          </button>}
         </div>)}
       </div>
       {custom.length < MAX_PALETTE_COLORS && <div>
@@ -74,9 +89,9 @@ export function WorkspaceColorFields({ theme, dark = false, onChange, styles }: 
   const accent = theme?.accent ?? '';
   const preset = presets.find(([color]) => color.toLowerCase() === accent.toLowerCase())?.[0];
   const change = (patch: Partial<DashboardTheme>) => onChange(normalizeDashboardTheme({ ...theme, ...patch }));
-  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 14 }}>
-      <div style={{ display: 'grid', alignContent: 'start', gap: 7 }}>
-        <label style={{ fontSize: 12 }}>{t('Primary color')}
+  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 294px), 1fr))', gap: 24 }}>
+      <div style={{ display: 'grid', alignContent: 'start', gap: 8, minWidth: 0 }}>
+        <label style={colorField}>{t('Primary color')}
           <select aria-label={t('Primary color')} style={field} value={accent ? preset ?? 'custom' : ''} onChange={event => {
             change({ accent: event.target.value === 'custom' ? '#315EAF' : event.target.value });
           }}>
@@ -85,17 +100,17 @@ export function WorkspaceColorFields({ theme, dark = false, onChange, styles }: 
             <option value="custom">{t('Custom color')}</option>
           </select>
         </label>
-        <div style={{ display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <input type="color" aria-label={t('Custom primary color')} value={accent || DEFAULT_DASHBOARD_ACCENT}
-            onChange={event => change({ accent: event.target.value })} style={{ width: 44, minHeight: 34, padding: 2 }} />
-          <span style={{ fontSize: 12 }}>{(accent || DEFAULT_DASHBOARD_ACCENT).toUpperCase()}</span>
+            onChange={event => change({ accent: event.target.value })} style={{ ...colorInput, width: 44 }} />
+          <span style={colorCode}>{(accent || DEFAULT_DASHBOARD_ACCENT).toUpperCase()}</span>
           {accent && <button type="button" style={btn} onClick={() => change({ accent: '' })}>{t('Reset')}</button>}
         </div>
-        <p style={{ margin: 0, fontSize: 12 }}>{t('Default color for Omnichannel buttons, icons, and single-series charts.')}</p>
+        <p style={{ margin: 0, fontSize: 12, color: 'var(--omni-muted)' }}>{t('Default color for Omnichannel buttons, icons, and single-series charts.')}</p>
       </div>
       <div>
         <DashboardPaletteEditor value={{ palette: theme?.palette ?? 'auto', customColors: theme?.customColors }} dark={dark} onChange={change} styles={styles} />
-        <p style={{ margin: '7px 0 0', fontSize: 12 }}>{t('Colors for charts with multiple categories or series.')}</p>
+        <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--omni-muted)' }}>{t('Colors for charts with multiple categories or series.')}</p>
       </div>
   </div>;
 }

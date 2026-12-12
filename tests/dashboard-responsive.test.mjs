@@ -108,3 +108,17 @@ test('a long KPI heading gets a complete phone row without splitting its pair', 
   ] }).widgets;
   assert.deepEqual(canvas.responsivePairs(tiles), ['pair', 'pair']);
 });
+
+test('tablet KPI groups keep four compact neighbours together only within a saved row', () => {
+  const tiles = layoutDashboard({ ...createDashboard(), widgets: Array.from({ length: 6 },
+    () => makeWidget('kpi', 'companies', 'Pendientes')) }).widgets;
+  const before = structuredClone(tiles);
+  assert.deepEqual(canvas.responsivePairs(tiles), ['quartet', 'quartet', 'quartet', 'quartet', 'compact', 'compact']);
+  assert.deepEqual(tiles, before);
+  assert.deepEqual(canvas.responsivePairs(tiles.slice(2)), ['compact', 'compact', 'compact', 'compact']);
+
+  const long = { ...tiles[0], title: 'Conversaciones que todavía requieren respuesta del equipo' };
+  assert.deepEqual(canvas.responsivePairs([long, ...tiles.slice(1, 4)]), ['pair', 'pair', 'compact', 'compact']);
+  const tall = { ...tiles[0], height: 7 };
+  assert.deepEqual(canvas.responsivePairs([tall, ...tiles.slice(1, 4)]), ['single', 'compact', 'compact', 'single']);
+});

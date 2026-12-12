@@ -21,8 +21,8 @@ export function DashboardTemplateReview({dashboard,catalog,onChange,onConfirm,on
     setReviewed(false);
     onChange(next);
   }
-  return <section style={{...card,display:'grid',gap:14}} aria-label={t('Review imported template')}>
-    <div><strong style={{fontSize:15}}>{t('Review template ·') + ' '}{dashboard.title}</strong><p style={{fontSize:12,color:muted,margin:'5px 0 0'}}>{t('Objects and fields are checked in this workspace. Records are fetched and shortcuts are created only after you save and publish the dashboard.')}</p></div>
+  return <section className="omni-dashboard__panel" style={card} aria-label={t('Review imported template')}>
+    <div><strong style={{fontSize:16}}>{t('Review template ·') + ' '}{dashboard.title}</strong><p style={{fontSize:12,color:muted,margin:'5px 0 0'}}>{t('Objects and fields are checked in this workspace. Records are fetched and shortcuts are created only after you save and publish the dashboard.')}</p></div>
     {!catalog?<div role="status" style={{fontSize:13}}>{t('The object catalog is unavailable.') + ' '}<button type="button" style={btn} onClick={onRetry}>{t('Refresh catalog')}</button></div>:<>
       <div role="status" style={{fontSize:12,color:muted}}>{dashboard.widgets.length}{' ' + t('widgets ·') + ' '}{blockers.length}{' ' + t('incompatibilities ·') + ' '}{warnings.length}{' ' + t('warnings')}</div>
       {dashboard.widgets.map(widget=>{
@@ -33,9 +33,9 @@ export function DashboardTemplateReview({dashboard,catalog,onChange,onConfirm,on
         const keys=[...new Set(requirements.map(requirement=>requirement.originalField))];
         const ratioOptions=widget.kind!=='analysis'&&widget.aggregation==='ratio'?source?.fields.get(widget.ratioField)?.options:undefined;
         if(widget.kind==='text')return null;
-        return <details key={widget.id} open={widgetIssues.length>0} style={{borderBottom:'1px solid currentColor',paddingBottom:10}}>
+        return <details key={widget.id} open={widgetIssues.length>0} style={{borderBottom:'1px solid var(--omni-rule)',paddingBottom:8}}>
           <summary style={{cursor:'pointer',fontSize:13,fontWeight:600,padding:'6px 0'}}>{widget.title} · {widgetIssues.length?widgetIssues.length+(' ' + t('to review')):t('Compatible')}</summary>
-          <div style={{display:'grid',gap:9,paddingTop:8}}>
+          <div style={{display:'grid',gap:12,paddingBlock:8}}>
             {widgetIssues.map((issue,index)=><p key={index} style={{fontSize:12,color:muted,margin:0}}>{issue.message}</p>)}
             {widget.kind==='shortcut'?<label style={{fontSize:12}}>{t('Shortcut destination')}<input style={field} value={widget.url} placeholder={t('/page/… or https://…')} maxLength={DASHBOARD_LINK_URL_LENGTH} onChange={event=>update(remapTemplateLink(dashboard,widget.id,event.target.value))}/></label>:
             widget.kind==='links'?widget.links?.map(link=><label key={link.id} style={{fontSize:12}}>{link.title}

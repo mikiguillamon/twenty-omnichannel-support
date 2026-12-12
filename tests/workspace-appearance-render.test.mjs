@@ -16,6 +16,7 @@ const loader = registerHooks({ load(url, context, next) {
   return { format: 'module', source, shortCircuit: true };
 } });
 const { WorkspaceAppearanceBoundary, useWorkspaceAppearance } = await import('../src/ui/workspace-appearance-context.tsx');
+const { AdminWorkspace } = await import('../src/front-components/admin-center.tsx');
 loader.deregister();
 
 function Page() {
@@ -26,14 +27,14 @@ function Page() {
 
 // Twenty seeds the worker's application variables and user context before it renders.
 // Server rendering captures that first frame, before any effects or network replies.
-function firstFrame(value, userId = 'user') {
+function firstFrame(value, userId = 'user', Component = Page) {
   const previous = process.env.applicationVariables;
   const context = globalThis.__twentySdkExecutionContext__;
   try {
     process.env.applicationVariables = JSON.stringify({ [WORKSPACE_APPEARANCE_VARIABLE]: value });
     globalThis.__twentySdkExecutionContext__ = { userId, locale: 'en' };
     return renderToStaticMarkup(h(WorkspaceAppearanceBoundary, null,
-      h(WorkspaceAppearanceBoundary, null, h(Page))));
+      h(WorkspaceAppearanceBoundary, null, h(Component))));
   } finally {
     if (previous === undefined) delete process.env.applicationVariables;
     else process.env.applicationVariables = previous;
@@ -58,4 +59,17 @@ test('missing or invalid startup colors mount data consumers behind one neutral 
     assert.match(markup, /<div[^>]*display:none[^>]*><button/);
     assert.doesNotMatch(markup, /#834D9A/);
   }
+});
+
+test('compact and wide administration navigation expose the same grouped sections and current page', () => {
+  const markup = firstFrame('{"accent":"#834D9A"}', 'user', AdminWorkspace);
+  const navigation = markup.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert.ok(navigation);
+  const labels = pattern => Array.from(navigation.matchAll(pattern), match => match[1]);
+  const options = labels(/<option[^>]*>([^<]+)<\/option>/g);
+  assert.equal(options.length, 8);
+  assert.deepEqual(options, labels(/<button[^>]*>([^<]+)<\/button>/g));
+  assert.deepEqual(labels(/<optgroup label="([^"]+)"/g), labels(/role="group" aria-label="([^"]+)"/g));
+  assert.deepEqual(labels(/<option[^>]* selected="[^"]*">([^<]+)</g), ['Dashboards']);
+  assert.deepEqual(labels(/<button[^>]* aria-current="true">([^<]+)</g), ['Dashboards']);
 });

@@ -7,10 +7,17 @@ import {
 } from '../lib/omnichannel-navigation.ts';
 
 import { NavigationIconPicker, NavigationIconPreview } from './navigation-icon-picker.tsx';
+import { surface } from './surface-tokens.ts';
 import { DEFAULT_NAVIGATION_ICON } from '../lib/navigation-icons.ts';
 
-const pickerField={border:'1px solid var(--omni-line)',borderRadius:6,background:'var(--omni-surface)',color:'inherit',padding:8,width:'100%',boxSizing:'border-box' as const};
-const pickerButton={border:'1px solid var(--omni-line)',borderRadius:6,background:'var(--omni-surface)',color:'inherit',padding:7,cursor:'pointer'};
+const pickerButton = {
+  border: '1px solid var(--omni-line)', borderRadius: surface.controlRadius,
+  background: 'var(--omni-surface)', color: 'inherit', fontFamily: 'inherit', cursor: 'pointer',
+};
+const pickerField = {
+  ...pickerButton, cursor: 'text', fontWeight: 400, fontSize: 13, lineHeight: 1.35, padding: surface.fieldPadding,
+  width: '100%', minHeight: surface.controlHeight, boxSizing: 'border-box' as const,
+};
 const entryType = {
   PAGE_LAYOUT: 'Page',
   LINK: 'Link',
@@ -21,30 +28,35 @@ const entryType = {
 type Edit = { id: string; mode: 'rename' | 'alias'; name: string; managed?:boolean; icon?:string; originalIcon?:string };
 
 const styles = `
-.omni-menu-manager { display: grid; gap: 1rem; }
+.omni-menu-manager { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); min-width: 0; }
+.omni-menu-manager [aria-pressed]:enabled:hover { color: var(--omni-accent); }
+.omni-menu-manager input::placeholder { color: var(--omni-muted); opacity: 1; }
 .omni-menu-manager__heading, .omni-menu-manager__entry, .omni-menu-manager__buttons {
   display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;
 }
 .omni-menu-manager__heading, .omni-menu-manager__entry { justify-content: space-between; }
 .omni-menu-manager__heading h3 { margin: 0; font-size: 1rem; font-weight: 650; }
 .omni-menu-manager__list { list-style: none; margin: 0; padding: 0; }
-.omni-menu-manager__entry { border-bottom: 1px solid var(--omni-line); min-height: 3.75rem; padding: 0.625rem 0; }
+.omni-menu-manager__entry { border-bottom: 1px solid var(--omni-line); min-height: 3.75rem; padding: 12px 0; }
 .omni-menu-manager__item { flex: 1 1 13rem; min-width: 0; overflow-wrap: anywhere; }
 .omni-menu-manager__item strong { font-size: 0.875rem; }
-.omni-menu-manager__meta { margin: 0.25rem 0 0; color: var(--omni-muted); font-size: 0.8125rem; }
-.omni-menu-manager__fields { display: grid; gap: 0.75rem; }
-.omni-menu-manager__field { display: grid; gap: 0.25rem; min-width: 0; font-size: 0.8125rem; }
+.omni-menu-manager__meta { margin: 4px 0 0; padding-inline-start: 28px; color: var(--omni-muted); font-size: 0.8125rem; }
+.omni-menu-manager__fields, .omni-menu-manager__editor {
+  gap: ${surface.gap}px; min-width: 0; width: 100%; max-width: 960px;
+}
+.omni-menu-manager__fields { display: flex; flex-wrap: wrap; align-items: end; }
+.omni-menu-manager__fields > label { flex: 1 1 260px; }
+.omni-menu-manager__fields > div { flex-basis: 100%; }
+.omni-menu-manager__field { display: grid; gap: 4px; min-width: 0; font-size: 13px; font-weight: 550; }
 .omni-menu-manager__field input {
-  border: 1px solid var(--omni-line); border-radius: 0.5rem; min-width: 0; min-height: 2.5rem;
-  padding: 0.5rem 0.625rem; color: inherit; background: var(--omni-surface); font: inherit;
+  border: 1px solid var(--omni-line); border-radius: ${surface.controlRadius}px; min-width: 0;
+  min-height: ${surface.controlHeight}px; box-sizing: border-box; padding: ${surface.fieldPadding};
+  color: inherit; background: var(--omni-surface); font: inherit; line-height: 1.35; font-weight: 400;
 }
-.omni-menu-manager__field input:focus-visible, .omni-menu-manager__create summary:focus-visible {
-  outline: 2px solid var(--omni-focus); outline-offset: 2px;
-}
-.omni-menu-manager__editor { display: grid; gap: 0.5rem; width: 100%; padding: 0.25rem 0; }
-.omni-menu-manager__create { border-top: 1px solid var(--omni-line); padding-top: 0.75rem; max-width: 32rem; }
-.omni-menu-manager__create summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; }
-.omni-menu-manager__create form { margin-top: 0.75rem; }
+.omni-menu-manager__editor { display: grid; grid-template-columns: minmax(0,1fr); flex: 0 0 100%; padding: 4px 0; }
+.omni-menu-manager__create { border-top: 1px solid var(--omni-line); min-width: 0; }
+.omni-menu-manager__create summary { cursor: pointer; font-size: 14px; font-weight: 600; padding-block: 12px; }
+.omni-menu-manager__create form { margin-top: 4px; }
 .omni-menu-manager__note { margin: 0; color: var(--omni-muted); font-size: 0.875rem; line-height: 1.5; }
 .omni-menu-manager__error { margin: 0; color: var(--omni-danger); font-size: 0.875rem; line-height: 1.5; }
 `;
@@ -166,7 +178,7 @@ export function DashboardNavigationManager() {
               <button className="omni-admin__button" type="button" disabled={busy} onClick={() => setEdit(null)}>{t('Cancel')}</button>
             </div>
           </form> : confirmId === item.id ? <div className="omni-menu-manager__buttons">
-            <button className="omni-admin__button" type="button" disabled={busy} onClick={() => remove(item.id)}>{t('Confirm removal')}</button>
+            <button className="omni-admin__button" style={{ color: 'var(--omni-danger)' }} type="button" disabled={busy} onClick={() => remove(item.id)}>{t('Confirm removal')}</button>
             <button className="omni-admin__button" type="button" disabled={busy} onClick={() => setConfirmId(null)}>{t('Cancel')}</button>
           </div> : <div className="omni-menu-manager__buttons">
             <button className="omni-admin__button" type="button" disabled={busy} onClick={() => {
@@ -194,7 +206,7 @@ export function DashboardNavigationManager() {
         <label className="omni-menu-manager__field">{t('Internal dashboard link')}<input disabled={busy} placeholder="/page/…?omniDashboard=…" required value={publishLink} onChange={event => setPublishLink(event.target.value)} />
         </label>
         <NavigationIconPicker value={publishIcon} onChange={setPublishIcon} disabled={busy} field={pickerField} btn={pickerButton}/>
-        <div><button type="submit" className="omni-admin__button" disabled={busy || !publishName.trim() || !publishLink.trim()}>{t('Publish shortcut')}</button></div>
+        <div><button type="submit" className="omni-admin__button omni-admin__button--primary" disabled={busy || !publishName.trim() || !publishLink.trim()}>{t('Publish shortcut')}</button></div>
       </form>
     </details>
   </section>;

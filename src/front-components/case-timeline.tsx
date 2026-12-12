@@ -58,7 +58,7 @@ function ProposalEditor({ message, onDecide }: DecisionProps) {
 
   return <div className="omni-thread-editor" aria-busy={busy}>
     <label htmlFor={inputId}>{t('Suggested reply')}</label>
-    <textarea id={inputId} rows={5} value={value} maxLength={PROPOSAL_BODY_LIMIT}
+    <textarea id={inputId} rows={4} value={value} maxLength={PROPOSAL_BODY_LIMIT}
       disabled={busy || discard} onChange={event => setValue(event.target.value)} />
     {discard ? <>
       <p className="omni-thread-hint">{t('n8n will receive the discard decision and continue without the suggested reply text.')}</p>

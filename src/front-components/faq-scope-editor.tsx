@@ -1,5 +1,5 @@
 import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from '../ui/workspace-appearance-context.tsx';
-import { workspacePrimary } from '../lib/workspace-appearance.ts';
+import { faqColors, faqStyles } from '../ui/faq-styles.ts';
 import { useEffect, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent, PageLayoutType } from 'twenty-sdk/define';
@@ -31,8 +31,6 @@ function SelectedFaqScopeEditor({ faqId }: { faqId: string | undefined }) {
   const [loading, setLoading] = useState(Boolean(faqId));
   const [saving, setSaving] = useState(false);
   const canEdit = Boolean(faqId) && scopes !== null && !saving;
-  const border = dark ? '#475569' : '#CBD5E1';
-  const muted = dark ? '#CBD5E1' : '#64748B';
 
   useEffect(() => {
     let active = true;
@@ -70,28 +68,34 @@ function SelectedFaqScopeEditor({ faqId }: { faqId: string | undefined }) {
     finally { setSaving(false); }
   };
 
-  return <section style={{padding:14,display:'flex',flexDirection:'column',gap:12}}>
+  return <section className="omni-faq omni-faq__scope" style={faqColors(dark, theme?.accent)}>
+    <style>{faqStyles}</style>
     <div>
-      <strong>{t('Scope of this FAQ')}</strong>
-      <p style={{fontSize:13,color:muted}}>{t('A bot with the VERANO scope will read FAQs in both GENERAL and VERANO. An FAQ needs a scope and Published status for the bot to access it.')}</p>
+      <h2>{t('Scope of this FAQ')}</h2>
+      <p>{t('A bot with the VERANO scope will read FAQs in both GENERAL and VERANO. An FAQ needs a scope and Published status for the bot to access it.')}</p>
     </div>
-    {loading && <p>{t('Loading scope…')}</p>}
-    {scopes !== null && <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
-      {scopes.map(scope => <span key={scope} style={{border:'1px solid '+border,borderRadius:999,padding:'5px 10px',display:'inline-flex',alignItems:'center',gap:8,fontSize:13}}>
-        {scope === GENERAL_FAQ_SCOPE ? 'General' : scope.replace(/_/g,' ')}
-        <button type="button" aria-label={(t('Remove') + ' ')+scope} disabled={!canEdit} onClick={() => {setScopes(scopes.filter(x => x !== scope));setFeedback('');}} style={{border:0,background:'transparent',color:dark?'#E2E8F0':'#475569',cursor:'pointer'}}>×</button>
+    {loading && <p role="status">{t('Loading scope…')}</p>}
+    {scopes !== null && <div className="omni-faq__actions">
+      {scopes.map(scope => <span key={scope} className="omni-faq__scope-item">
+        <span>{scope === GENERAL_FAQ_SCOPE ? 'General' : scope.replace(/_/g,' ')}</span>
+        <button type="button" className="omni-faq__icon" aria-label={(t('Remove') + ' ')+scope} disabled={!canEdit}
+          onClick={() => {setScopes(scopes.filter(x => x !== scope));setFeedback('');}}>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
       </span>)}
-      {scopes.length === 0 && <span style={{fontSize:13,color:muted}}>{t('No scope assigned')}</span>}
+      {scopes.length === 0 && <span>{t('No scope assigned')}</span>}
     </div>}
-    <form onSubmit={event => { event.preventDefault(); add(); }} style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+    <form onSubmit={event => { event.preventDefault(); add(); }} className="omni-faq__actions">
       <input aria-label={t('New scope')} placeholder={t('General, Summer, 2027 Campaign…')} value={input} onChange={event=>setInput(event.target.value)}
-        maxLength={64} disabled={!canEdit} style={{flex:'1 1 180px',padding:9,border:'1px solid '+border,borderRadius:7,background:dark?'#1E293B':'white',color:dark?'white':'#0F172A'}} />
+        maxLength={64} disabled={!canEdit} />
       <button type="submit" disabled={!canEdit||!input.trim()}>{t('Add')}</button>
       <button type="button" disabled={!canEdit||scopes?.includes(GENERAL_FAQ_SCOPE)} onClick={()=>{if(scopes){setScopes([...scopes,GENERAL_FAQ_SCOPE]);setFeedback('');}}}>General</button>
     </form>
-    <div><button type="button" style={theme?.accent ? workspacePrimary(theme, '#485BFA') : undefined} disabled={!canEdit} onClick={()=>void save()}>{saving?t('Saving…'):t('Save scope')}</button></div>
-    {error && <p role="alert" style={{color:dark?'#FDA4AF':'#B91C1C'}}>{error}</p>}
-    {feedback && <p role="status" style={{fontSize:13,color:muted}}>{feedback}</p>}
+    <div><button type="button" className="omni-faq__primary" disabled={!canEdit} onClick={()=>void save()}>{saving?t('Saving…'):t('Save scope')}</button></div>
+    {error && <p role="alert">{error}</p>}
+    {feedback && <p role="status">{feedback}</p>}
   </section>;
 }
 
