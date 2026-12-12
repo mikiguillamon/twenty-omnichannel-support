@@ -1,5 +1,5 @@
 import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
-import { workspacePrimary } from '../lib/workspace-appearance.ts';
+import { faqColors, faqStyles } from './faq-styles.ts';
 import { faqErrorMessage } from './faq-error-message.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
@@ -22,7 +22,6 @@ const TAG_OPTIONS = Object.keys(TAG_LABELS);
 const LANGUAGES: Record<string, string> = { CA: 'Català', ES: 'Español', EN: 'English' };
 const STATUS: Record<string, string> = { DRAFT: 'Draft', PUBLISHED: 'Published', ARCHIVED: 'Archived' };
 const INITIAL_VISIBLE = 40;
-const inputBase = { boxSizing: 'border-box' as const, width: '100%', borderRadius: 7, padding: '10px 12px', fontSize: 13, fontFamily: 'inherit' };
 
 type FaqSidePanelProps = { recordId: string | null };
 
@@ -39,13 +38,6 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
   const [advanced, setAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const fg = dark ? '#F1F5F9' : '#20252D';
-  const muted = dark ? '#A8B4C4' : '#667382';
-  const border = dark ? '#465162' : '#E0E4EA';
-  const surface = dark ? '#252B34' : '#FFFFFF';
-  const fieldStyle = { ...inputBase, background: surface, color: fg, border: '1px solid ' + border };
-  const buttonStyle = { border: '1px solid ' + border, background: surface, color: fg, padding: '8px 12px', borderRadius: 7, cursor: 'pointer', fontSize: 13 };
-  const primaryStyle = { ...buttonStyle, ...workspacePrimary(theme, '#485BFA') };
 
   useEffect(() => {
     let live = true;
@@ -93,27 +85,24 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
     finally { setSaving(false); }
   }
 
-  return <section style={{
-    padding: '16px 18px 24px', display: 'flex', flexDirection: 'column', gap: 15,
-    color: fg, fontFamily: 'inherit', boxSizing: 'border-box', width: '100%',
-  }}>
-    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+  return <section className="omni-faq omni-faq__editor" style={faqColors(dark, theme?.accent)}>
+    <style>{faqStyles}</style>
+    <header className="omni-faq__row">
       <div>
-        <strong style={{ fontSize: 16 }}>{recordId ? t('Edit FAQ') : t('New FAQ')}</strong>
-        <p style={{ color: muted, fontSize: 12, margin: '5px 0 0' }}>{t('Question and answer for the assistant.')}</p>
+        <h2>{recordId ? t('Edit FAQ') : t('New FAQ')}</h2>
+        <p>{t('Question and answer for the assistant.')}</p>
       </div>
-      <button type="button" title={t('Close editor')} aria-label={t('Close editor')} disabled={saving}
-        onClick={() => void closeSidePanel()} style={{ ...buttonStyle, padding: 6, display: 'inline-flex' }}>
+      <button type="button" className="omni-faq__icon" title={t('Close editor')} aria-label={t('Close editor')} disabled={saving}
+        onClick={() => void closeSidePanel()}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>
       </button>
     </header>
-    {loading && <p style={{ fontSize: 13, color: muted }}>{t('Loading form…')}</p>}
-    {error && <p role="alert" style={{ fontSize: 13, color: dark ? '#FFB0B0' : '#B42318', margin: 0 }}>{error}</p>}
-    {editor && <form onSubmit={event => { event.preventDefault(); void save(); }}
-      style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <label style={{ fontSize: 12 }}>{t('Category')}<select style={{ ...fieldStyle, marginTop: 5 }} value={editor.categoryId}
+    {loading && <p role="status">{t('Loading form…')}</p>}
+    {error && <p role="alert">{error}</p>}
+    {editor && <form className="omni-faq__form" onSubmit={event => { event.preventDefault(); void save(); }}>
+      <label>{t('Category')}<select value={editor.categoryId}
           onChange={e => updateEditor('categoryId', e.target.value)}>
           <option value="">{t('No category')}</option>
           {categories.map(category => <option key={category.id} value={category.id}>
@@ -121,13 +110,13 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
           </option>)}
         </select>
       </label>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
-        <label style={{ fontSize: 12 }}>{t('Language')}<select style={{ ...fieldStyle, marginTop: 5 }} value={editor.language}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 132px), 1fr))', gap: 12 }}>
+        <label>{t('Language')}<select value={editor.language}
             onChange={e => updateEditor('language', e.target.value as FaqEditor['language'])}>
             {Object.entries(LANGUAGES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <label style={{ fontSize: 12 }}>{t('Status')}<select style={{ ...fieldStyle, marginTop: 5 }} value={editor.status}
+        <label>{t('Status')}<select value={editor.status}
             onChange={e => updateEditor('status', e.target.value as FaqStatus)}>
             <option value="DRAFT">{t('Draft')}</option>
             <option value="PUBLISHED">{t('Published')}</option>
@@ -135,48 +124,45 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
           </select>
         </label>
       </div>
-      <label style={{ fontSize: 12 }}>{t('Question *')}<textarea required value={editor.question} rows={3} maxLength={2000}
-          style={{ ...fieldStyle, marginTop: 5, resize: 'vertical' }}
+      <label>{t('Question *')}<textarea required value={editor.question} rows={3} maxLength={2000}
           onChange={e => updateEditor('question', e.target.value)} />
       </label>
-      <label style={{ fontSize: 12 }}>{t('Answer *')}<textarea required value={editor.answer} rows={7} maxLength={25000}
-          style={{ ...fieldStyle, marginTop: 5, resize: 'vertical' }}
+      <label>{t('Answer *')}<textarea required value={editor.answer} rows={7} maxLength={25000}
           onChange={e => updateEditor('answer', e.target.value)} />
       </label>
-      <button type="button" style={{ ...buttonStyle, alignSelf: 'flex-start' }} disabled={saving}
+      <button type="button" aria-expanded={advanced} style={{ justifySelf: 'start' }} disabled={saving}
         onClick={() => setAdvanced(value => !value)}>
         {advanced ? t('Hide advanced options') : t('Show advanced options')}
       </button>
-      {advanced && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <label style={{ fontSize: 12 }}>{t('Scopes (separated by commas or line breaks)')}<textarea style={{ ...fieldStyle, marginTop: 5 }} rows={3} value={editor.scopeTags}
+      {advanced && <div className="omni-faq__form">
+        <label>{t('Scopes (separated by commas or line breaks)')}<textarea rows={3} value={editor.scopeTags}
             onChange={e => updateEditor('scopeTags', e.target.value)} />
         </label>
-        <label style={{ fontSize: 12 }}>{t('Question variants (one per line)')}<textarea style={{ ...fieldStyle, marginTop: 5 }} rows={4} value={editor.variants}
+        <label>{t('Question variants (one per line)')}<textarea rows={4} value={editor.variants}
             onChange={e => updateEditor('variants', e.target.value)} />
         </label>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          {TAG_OPTIONS.map(tag => <label key={tag}
-            style={{ fontSize: 12, display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+        <div className="omni-faq__actions">
+          {TAG_OPTIONS.map(tag => <label key={tag}>
             <input type="checkbox" checked={editor.tags.includes(tag)}
               onChange={e => updateEditor('tags', e.target.checked
                 ? [...editor.tags, tag] : editor.tags.filter(value => value !== tag))} />
             {t(TAG_LABELS[tag])}
           </label>)}
         </div>
-        <label style={{ fontSize: 12 }}>{t('Custom tags (comma-separated)')}<input style={{ ...fieldStyle, marginTop: 5 }} value={editor.customTags}
+        <label>{t('Custom tags (comma-separated)')}<input value={editor.customTags}
             onChange={e => updateEditor('customTags', e.target.value)} />
         </label>
-        <label style={{ fontSize: 12 }}>{t('Reference URL (HTTPS)')}<input style={{ ...fieldStyle, marginTop: 5 }} value={editor.sourceUrl}
+        <label>{t('Reference URL (HTTPS)')}<input value={editor.sourceUrl}
             onChange={e => updateEditor('sourceUrl', e.target.value)} />
         </label>
-        <label style={{ fontSize: 12 }}>{t('Reviewed by')}<input style={{ ...fieldStyle, marginTop: 5 }} value={editor.updatedByReference}
+        <label>{t('Reviewed by')}<input value={editor.updatedByReference}
             onChange={e => updateEditor('updatedByReference', e.target.value)} />
         </label>
       </div>}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 7 }}>
-        <button type="button" style={buttonStyle} disabled={saving}
+      <div className="omni-faq__actions">
+        <button type="button" disabled={saving}
           onClick={() => void closeSidePanel()}>{t('Cancel')}</button>
-        <button type="submit" style={primaryStyle} disabled={saving}>
+        <button type="submit" className="omni-faq__primary" disabled={saving}>
           {saving ? t('Saving…') : t('Save FAQ')}
         </button>
       </div>
@@ -229,15 +215,6 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
   const statusRequests = useRef(new Set<string>());
   const [error, setError] = useState('');
 
-  const fg = dark ? '#F1F5F9' : '#20252D';
-  const muted = dark ? '#A8B4C4' : '#667382';
-  const border = dark ? '#465162' : '#E0E4EA';
-  const surface = dark ? '#252B34' : '#FFFFFF';
-  const background = dark ? '#1A2028' : '#F9FAFC';
-  const fieldStyle = { ...inputBase, background: surface, color: fg, border: '1px solid ' + border };
-  const buttonStyle = { border: '1px solid ' + border, background: surface, color: fg, padding: '8px 12px', borderRadius: 7, cursor: 'pointer', fontSize: 13 };
-  const primaryStyle = { ...buttonStyle, ...workspacePrimary(theme, '#485BFA') };
-  const cardStyle = { border: '1px solid ' + border, borderRadius: 9, background: surface, padding: '15px 18px' };
 
   useEffect(() => {
     let live = true;
@@ -338,167 +315,152 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
     remaining -= rows.length;
   }
 
-  return <div style={{ padding: '20px 22px', color: fg, background, minHeight: '100%', fontFamily: 'inherit', display: 'flex', flexDirection: 'column', gap: 18 }}>
-    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+  return <div className="omni-faq omni-faq__manager" style={faqColors(dark, theme?.accent)}>
+    <style>{faqStyles}</style>
+    <header className="omni-faq__row">
       <div>
-        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 650 }}>{t('Frequently asked questions')}</h2>
-        <div style={{ fontSize: 13, color: muted, marginTop: 5 }}>
+        <h2>{t('Frequently asked questions')}</h2>
+        <p>
           {loading ? t('Loading FAQs…') : t('{count} FAQs · {published} published · {drafts} drafts', {
             count: editorialFaqs.length.toLocaleString(locale),
             published: totalPublished.toLocaleString(locale),
             drafts: totalDrafts.toLocaleString(locale),
           })}
-        </div>
+        </p>
       </div>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <button type="button" style={buttonStyle} disabled={loading || busyIds.size > 0 || pendingBusy} onClick={() => setRefresh(n => n + 1)}>{t('Refresh')}</button>
-        {tab === 'faqs' && <button type="button" style={primaryStyle} disabled={loading || busyIds.size > 0} onClick={() => void openEditor()}>{t('+ New FAQ')}</button>}
+      <div className="omni-faq__actions">
+        <button type="button" disabled={loading || busyIds.size > 0 || pendingBusy} onClick={() => setRefresh(n => n + 1)}>{t('Refresh')}</button>
+        {tab === 'faqs' && <button type="button" className="omni-faq__primary" disabled={loading || busyIds.size > 0} onClick={() => void openEditor()}>{t('+ New FAQ')}</button>}
       </div>
     </header>
 
-    <div role="group" aria-label={t('FAQ sections')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-      <button type="button" disabled={pendingBusy} aria-pressed={tab === 'faqs'} style={tab === 'faqs' ? primaryStyle : buttonStyle}
+    <div role="group" aria-label={t('FAQ sections')} className="omni-faq__tabs">
+      <button type="button" disabled={pendingBusy} aria-pressed={tab === 'faqs'}
         onClick={() => setTab('faqs')}>{t('FAQs')}</button>
-      <button type="button" disabled={pendingBusy} aria-pressed={tab === 'unanswered'} style={tab === 'unanswered' ? primaryStyle : buttonStyle}
-        onClick={() => setTab('unanswered')}>{t('Unanswered questions') + ' '}<span style={{ marginInlineStart: 5, fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{pendingCount.toLocaleString(locale)}</span>
+      <button type="button" disabled={pendingBusy} aria-pressed={tab === 'unanswered'}
+        onClick={() => setTab('unanswered')}>{t('Unanswered questions') + ' '}<span>{pendingCount.toLocaleString(locale)}</span>
       </button>
     </div>
-    {(loadError || error) && <div role="alert" style={{ ...cardStyle, color: dark ? '#FFB0B0' : '#B42318' }}>{loadError || error}</div>}
+    {(loadError || error) && <div role="alert" className="omni-faq__panel">{loadError || error}</div>}
     {tab === 'unanswered' ? <UnansweredFaqList
       faqs={faqs} categories={categories} loading={loading} loadFailed={Boolean(loadError)} onBusyChange={setPendingBusy}
       onChange={(id, faq) => setFaqs(current => faq === null ? current.filter(row => row.id !== id)
         : current.some(row => row.id === id) ? current.map(row => row.id === id ? faq : row) : [...current, faq])}
-      styles={{ card: cardStyle, field: fieldStyle, button: buttonStyle, primary: primaryStyle, fg, muted }}
     /> : <>
-      <section aria-label={t('Search and filter FAQs')} style={{ ...cardStyle,display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <input aria-label={t('Search questions or answers')} value={query} onChange={e => { setQuery(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}
-          placeholder={t('Search questions, answers, or variants…')} style={{ ...fieldStyle, flex: '3 1 270px', width: 'auto' }} />
-        <select aria-label={t('Status')} value={status} style={{ ...fieldStyle, flex: '1 1 140px', width: 'auto' }}
-          onChange={e => { setStatus(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
-          <option value="active">{t('Active FAQs and drafts')}</option>
-          <option value="all">{t('All statuses')}</option>
-          <option value="PUBLISHED">{t('Published FAQs')}</option>
-          <option value="DRAFT">{t('Drafts')}</option>
-          <option value="ARCHIVED">{t('Archived FAQs')}</option>
-        </select>
-        <select aria-label={t('Category')} value={category} style={{...fieldStyle,flex:'1 1 155px',width:'auto'}} onChange={event=>{setCategory(event.target.value);setVisibleCount(INITIAL_VISIBLE);}}>
-          <option value="all">{t('All categories')}</option><option value="none">{t('No category')}</option>
-          {categoryOptions.map(id=><option key={id} value={id}>{categoryLabels.get(id)||(t('Category unavailable ·') + ' ')+id.slice(0,8)}</option>)}
-        </select>
-        <select aria-label={t('Language')} value={language} style={{ ...fieldStyle, flex: '1 1 120px', width: 'auto' }}
-          onChange={e => { setLanguage(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
-          <option value="all">{t('All languages')}</option><option value="CA">Català</option>
-          <option value="ES">Español</option><option value="EN">English</option>
-        </select>
-        <select aria-label={t('Scope')} value={scope} style={{ ...fieldStyle, flex: '1 1 150px', width: 'auto' }}
-          onChange={e => { setScope(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
-          <option value="all">{t('All scopes')}</option>
-          <option value="none">{t('No scope')}</option>
-          {scopes.map(value => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <select aria-label={t('Tag')} value={tag} style={{ ...fieldStyle, flex: '1 1 150px', width: 'auto' }}
-          onChange={event => { setTag(event.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
-          <option value="">{t('All tags')}</option>
-          {tags.map(value => <option key={value} value={value}>{t(TAG_LABELS[value] ?? value)}</option>)}
-        </select>
-        <select aria-label={t('Custom tag')} value={customTag} style={{ ...fieldStyle, flex: '1 1 150px', width: 'auto' }}
-          onChange={event => { setCustomTag(event.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
-          <option value="">{t('All custom tags')}</option>
-          {customTags.map(value => <option key={value} value={value}>{value}</option>)}
-        </select>
+      <section aria-label={t('Search and filter FAQs')} className="omni-faq__search">
+        <div className="omni-faq__filters">
+          <input aria-label={t('Search questions or answers')} value={query} onChange={e => { setQuery(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}
+            placeholder={t('Search questions, answers, or variants…')} />
+          <select aria-label={t('Status')} value={status}
+            onChange={e => { setStatus(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
+            <option value="active">{t('Active FAQs and drafts')}</option>
+            <option value="all">{t('All statuses')}</option>
+            <option value="PUBLISHED">{t('Published FAQs')}</option>
+            <option value="DRAFT">{t('Drafts')}</option>
+            <option value="ARCHIVED">{t('Archived FAQs')}</option>
+          </select>
+          <select aria-label={t('Category')} value={category} onChange={event=>{setCategory(event.target.value);setVisibleCount(INITIAL_VISIBLE);}}>
+            <option value="all">{t('All categories')}</option><option value="none">{t('No category')}</option>
+            {categoryOptions.map(id=><option key={id} value={id}>{categoryLabels.get(id)||(t('Category unavailable ·') + ' ')+id.slice(0,8)}</option>)}
+          </select>
+          <select aria-label={t('Language')} value={language}
+            onChange={e => { setLanguage(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
+            <option value="all">{t('All languages')}</option><option value="CA">Català</option>
+            <option value="ES">Español</option><option value="EN">English</option>
+          </select>
+          <select aria-label={t('Scope')} value={scope}
+            onChange={e => { setScope(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
+            <option value="all">{t('All scopes')}</option>
+            <option value="none">{t('No scope')}</option>
+            {scopes.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <select aria-label={t('Tag')} value={tag}
+            onChange={event => { setTag(event.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
+            <option value="">{t('All tags')}</option>
+            {tags.map(value => <option key={value} value={value}>{t(TAG_LABELS[value] ?? value)}</option>)}
+          </select>
+          <select aria-label={t('Custom tag')} value={customTag}
+            onChange={event => { setCustomTag(event.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
+            <option value="">{t('All custom tags')}</option>
+            {customTags.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </div>
       </section>
 
-      {loading && <p style={{ color: muted }}>{t('Loading workspace questions and categories…')}</p>}
+      {loading && <p role="status">{t('Loading workspace questions and categories…')}</p>}
 
-      {!loading && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12, color: muted, flexWrap: 'wrap' }}>
-        <span>{t('{results} in {categories}', {
+      {!loading && <div className="omni-faq__row">
+        <small aria-live="polite">{t('{results} in {categories}', {
           results: filtered.length === 1 ? t('1 result') : t('{count} results', { count: filtered.length.toLocaleString(locale) }),
           categories: groups.length === 1 ? t('1 category') : t('{count} categories', { count: groups.length.toLocaleString(locale) }),
-        })}</span>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{hasFilters&&<button type="button" style={buttonStyle} onClick={resetFilters}>{t('Reset filters')}</button>}<button type="button" aria-pressed={compact} style={buttonStyle} onClick={()=>setCompact(v=>!v)}>{compact?t('Detailed view'):t('Compact view')}</button></div>
+        })}</small>
+        <div className="omni-faq__actions">
+          {hasFilters && <button type="button" onClick={resetFilters}>{t('Reset filters')}</button>}
+          <button type="button" aria-pressed={compact} onClick={() => setCompact(value => !value)}>
+            {compact ? t('Detailed view') : t('Compact view')}
+          </button>
+        </div>
       </div>}
 
-      {!loading && !loadError && filtered.length === 0 && <div style={{...cardStyle,display:'grid',gap:10}}><strong>{editorialFaqs.length?t('No FAQs match these filters.'):t('No FAQs yet.')}</strong><div>{hasFilters?<button type="button" style={buttonStyle} onClick={resetFilters}>{t('Reset filters')}</button>:<button type="button" style={primaryStyle} onClick={()=>void openEditor()}>{t('Create FAQ')}</button>}</div></div>}
-      {!loading && shownGroups.map(group => <section key={group.id} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        <h3 style={{ textTransform: 'uppercase', fontSize: 12, letterSpacing: 0.5, color: muted, margin: '11px 0 2px' }}>{group.name} ({groups.find(g => g.id === group.id)?.rows.length ?? group.rows.length})</h3>
-        {group.rows.map(faq => {
-          const opened = expanded.includes(faq.id);
-          const isPublished = faq.status === 'PUBLISHED';
-          return <article key={faq.id} style={{...cardStyle,...(compact?{padding:'10px 12px'}:{})}}>
-            <div style={{ display: 'flex', gap: 14, justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-              <div style={{ flex: '1 1 340px', minWidth: 0 }}>
-                <div style={{ fontWeight: 650, fontSize: 13, lineHeight: 1.5, overflowWrap: 'anywhere' }}>
-                  {faq.question?.trim() || t('Untitled question')}
-                </div>
-                <p style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
-                  color: muted, margin: '6px 0 8px', ...(opened ? {} : {
-                    display: '-webkit-box', WebkitLineClamp: compact?1:3, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden',
-                  }) }}>{faq.answer || t('Unanswered')}</p>
-                {(compact?Boolean(faq.answer):(faq.answer?.length ?? 0) > 220) && <button type="button" style={{ ...buttonStyle, padding: '3px 7px', fontSize: 11 }}
+      {!loading && !loadError && filtered.length === 0 && <div className="omni-faq__panel omni-faq__row">
+        <strong>{editorialFaqs.length ? t('No FAQs match these filters.') : t('No FAQs yet.')}</strong>
+        {hasFilters ? <button type="button" onClick={resetFilters}>{t('Reset filters')}</button>
+          : <button type="button" className="omni-faq__primary" onClick={() => void openEditor()}>{t('Create FAQ')}</button>}
+      </div>}
+      {!loading && shownGroups.map(group => <section key={group.id} className="omni-faq__group">
+        <h3>{group.name} <small>({groups.find(g => g.id === group.id)?.rows.length ?? group.rows.length})</small></h3>
+        <div className="omni-faq__panel omni-faq__list" data-compact={compact}>
+          {group.rows.map(faq => {
+            const opened = expanded.includes(faq.id);
+            const isPublished = faq.status === 'PUBLISHED';
+            const canExpand = compact ? Boolean(faq.answer) : (faq.answer?.length ?? 0) > 220;
+            return <article key={faq.id}>
+              <div>
+                <strong>{faq.question?.trim() || t('Untitled question')}</strong>
+                <p className="omni-faq__answer" data-folded={canExpand && !opened}>{faq.answer || t('Unanswered')}</p>
+                {canExpand && <button type="button" className="omni-faq__more"
                   aria-expanded={opened} onClick={() => setExpanded(current => current.includes(faq.id) ? current.filter(id => id !== faq.id) : [...current, faq.id])}>
                   {opened ? t('Show less') : t('Show full answer')}
                 </button>}
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 11, color: muted }}>
+                <div className="omni-faq__actions omni-faq__meta">
                   <span>{t(STATUS[faq.status || 'DRAFT'] || faq.status || 'Draft')}</span>
                   <span>· {LANGUAGES[faq.language || 'CA'] || t('Language not set')}</span>
                   {faq.scopeTags?.length ? <span>· {faq.scopeTags.join(', ')}</span> : <span>{t('· No scope')}</span>}
                   {stringTags(faq.tags).map(value => <button type="button" key={'tag-' + value}
-                    style={{ ...buttonStyle, padding: '2px 6px', fontSize: 11 }} aria-label={t('Filter by tag {tag}', { tag: t(TAG_LABELS[value] ?? value) })}
+                    aria-label={t('Filter by tag {tag}', { tag: t(TAG_LABELS[value] ?? value) })}
                     onClick={() => { setTag(value); setVisibleCount(INITIAL_VISIBLE); }}>{t(TAG_LABELS[value] ?? value)}</button>)}
                   {stringTags(faq.customTags).map(value => <button type="button" key={'custom-' + value}
-                    style={{ ...buttonStyle, padding: '2px 6px', fontSize: 11 }} aria-label={t('Filter by custom tag {tag}', { tag: value })}
+                    aria-label={t('Filter by custom tag {tag}', { tag: value })}
                     onClick={() => { setCustomTag(value); setVisibleCount(INITIAL_VISIBLE); }}>{value}</button>)}
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
+              <div className="omni-faq__actions">
                 <button type="button" role="switch" aria-checked={isPublished}
                   aria-label={t('Turn on {question}', { question: faq.question || 'FAQ' })}
                   aria-busy={busyIds.has(faq.id)}
                   title={faq.status === 'ARCHIVED' ? t('Restore the FAQ before publishing it')
                     : isPublished ? t('Move FAQ to draft') : t('Publish FAQ')}
                   disabled={busyIds.has(faq.id) || faq.status === 'ARCHIVED'}
-                  onClick={() => void updateStatus(faq, isPublished ? 'DRAFT' : 'PUBLISHED')}
-                  style={{
-                    border: 0, background: 'transparent', color: muted, cursor: 'pointer',
-                    fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 7, padding: '5px 3px',
-                    opacity: faq.status === 'ARCHIVED' ? 0.55 : busyIds.has(faq.id) ? 0.7 : 1,
-                  }}>
-                  <span aria-hidden="true" style={{
-                    position: 'relative', display: 'inline-block', height: 20, width: 36,
-                    borderRadius: 20, background: isPublished ? theme?.accent ?? '#4C5DFF' : dark ? '#606878' : '#CDD3DD',
-                    transition: 'background-color 0.15s ease',
-                  }}>
-                    <span style={{
-                      position: 'absolute', top: 2, left: isPublished ? 18 : 2,
-                      height: 16, width: 16, borderRadius: 10, background: '#FFFFFF',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.18)', transition: 'left 0.15s ease',
-                    }} />
-                  </span>
+                  onClick={() => void updateStatus(faq, isPublished ? 'DRAFT' : 'PUBLISHED')}>
                   <span>{t('Enabled')}</span>
                 </button>
                 <button type="button" title={t('Edit FAQ')} aria-label={(t('Edit FAQ:') + ' ') + (faq.question || '')}
-                  style={{
-                    ...buttonStyle, padding: 6, borderColor: 'transparent', background: 'transparent',
-                    display: 'inline-flex', justifyContent: 'center', alignItems: 'center',
-                  }}
+                  className="omni-faq__icon"
                   disabled={busyIds.has(faq.id)} onClick={() => void openEditor(faq.id)}>
                   <ActionIcon icon="edit" />
                 </button>
                 <button type="button" title={faq.status === 'ARCHIVED' ? t('Restore FAQ') : t('Archive FAQ')}
                   aria-label={(faq.status === 'ARCHIVED' ? (t('Restore FAQ:') + ' ') : (t('Archive FAQ:') + ' ')) + (faq.question || '')}
-                  style={{
-                    ...buttonStyle, padding: 6, borderColor: 'transparent', background: 'transparent',
-                    display: 'inline-flex', justifyContent: 'center', alignItems: 'center',
-                  }}
+                  className="omni-faq__icon"
                   disabled={busyIds.has(faq.id)} onClick={() => void updateStatus(faq, faq.status === 'ARCHIVED' ? 'DRAFT' : 'ARCHIVED')}>
                   <ActionIcon icon={faq.status === 'ARCHIVED' ? 'restore' : 'archive'} />
                 </button>
               </div>
-            </div>
-          </article>;
-        })}
+            </article>;
+          })}
+        </div>
       </section>)}
-      {!loading && filtered.length > visibleCount && <button type="button" style={{ ...buttonStyle, alignSelf: 'center' }}
+      {!loading && filtered.length > visibleCount && <button type="button" style={{ alignSelf: 'center' }}
         onClick={() => setVisibleCount(value => value + INITIAL_VISIBLE)}>{t('Show more FAQs ({count} more)', { count: Math.min(INITIAL_VISIBLE, filtered.length - visibleCount) })}</button>}
     </>}
   </div>;

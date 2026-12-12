@@ -289,25 +289,26 @@ function ConversationInboxContent() {
   } : undefined}>
     <ConversationInboxStyles />
     <fieldset className="omni-inbox__background" disabled={Boolean(selected)}>
-      <header className="omni-inbox__heading">
-        <h1 ref={inboxHeading} tabIndex={-1}>{t('Conversations')}</h1>
-        <button className="omni-inbox__control" type="button" onClick={refresh} disabled={loading}>
-          <InboxIcon name="refresh" />{t('Refresh')}</button>
-      </header>
-
-      <div className="omni-inbox__toolbar" aria-label={t('Conversation views')}>
-        <InboxSelect label={t('View')} value={viewId ?? ''} allLabel={t('All conversations')} options={(views ?? []).map(view => [view.id, view.name])}
-          disabled={views === null || working !== null} onChange={selectView} />
-        <div className="omni-inbox__actions">
-          {hasUnsavedFilters && <span className="omni-inbox__note">{t('Unsaved filters')}</span>}
-          {currentView && <button type="button" className="omni-inbox__control" disabled={working !== null} onClick={() => { setMenuName(null); setEditor({ id: currentView.id, name: currentView.name }); }}>{t('Edit view')}</button>}
-          {currentView && <button type="button" className="omni-inbox__control" disabled={!shareAvailable || working !== null} onClick={() => void copyView()}>{t('Copy link')}</button>}
-          {currentView && <button type="button" className="omni-inbox__control" disabled={!shareAvailable || working !== null}
-            onClick={() => { setEditor(null); setAction(null); setMenuName(currentView.name); }}>{t('Add to menu')}</button>}
-          <button type="button" className="omni-inbox__control" data-primary="true" disabled={views === null || viewsError || working !== null}
-            onClick={() => { setAction(null); setMenuName(null); setEditor({ name: '' }); }}>{t('Save view')}</button>
+      <header className="omni-inbox__header">
+        <div className="omni-inbox__heading">
+          <h1 ref={inboxHeading} tabIndex={-1}>{t('Conversations')}</h1>
+          <button className="omni-inbox__control" type="button" onClick={refresh} disabled={loading}>
+            <InboxIcon name="refresh" />{t('Refresh')}</button>
         </div>
-      </div>
+        <div className="omni-inbox__toolbar" role="group" aria-label={t('Conversation views')}>
+          <InboxSelect label={t('View')} value={viewId ?? ''} allLabel={t('All conversations')} options={(views ?? []).map(view => [view.id, view.name])}
+            disabled={views === null || working !== null} onChange={selectView} />
+          <div className="omni-inbox__actions">
+            {hasUnsavedFilters && <span className="omni-inbox__note">{t('Unsaved filters')}</span>}
+            {currentView && <button type="button" className="omni-inbox__control" disabled={working !== null} onClick={() => { setMenuName(null); setEditor({ id: currentView.id, name: currentView.name }); }}>{t('Edit view')}</button>}
+            {currentView && <button type="button" className="omni-inbox__control" disabled={!shareAvailable || working !== null} onClick={() => void copyView()}>{t('Copy link')}</button>}
+            {currentView && <button type="button" className="omni-inbox__control" disabled={!shareAvailable || working !== null}
+              onClick={() => { setEditor(null); setAction(null); setMenuName(currentView.name); }}>{t('Add to menu')}</button>}
+            <button type="button" className="omni-inbox__control" data-primary="true" disabled={views === null || viewsError || working !== null}
+              onClick={() => { setAction(null); setMenuName(null); setEditor({ name: '' }); }}>{t('Save view')}</button>
+          </div>
+        </div>
+      </header>
 
       {editor && <form className="omni-inbox__view-editor" onSubmit={event => void submitView(event)}>
         <label className="omni-inbox__field"><span>{t('View name')}</span>
@@ -342,14 +343,15 @@ function ConversationInboxContent() {
             <option value="recent">{t('Newest first')}</option><option value="oldest">{t('Oldest first')}</option>
           </select>
           <button type="button" className="omni-inbox__control" aria-pressed={compact} onClick={()=>setCompact(v=>!v)}>{compact?t('Detailed view'):t('Compact view')}</button>
-          {hasFilters && <button type="button" className="omni-inbox__control" onClick={clearFilters}>{t('Clear filters')}</button>}
         </div>
-        <div className="omni-inbox__filters">
+        <div className="omni-inbox__filters omni-inbox__main-filters">
           <InboxSelect label={t('Channel')} value={filters.channel ?? ''} allLabel={t('All')} options={channelOptions.map(([value, label]) => [value, t(label)])} onChange={value => changeFilter('channel', value as ConversationFilters['channel'])} />
           <InboxSelect label={accountLabel} value={filters.channelInstanceId ?? ''} allLabel={t('All')} options={catalogOptions(locale, availableAccounts, filters.channelInstanceId)} onChange={value => changeFilter('channelInstanceId', value)} />
           <InboxSelect label={t('Status')} value={filters.status ?? ''} allLabel={t('All')} options={statusOptions.map(([value, label]) => [value, t(label)])} onChange={value => changeFilter('status', value as ConversationFilters['status'])} />
+          <button type="button" className="omni-inbox__control" aria-expanded={advancedFilters} onClick={() => setAdvancedFilters(v => !v)}>
+            <InboxIcon name={advancedFilters ? 'up' : 'down'} />{advancedFilters ? t('Fewer filters') : t('More filters')}
+          </button>
         </div>
-        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:10}}><button type="button" className="omni-inbox__control" aria-expanded={advancedFilters} onClick={()=>setAdvancedFilters(v=>!v)}>{advancedFilters?t('Fewer filters'):t('More filters')}</button>{activeKeys.map(key=><button type="button" key={key} className="omni-inbox__pill omni-inbox__tag-action" aria-label={(t('Remove filter:') + ' ')+filterLabels[key]} onClick={()=>removeFilter(key)}>{filterLabels[key]} <span aria-hidden="true">×</span></button>)}</div>
         {advancedFilters&&<div className="omni-inbox__filters">
           <InboxSelect label={t('Type')} value={filters.caseTypeId ?? ''} allLabel={t('All')} options={catalogOptions(locale, catalogs.types, filters.caseTypeId)} onChange={value => changeFilter('caseTypeId', value)} />
           <InboxSelect label={t('Category')} value={filters.categoryId ?? ''} allLabel={t('All')} options={catalogOptions(locale, catalogs.categories, filters.categoryId)} onChange={value => changeFilter('categoryId', value)} />
@@ -362,7 +364,14 @@ function ConversationInboxContent() {
           {visibleCustomTags.length > 0 && <InboxSelect label={t('Visible custom tags')} value={selectedCustomTag}
             allLabel={t('Select a tag')} options={visibleCustomTags.map(tag => [tag, tag])} onChange={value => changeFilter('customTag', value)} />}
         </div>}
-        {catalogProblem && <p role="status" className="omni-inbox__note" style={{ marginTop: 8 }}>{t('Some catalog filters are unavailable for your role.')}</p>}
+        {hasFilters && <div className="omni-inbox__actions omni-inbox__active-filters">
+          {activeKeys.map(key => <button type="button" key={key} className="omni-inbox__pill omni-inbox__tag-action"
+            aria-label={t('Remove filter:') + ' ' + filterLabels[key]} onClick={() => removeFilter(key)}>
+            {filterLabels[key]} <InboxIcon name="close" />
+          </button>)}
+          <button type="button" className="omni-inbox__control" onClick={clearFilters}>{t('Clear filters')}</button>
+        </div>}
+        {catalogProblem && <p role="status" className="omni-inbox__note">{t('Some catalog filters are unavailable for your role.')}</p>}
       </section>
       <section className="omni-inbox__list" aria-label={t('Conversation results')}>
         {(loading || Boolean(page?.rows.length)) && <ConversationTable rows={page?.rows ?? []} loading={loading} catalogs={catalogs}

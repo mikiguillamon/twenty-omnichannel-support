@@ -12,7 +12,7 @@ export function DashboardConfirmation({title,description,confirmLabel,cancelLabe
   const cancelButton=useRef<HTMLButtonElement>(null);
   useEffect(()=>{cancelButton.current?.focus?.();},[]);
   return <section role="dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
-    style={{...styles.card,display:'grid',gap:12}}
+    className="omni-dashboard__panel" style={styles.card}
     onKeyDown={event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onCancel();}
     }}>

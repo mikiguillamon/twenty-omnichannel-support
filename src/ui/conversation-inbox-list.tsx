@@ -20,6 +20,8 @@ const iconPaths = {
   open: 'M13 5h6v6m0-6-9 9m7-1v6H5V7h6',
   left: 'm15 6-6 6 6 6',
   right: 'm9 6 6 6-6 6',
+  up: 'm6 15 6-6 6 6',
+  down: 'm6 9 6 6 6-6',
 } as const;
 
 export function InboxIcon({ name }: { name: keyof typeof iconPaths }) {
@@ -121,7 +123,8 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
 }) {
   const locale = useLocale();
   return <div className="omni-inbox__table-scroll">
-    <table className="omni-inbox__table" aria-label={t('Conversations')} aria-busy={loading}>
+    {/* Keep table semantics when narrow rows are laid out with CSS grid. */}
+    <table className="omni-inbox__table" role="table" aria-label={t('Conversations')} aria-busy={loading}>
       <thead><tr>
         <th scope="col" className="omni-inbox__primary-cell">{t('Conversation')}</th>
         <th scope="col">{t('Channel')}</th>
@@ -130,7 +133,7 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
         <th scope="col" className="omni-inbox__col-extra">{t('Follow-up')}</th>
         <th scope="col" className="omni-inbox__col-optional">{t('Last activity')}</th>
       </tr></thead>
-      <tbody>
+      <tbody role="rowgroup">
         {loading ? Array.from({ length: 6 }, (_, index) => <tr key={index} aria-hidden="true">
           <td><span className="omni-inbox__skeleton" /></td><td><span className="omni-inbox__skeleton" /></td>
           <td><span className="omni-inbox__skeleton" /></td><td className="omni-inbox__col-extra"><span className="omni-inbox__skeleton" /></td>
@@ -140,20 +143,22 @@ export function ConversationTable({ rows, catalogs, selectedId, loading, onSelec
           const accountName = catalogName(catalogs.channels, row.channelInstanceId);
           const activity = activityOf(row, locale);
           const classification = [catalogName(catalogs.types, row.caseTypeId), catalogName(catalogs.categories, row.categoryId)].filter(Boolean).join(' · ');
-          return <tr key={row.id} data-open={row.id === selectedId}>
-            <td className="omni-inbox__primary-cell">
-              <button className="omni-inbox__subject" type="button" aria-haspopup="dialog"
+          return <tr key={row.id} role="row" data-open={row.id === selectedId}>
+            <td role="cell" className="omni-inbox__primary-cell">
+              <button className="omni-inbox__subject" type="button" title={subjectOf(row)} aria-haspopup="dialog"
                 onClick={event => onSelect(row, event.currentTarget)}>
                 <strong>{subjectOf(row)}</strong>
               </button>
-              {origin && <span className="omni-inbox__note" style={{ overflowWrap: 'anywhere' }}>{origin}</span>}
-              <ConversationTags row={row} onFilter={onFilterTag} />
+              <div className="omni-inbox__subject-details">
+                {origin && <span className="omni-inbox__note" title={origin}>{origin}</span>}
+                <ConversationTags row={row} onFilter={onFilterTag} />
+              </div>
             </td>
-            <td><ChannelLabel channel={row.channel} />{accountName && <div className="omni-inbox__note">{accountName}</div>}</td>
-            <td><StatusLabel status={row.status} /></td>
-            <td className="omni-inbox__col-extra">{classification || <span className="omni-inbox__muted">—</span>}</td>
-            <td className="omni-inbox__col-extra">{row.followUp && row.followUp !== 'NONE' ? t(conversationFollowUps[row.followUp]) : <span className="omni-inbox__muted">—</span>}</td>
-            <td className="omni-inbox__col-optional">{activity ? <time className="omni-inbox__time" dateTime={activity.dateTime}>{activity.dateLabel}</time> : '—'}</td>
+            <td role="cell" className="omni-inbox__channel"><ChannelLabel channel={row.channel} />{accountName && <div className="omni-inbox__note">{accountName}</div>}</td>
+            <td role="cell" className="omni-inbox__status"><StatusLabel status={row.status} /></td>
+            <td role="cell" className="omni-inbox__col-extra">{classification || <span className="omni-inbox__muted">—</span>}</td>
+            <td role="cell" className="omni-inbox__col-extra">{row.followUp && row.followUp !== 'NONE' ? t(conversationFollowUps[row.followUp]) : <span className="omni-inbox__muted">—</span>}</td>
+            <td role="cell" className="omni-inbox__col-optional">{activity ? <time className="omni-inbox__time" dateTime={activity.dateTime}>{activity.dateLabel}</time> : '—'}</td>
           </tr>;
         })}
       </tbody>

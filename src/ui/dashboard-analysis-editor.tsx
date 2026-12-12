@@ -14,7 +14,7 @@ const calculations:Record<AnalysisMetric['aggregation'],string>={count:'Count re
 type Styles={field:CSSProperties;btn:CSSProperties;muted:string};
 
 function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <label style={{ fontSize: 12, display: 'flex', alignItems: 'flex-start', gap: 7 }}>
+  return <label className="omni-dashboard__check">
     <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />
     {label}
   </label>;
@@ -59,11 +59,11 @@ export function AnalysisEditor({query,fields,onChange,styles,appearance,dark}:{
         <option value="">{t('+ Add field')}</option>
         {fields.filter(item=>!query.dimensions.includes(item.key)).map(item=><option key={item.key} value={item.key}>{item.label}</option>)}
       </select>}
-      <label style={{fontSize:12,display:'flex',gap:7}}><input type="checkbox" checked={query.includeEmpty} onChange={event=>patch({includeEmpty:event.target.checked})}/>{t('Include blank responses')}</label>
+      <label style={{fontSize:12,display:'flex',gap:8}}><input type="checkbox" checked={query.includeEmpty} onChange={event=>patch({includeEmpty:event.target.checked})}/>{t('Include blank responses')}</label>
     </>}
     {(query.mode==='metrics'||query.mode==='grouped')&&<>
       <strong style={{fontSize:12}}>{t('Metrics')}</strong>
-      <label style={{fontSize:12,display:'flex',alignItems:'flex-start',gap:7}}>
+      <label style={{fontSize:12,display:'flex',alignItems:'flex-start',gap:8}}>
         <input type="checkbox" checked={query.showMetricOperation!==false}
           onChange={event=>patch({showMetricOperation:event.target.checked})}/>{t('Include the operation in automatic labels')}</label>
       {query.metrics.map((metric,index)=>{
@@ -93,7 +93,7 @@ export function AnalysisEditor({query,fields,onChange,styles,appearance,dark}:{
       <label style={{fontSize:12}}>{t('Show')}<select style={field} value={query.distributionValue} onChange={event=>patch({distributionValue:event.target.value as AnalysisQuery['distributionValue']})}>
         <option value="count">{t('Record count')}</option><option value="percent">{t('% of records')}</option>
       </select></label>
-      <p style={{fontSize:11,color:muted,margin:0}}>{query.mode==='union'?t('Matching values across fields count once per record. The comparison uses the original API values.'):t('Each question has its own distribution. Percentages use all filtered records as the denominator.')}</p>
+      <p style={{fontSize:12,color:muted,margin:0}}>{query.mode==='union'?t('Matching values across fields count once per record. The comparison uses the original API values.'):t('Each question has its own distribution. Percentages use all filtered records as the denominator.')}</p>
     </>}
     {query.mode!=='metrics'&&appearance.pagination===undefined&&<label style={{fontSize:12}}>{t('Maximum categories')}<input type="number" style={field} min={1} max={100} value={query.maxRows} onChange={event=>patch({maxRows:Math.max(1,Math.min(100,Number(event.target.value)||1))})}/></label>}
   </section>;
@@ -149,11 +149,11 @@ export function AppearanceEditor({kind,query,appearance,onChange,styles,dark=fal
     if (size !== pageSize) patch('pagination', { enabled: true, size });
   }
 
-  return <section aria-label={t('Widget appearance')} style={{display:'grid',gap:11}}>
+  return <section aria-label={t('Widget appearance')} className="omni-dashboard__appearance">
     <details open>
       <summary>{t('Visible elements')}</summary>
-      <div style={{display:'grid',gap:8}}>
-        <label style={{fontSize:12}}>{t('Subtitle')}<input style={field} value={appearance.subtitle} maxLength={240} onChange={event=>patch('subtitle',event.target.value)}/></label>
+      <div>
+        <label style={{fontSize:12,marginBottom:8}}>{t('Subtitle')}<input style={field} value={appearance.subtitle} maxLength={240} onChange={event=>patch('subtitle',event.target.value)}/></label>
         <Checkbox label={t('Show title')} checked={appearance.showTitle} onChange={checked => patch('showTitle', checked)} />
         {visibilityOptions.filter(([, , applies]) => applies).map(([key, label]) =>
           <Checkbox key={key} label={label} checked={appearance.visibility?.[key] !== false}
@@ -189,9 +189,9 @@ export function AppearanceEditor({kind,query,appearance,onChange,styles,dark=fal
         </div>}
       </div>
     </details>
-    {metric&&visual!=='kpis'&&<details open style={{display:'grid',gap:8}}>
-      <summary style={{fontSize:13,fontWeight:600,cursor:'pointer',paddingBlock:5}}>{t('Visualization and scale')}</summary>
-      <div style={{display:'grid',gap:9,marginTop:8}}>
+    {metric&&visual!=='kpis'&&<details open>
+      <summary>{t('Visualization and scale')}</summary>
+      <div style={{display:'grid',gap:12}}>
         <DashboardPaletteEditor value={{palette:chart.palette,customColors:chart.customColors}}
           inherited={{palette:theme?.palette??'auto',customColors:theme?.customColors}} dark={dark} styles={{field,btn}}
           onChange={palette=>patch('chart',normalizeChartPresentation({...chart,...palette}))}/>
@@ -202,7 +202,7 @@ export function AppearanceEditor({kind,query,appearance,onChange,styles,dark=fal
         {kind==='hour'&&<label style={{fontSize:12}}>{t('Hourly activity')}<select style={field} value={chart.hourStyle} onChange={event=>patchChart('hourStyle',event.target.value as ChartPresentation['hourStyle'])}><option value="columns">{t('Columns')}</option><option value="heatmap">{t('Heatmap')}</option></select></label>}
       </div>
     </details>}
-    <details><summary>{t('Colors and card')}</summary><div style={{display:'grid',gap:9}}>
+    <details><summary>{t('Colors and card')}</summary><div style={{display:'grid',gap:12}}>
     {([['background',t('Background')],['foreground',t('Text')],['accent',t('Primary color')],['borderColor',t('Border')]] as const).map(([key,label])=><label key={key} style={{fontSize:12}}>{label}
       <div style={{display:'flex',gap:5,alignItems:'center'}}>
         <input type="color" aria-label={label} value={appearance[key]||(key==='accent'?theme?.accent:undefined)||'#4359C9'} style={{width:44,minHeight:36,boxSizing:'border-box',padding:2}} onChange={event=>patch(key,event.target.value)}/>
@@ -211,10 +211,12 @@ export function AppearanceEditor({kind,query,appearance,onChange,styles,dark=fal
       </div>
     </label>)}
     </div></details>
-    <details><summary>{t('Typography and formatting')}</summary><div style={{display:'grid',gap:9}}>
-    {([['titleSize',t('Title size'),10,28],['valueSize',t('Value size'),16,64],['padding',t('Spacing'),4,36],['radius',t('Border radius'),0,24],['decimals',t('Decimal places (-1 = auto)'),-1,6]] as const).filter(([key])=>(key!=='valueSize'||valueSize)&&(key!=='decimals'||metric)).map(([key,label,min,max])=><label key={key} style={{fontSize:12}}>{label}
-      <input type="number" style={field} min={min} max={max} value={appearance[key]} onChange={event=>patch(key,Math.max(min,Math.min(max,Number(event.target.value)||0)))}/>
-    </label>)}
+    <details><summary>{t('Typography and formatting')}</summary><div style={{display:'grid',gap:12}}>
+    <div className="omni-dashboard__field-pairs">
+      {([['titleSize',t('Title size'),10,28],['valueSize',t('Value size'),16,64],['padding',t('Spacing'),4,36],['radius',t('Border radius'),0,24],['decimals',t('Decimal places (-1 = auto)'),-1,6]] as const).filter(([key])=>(key!=='valueSize'||valueSize)&&(key!=='decimals'||metric)).map(([key,label,min,max])=><label key={key} style={{fontSize:12}}>{label}
+        <input type="number" style={field} min={min} max={max} value={appearance[key]} onChange={event=>patch(key,Math.max(min,Math.min(max,Number(event.target.value)||0)))}/>
+      </label>)}
+    </div>
     <label style={{fontSize:12}}>{t('Alignment')}<select style={field} value={appearance.alignment} onChange={event=>patch('alignment',event.target.value as WidgetAppearance['alignment'])}><option value="left">{t('Left')}</option><option value="center">{t('Center')}</option><option value="right">{t('Right')}</option></select></label>
     {([['prefix',t('Prefix'),20],['suffix',t('Suffix or unit'),20],['linkLabel',t('Link text'),90]] as const).filter(([key])=>key==='linkLabel'?kind==='shortcut':metric).map(([key,label,max])=><label key={key} style={{fontSize:12}}>{label}<input style={field} value={appearance[key]} maxLength={max} onChange={event=>patch(key,event.target.value)}/></label>)}
     {metric&&<Checkbox label={t('Abbreviate numbers')} checked={appearance.compact} onChange={checked => patch('compact', checked)} />}

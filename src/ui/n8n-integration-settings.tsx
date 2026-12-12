@@ -1,6 +1,7 @@
 import { t } from 'twenty-sdk/front-component';
 import { useEffect, useRef, useState } from 'react';
 import { MetadataApiClient } from 'twenty-client-sdk/metadata';
+import { surface } from './surface-tokens.ts';
 import { IDS } from '../constants/ids.ts';
 import { canManageApplications } from '../lib/admin-navigation.ts';
 import {
@@ -28,27 +29,50 @@ async function readSettings(): Promise<StoredSettings> {
 }
 
 const css = `
-.omni-n8n { max-width: 760px; display: grid; gap: 20px; min-width: 0; }
-.omni-n8n h2 { font-size: 1.25rem; line-height: 1.35; margin: 0 0 6px; font-weight: 650; }
-.omni-n8n h3 { font-size: .9375rem; line-height: 1.4; margin: 0 0 6px; font-weight: 650; }
-.omni-n8n p, .omni-n8n li { font-size: .875rem; line-height: 1.6; margin: 0; }
+.omni-n8n {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: ${surface.sectionGap}px;
+  max-width: 1120px; min-width: 0; container: omni-n8n / inline-size;
+}
+.omni-n8n h2 { font-size: 20px; line-height: 1.35; margin: 0 0 4px; font-weight: 650; letter-spacing: -.02em; }
+.omni-n8n h3 { font-size: 16px; line-height: 1.4; margin: 0 0 8px; font-weight: 650; }
+.omni-n8n p, .omni-n8n li { font-size: 13px; line-height: 1.55; margin: 0; max-width: 80ch; }
 .omni-n8n__muted { color: var(--omni-muted); }
-.omni-n8n__status { margin: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 170px),1fr)); gap: 12px 20px; padding: 14px 0; border-block: 1px solid var(--omni-line); }
-.omni-n8n__status dt { font-size: .8125rem; color: var(--omni-muted); margin-bottom: 4px; }
-.omni-n8n__status dd { margin: 0; font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
-.omni-n8n__section { display: grid; gap: 12px; min-width: 0; }
-.omni-n8n__field { display: grid; gap: 5px; font-size: .875rem; font-weight: 600; min-width: 0; }
-.omni-n8n__field input { font: inherit; font-weight: 400; box-sizing: border-box; padding: 9px 11px; width: 100%; min-width: 0; min-height: 40px; background: var(--omni-surface); color: var(--omni-ink); border: 1px solid var(--omni-line); border-radius: 6px; }
+.omni-n8n__status {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px;
+  margin: 0; padding-block: 16px; border-block: 1px solid var(--omni-line); align-items: end;
+}
+.omni-n8n__status dt { font-size: 12px; color: var(--omni-muted); margin-bottom: 4px; }
+.omni-n8n__status dd { margin: 0; font-size: 14px; font-weight: 600; }
+.omni-n8n__section { display: grid; grid-template-columns: minmax(0,1fr); gap: ${surface.gap}px; min-width: 0; }
+.omni-n8n__section + .omni-n8n__section { border-top: 1px solid var(--omni-line); padding-top: ${surface.sectionGap}px; }
+.omni-n8n__inputs { display: grid; min-width: 0; gap: ${surface.gap}px; }
+.omni-n8n__field { display: grid; gap: 4px; font-size: 13px; font-weight: 550; min-width: 0; }
+.omni-n8n__field input {
+  font: inherit; font-weight: 400; line-height: 1.35; box-sizing: border-box;
+  padding: ${surface.fieldPadding}; width: 100%; min-width: 0; min-height: ${surface.controlHeight}px;
+  background: var(--omni-surface); color: var(--omni-ink); border: 1px solid var(--omni-line);
+  border-radius: ${surface.controlRadius}px;
+}
 .omni-n8n__field input::placeholder { color: var(--omni-muted); opacity: 1; }
-.omni-n8n__field small { font-size: .8125rem; font-weight: 400; line-height: 1.5; color: var(--omni-muted); }
-.omni-n8n__field input:focus-visible, .omni-n8n summary:focus-visible, .omni-n8n input[type='checkbox']:focus-visible { outline: 2px solid var(--omni-focus); outline-offset: 2px; }
-.omni-n8n__check { display: flex; align-items: center; min-height: 32px; gap: 8px; font-size: .875rem; }
-.omni-n8n__steps { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: 5px; }
-.omni-n8n__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.omni-n8n__details { border-top: 1px solid var(--omni-line); padding-top: 12px; }
-.omni-n8n__details summary { cursor: pointer; font-size: .875rem; font-weight: 600; padding-block: 6px; }
-.omni-n8n__details > div { margin-block-start: 12px; }
+.omni-n8n__field small { font-size: 12px; font-weight: 400; line-height: 1.5; color: var(--omni-muted); }
+.omni-n8n__check { display: flex; align-items: center; min-height: 32px; gap: 8px; }
+.omni-n8n__check input { margin: 0; flex: none; width: 16px; height: 16px; }
+.omni-n8n__steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+.omni-n8n__details { border-block: 1px solid var(--omni-line); padding-block: 4px; }
+.omni-n8n__details summary { cursor: pointer; font-size: 14px; font-weight: 600; padding-block: 8px; }
+.omni-n8n__details > div { margin-block: 8px 12px; }
 .omni-n8n__error { color: var(--omni-danger); }
+@container omni-n8n (min-width: 800px) {
+  .omni-n8n__section {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: 32px; align-items: start;
+  }
+}
+@container omni-n8n (max-width: 560px) {
+  .omni-n8n h2 { font-size: 18px; }
+  .omni-n8n__field input, .omni-n8n__check { min-height: 40px; }
+  .omni-n8n__status { grid-template-columns: minmax(0, 1fr); }
+  .omni-n8n__status dt { margin-bottom: 0; }
+}
 `;
 
 function SecretField({ label, configured, value, clear, disabled, onValue, onClear }: {
@@ -169,23 +193,27 @@ export function N8nIntegrationSettings() {
       </section>
       <section className="omni-n8n__section">
         <div><h3>{t('Review and send from Twenty')}</h3><p className="omni-n8n__muted">{t('Configure Wait with On Webhook Call, POST, and Header Auth. Use the same secret in the X-Omnichannel-Webhook-Secret header.')}</p></div>
-        <label className="omni-n8n__field">{t('n8n base URL')}<input type="url" value={draft.origin} disabled={saving} maxLength={512} placeholder="https://n8n.example.com" onChange={event => patch('origin', event.target.value)} />
-          <small>{t('Public HTTPS URL that serves the n8n webhook-waiting routes.')}</small>
-        </label>
-        <SecretField label={t('n8n Wait secret')} configured={stored.snapshot.waitSecretConfigured}
-          value={draft.waitSecret} clear={draft.clearWaitSecret} disabled={saving}
-          onValue={value => patch('waitSecret', value)} onClear={value => patch('clearWaitSecret', value)} />
+        <div className="omni-n8n__inputs">
+          <label className="omni-n8n__field">{t('n8n base URL')}<input type="url" value={draft.origin} disabled={saving} maxLength={512} placeholder="https://n8n.example.com" onChange={event => patch('origin', event.target.value)} />
+            <small>{t('Public HTTPS URL that serves the n8n webhook-waiting routes.')}</small>
+          </label>
+          <SecretField label={t('n8n Wait secret')} configured={stored.snapshot.waitSecretConfigured}
+            value={draft.waitSecret} clear={draft.clearWaitSecret} disabled={saving}
+            onValue={value => patch('waitSecret', value)} onClear={value => patch('clearWaitSecret', value)} />
+        </div>
       </section>
       <details className="omni-n8n__details">
         <summary>{t('Compatibility with legacy integrations')}</summary>
         <div className="omni-n8n__section">
           <p className="omni-n8n__muted">{t('The legacy proposal key is needed only if you still send X-Omnichannel-Proposal-Key with a manually configured secret. The current node pairs using a fingerprint.')}</p>
-          <SecretField label={t('Legacy integration key')} configured={stored.snapshot.legacySecretConfigured}
-            value={draft.legacySecret} clear={draft.clearLegacySecret} disabled={saving}
-            onValue={value => patch('legacySecret', value)} onClear={value => patch('clearLegacySecret', value)} />
+          <div className="omni-n8n__inputs">
+            <SecretField label={t('Legacy integration key')} configured={stored.snapshot.legacySecretConfigured}
+              value={draft.legacySecret} clear={draft.clearLegacySecret} disabled={saving}
+              onValue={value => patch('legacySecret', value)} onClear={value => patch('clearLegacySecret', value)} />
+          </div>
         </div>
       </details>
-      <div className="omni-n8n__actions">
+      <div className="omni-admin__action-row">
         <button type="button" className="omni-admin__button omni-admin__button--primary" disabled={saving||!dirty} onClick={() => void save()}>{saving ? t('Saving…') : t('Save settings')}</button>
         <button type="button" className="omni-admin__button" disabled={saving||!dirty} onClick={() => { setDraft(n8nDraft(stored.snapshot)); setMessage(undefined); }}>{t('Discard changes')}</button>
         <span role="status" className="omni-n8n__muted">{dirty?t('Unsaved changes'):t('No pending changes')}</span>

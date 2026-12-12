@@ -1,3 +1,9 @@
+## 2.7.0 — Más espacio para los datos y la edición
+
+- Los dashboards ajustan los márgenes de cada tarjeta a su ancho y alinean las cifras y las leyendas. En tabletas caben hasta cuatro indicadores compactos por fila.
+- El editor aprovecha mejor el espacio de la vista previa, la galería y los controles de datos, estilo, tamaño y posición. Las notas largas se pueden recorrer con el teclado sin estirar la fila.
+- La bandeja muestra las conversaciones más arriba y la administración reúne sus secciones en un selector en pantallas estrechas. Se han unificado los controles de canales, políticas, preguntas frecuentes, apariencia, accesos e integración con n8n.
+
 ## 2.6.0 — Widgets adaptables y carga de la apariencia
 
 - Elige **Compacto**, **Medio**, **Ancho** o **Completo** en cada widget. También puedes ajustar las medidas y la posición exactas.

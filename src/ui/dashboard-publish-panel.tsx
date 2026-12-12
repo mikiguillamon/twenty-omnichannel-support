@@ -85,9 +85,9 @@ export function DashboardPublishPanel({dashboard,onClose,styles}:Props){
     description={t('The link “')+entry.name+t('” will be removed from the shared menu. The dashboard and its data will be kept.')}
     confirmLabel="Retirar" styles={styles} onConfirm={()=>void remove()}
     onCancel={()=>{restoreRemoveFocus.current=true;setRemovalId(null);}}/>;
-  return <section aria-label={t('Publish dashboard')} aria-busy={loading||busy} style={{...card,display:'grid',gap:13}}>
+  return <section aria-label={t('Publish dashboard')} aria-busy={loading||busy} className="omni-dashboard__panel" style={card}>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',justifyContent:'space-between',alignItems:'start'}}>
-      <div><strong style={{fontSize:15}}>{t('Publish to the Twenty menu')}</strong><p style={{fontSize:12,color:muted,margin:'4px 0 0'}}>{t('Shared shortcut at the top level of the workspace · view only')}</p></div>
+      <div><strong style={{fontSize:16}}>{t('Publish to the Twenty menu')}</strong><p style={{fontSize:12,color:muted,margin:'4px 0 0'}}>{t('Shared shortcut at the top level of the workspace · view only')}</p></div>
       <button type="button" style={btn} disabled={busy} onClick={onClose}>{t('Close')}</button>
     </div>
     {loading&&<p role="status" style={{fontSize:12,margin:0}}>{t('Checking page, permissions, and existing shortcuts…')}</p>}
@@ -98,12 +98,12 @@ export function DashboardPublishPanel({dashboard,onClose,styles}:Props){
       {status.otherCount>0&&<p role="status" style={{fontSize:12,margin:0}}>{t('There are') + ' '}{status.otherCount}{' ' + t('shared shortcuts created outside this manager. They will be left as they are, without creating duplicates.')}</p>}
       {status.managed.length>1&&<label style={{fontSize:12}}>{t('Managed shortcut')}<select style={field} disabled={busy} value={selected} onChange={event=>choose(status,event.target.value)}>{status.managed.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {(entry||!status.otherCount)&&<>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,230px),1fr))',gap:18,alignItems:'start'}}>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,230px),1fr))',gap:20,alignItems:'start'}}>
           <div style={{display:'grid',gap:10}}>
             <label style={{fontSize:12,display:'grid',gap:4}}>{t('Menu name')}<input style={field} value={name} disabled={!canWrite} maxLength={80} onChange={event=>setName(event.target.value)}/></label>
             <NavigationIconPicker value={icon} onChange={setIcon} disabled={!canWrite} field={field} btn={btn} accent={accent}/>
           </div>
-          <div style={{display:'grid',gap:8,fontSize:12,color:muted}}>{t('Menu preview')}<div style={{display:'flex',alignItems:'center',gap:10,padding:12,border:'1px solid currentColor',borderRadius:7,color:'inherit'}}><NavigationIconPreview value={icon}/><strong style={{overflowWrap:'anywhere'}}>{name||dashboard.title}</strong></div>
+          <div style={{display:'grid',gap:8,fontSize:12,color:muted}}>{t('Menu preview')}<div style={{display:'flex',alignItems:'center',gap:10,padding:12,border:'1px solid var(--omni-rule)',borderRadius:8,color:'inherit'}}><NavigationIconPreview value={icon}/><strong style={{overflowWrap:'anywhere'}}>{name||dashboard.title}</strong></div>
             <p style={{fontSize:12,lineHeight:1.55,margin:0}}>{t('The link respects existing permissions. Each user will see the data their Twenty role allows them to access.')}</p>
           </div>
         </div>

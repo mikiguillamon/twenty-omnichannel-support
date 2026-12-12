@@ -12,6 +12,7 @@ import { DashboardNavigationManager } from '../ui/dashboard-navigation-manager.t
 import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
 import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from '../ui/workspace-appearance-context.tsx';
 import { WorkspaceAppearanceSettings } from '../ui/workspace-appearance-settings.tsx';
+import { surface } from '../ui/surface-tokens.ts';
 import { N8nIntegrationSettings } from '../ui/n8n-integration-settings.tsx';
 
 const sections = [
@@ -47,7 +48,7 @@ const nativeObjects = [
 
 const styles = `
 .omni-admin {
-  --omni-canvas: #f8fafc;
+  --omni-canvas: #f4f6f9;
   --omni-surface: #fff;
   --omni-ink: #172033;
   --omni-muted: #526079;
@@ -64,10 +65,16 @@ const styles = `
   min-height: 100%;
   min-width: 0;
   width: 100%;
-  padding: clamp(1rem, 2.4vw, 2.75rem);
+  padding: ${surface.pagePadding};
+  container: omni-admin / inline-size;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  accent-color: var(--omni-accent);
 }
 .omni-admin[data-theme='dark'] {
-  --omni-canvas: #1d232c;
+  --omni-canvas: #1b222b;
   --omni-surface: #252d38;
   --omni-ink: #f2f5fb;
   --omni-muted: #bcc8d9;
@@ -85,28 +92,31 @@ const styles = `
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: .75rem 1rem;
-  margin-bottom: 1.25rem;
+  gap: ${surface.gap}px 16px;
+  margin-bottom: 16px;
 }
 .omni-admin__heading h1 {
   margin: 0;
-  font-size: 1.625rem;
+  font-size: 24px;
   font-weight: 650;
   letter-spacing: -.025em;
   line-height: 1.2;
 }
 .omni-admin__tabs {
   display: flex;
+  align-items: flex-end;
   flex-wrap: wrap;
-  align-items: center;
-  gap: .125rem .625rem;
+  gap: 8px 32px;
   border-bottom: 1px solid var(--omni-line);
-  margin-block-end: 1.375rem;
+  margin-block-end: ${surface.sectionGap}px;
 }
-.omni-admin__nav-group { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem .4rem; padding:.25rem .75rem .4rem 0; }
-.omni-admin__nav-label { width:100%; color:var(--omni-muted); font-size:.6875rem; letter-spacing:.025em; font-weight:600; }
-.omni-admin__tab { border-radius:6px 6px 0 0; }
-.omni-admin__tab, .omni-admin__record, .omni-admin__button {
+.omni-admin__nav-group { min-width: 0; }
+.omni-admin__links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 4px; }
+.omni-admin__nav-label { display: block; color: var(--omni-muted); font-size: 12px; font-weight: 500; }
+.omni-admin__tab, .omni-admin__record, .omni-admin__button, .omni-admin__switch {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -115,33 +125,41 @@ const styles = `
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
-  padding: .625rem .45rem .75rem;
-  min-height: 2.75rem;
+  margin-bottom: -1px;
+  padding: 8px 0;
+  min-height: 40px;
   color: var(--omni-muted);
+  font-weight: 550;
 }
 .omni-admin__tab:hover { color: var(--omni-ink); }
 .omni-admin__tab[aria-current='true'] {
   color: var(--omni-accent);
   border-bottom-color: currentColor;
-  font-weight: 650;
 }
-.omni-admin__button {
+.omni-admin__button, .omni-admin__switch {
   border: 1px solid var(--omni-line);
-  border-radius: .5rem;
+  border-radius: ${surface.controlRadius}px;
   background: var(--omni-surface);
-  font-size: .875rem;
-  font-weight: 600;
-  min-height: 2.5rem;
-  padding: .5rem .85rem;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 550;
+  min-height: ${surface.controlHeight}px;
+  padding: ${surface.buttonPadding};
 }
-.omni-admin__button:hover { background: var(--omni-selected); }
+.omni-admin__switch { display: none; height: ${surface.controlHeight}px; }
+.omni-admin__button:hover:enabled { background: var(--omni-selected); }
 .omni-admin__button--primary { color: var(--omni-action-text, #fff); background: var(--omni-action, var(--omni-accent)); border-color: transparent; }
-.omni-admin__button--primary:hover { background: var(--omni-action, var(--omni-accent-hover)); filter: brightness(1.08); }
+.omni-admin__button--primary:hover:enabled { background: var(--omni-action, var(--omni-accent-hover)); filter: brightness(1.08); }
 .omni-admin[data-theme='dark'] .omni-admin__button--primary { color: var(--omni-action-text, #1d193f); }
-.omni-admin__button:disabled { opacity: .65; cursor: wait; }
-.omni-admin__tab:focus-visible, .omni-admin__button:focus-visible, .omni-admin__record:focus-visible,
-.omni-admin__details summary:focus-visible { outline: 2px solid var(--omni-focus); outline-offset: 2px; }
+.omni-admin__button:disabled { opacity: .58; cursor: not-allowed; }
+.omni-admin :where(button, select, input, summary):focus-visible {
+  outline: 2px solid var(--omni-focus); outline-offset: 2px;
+}
+.omni-admin :where(input, select) { caret-color: var(--omni-accent); }
+.omni-admin ::selection { background-color: var(--omni-selected); color: var(--omni-ink); }
 .omni-admin__content { min-width: 0; }
+.omni-admin__action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.omni-admin__action-row [role='status'] { font-size: 12px; color: var(--omni-muted); }
 .omni-admin__error { color: var(--omni-danger); font-size: .875rem; margin: 0 0 .75rem; }
 .omni-admin__notice { display: grid; gap: .75rem; justify-items: start; }
 .omni-admin__notice p { margin: 0; color: var(--omni-muted); }
@@ -150,34 +168,52 @@ const styles = `
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: .875rem 1rem;
-  padding-block: .875rem;
+  gap: 12px 16px;
+  padding-block: 16px;
+  margin-bottom: ${surface.sectionGap}px;
+  border-bottom: 1px solid var(--omni-line);
 }
-.omni-admin__launch h2, .omni-admin__content h2.omni-admin__subtitle { margin: 0; font-size: 1rem; font-weight: 650; }
+.omni-admin__launch h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.omni-admin__content h2.omni-admin__subtitle { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.02em; }
 .omni-admin__launch p { color: var(--omni-muted); font-size: .875rem; margin: .25rem 0 0; }
 .omni-admin__records {
   list-style: none;
   padding: 0;
-  margin: .625rem 0 1.5rem;
+  margin: 8px 0 24px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  column-gap: 1rem;
+  column-gap: 24px;
 }
 .omni-admin__record {
   display: grid;
   align-content: center;
-  gap: .2rem;
+  gap: 4px;
   width: 100%;
-  min-height: 3.75rem;
+  min-height: 100%;
   border: 0;
   border-bottom: 1px solid var(--omni-line);
-  padding: .625rem .5rem;
+  padding: 12px 0;
   text-align: start;
   background: transparent;
 }
 .omni-admin__record:hover { background: var(--omni-selected); }
+.omni-admin__record strong { font-size: 14px; font-weight: 600; }
 .omni-admin__record span { color: var(--omni-muted); font-size: .8125rem; }
-.omni-admin__details summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
+.omni-admin__details summary { cursor: pointer; font-size: 14px; font-weight: 600; padding-block: 8px; }
+@container omni-admin (max-width: 1040px) {
+  .omni-admin__nav-group { display: none; }
+  .omni-admin__tabs { padding-bottom: 12px; margin-bottom: 16px; }
+  .omni-admin__switch { display: block; width: min(100%, 360px); }
+}
+@container omni-admin (max-width: 560px) {
+  .omni-admin__heading { gap: 8px; margin-bottom: 12px; flex-wrap: nowrap; }
+  .omni-admin__heading h1 { font-size: 20px; min-width: 0; }
+  .omni-admin__heading .omni-admin__button { flex: 0 0 auto; max-width: 44%; padding-inline: 8px; }
+  .omni-admin__switch { width: 100%; height: 40px; }
+  .omni-admin__switch, .omni-admin__button { min-height: 40px; }
+  .omni-admin__content h2.omni-admin__subtitle { font-size: 18px; }
+  .omni-admin__action-row > button { flex-grow: 1; }
+}
 `;
 
 export function AdminFrame({ children, compact = false }: { children: ReactNode; compact?: boolean }) {
@@ -224,6 +260,11 @@ export function AdminWorkspace() {
   const [section, setSection] = useState<Section>('dashboards');
   const { openPage, pending, navigationError, setNavigationError } = useStandaloneNavigation();
 
+  function showSection(next: Section) {
+    setSection(next);
+    setNavigationError('');
+  }
+
   async function openObject(objectNamePlural: string) {
     setNavigationError('');
     try {
@@ -242,10 +283,20 @@ export function AdminWorkspace() {
       </button>
     </header>
     <nav className="omni-admin__tabs" aria-label={t('Administration sections')}>
+      <select className="omni-admin__switch" aria-label={t('Administration sections')} value={section}
+        onChange={event => showSection(event.target.value as Section)}>
+        {navigationGroups.map(group => <optgroup key={group.label} label={t(group.label)}>
+          {sections.filter(([key]) => group.sections.includes(key)).map(([key, label]) =>
+            <option key={key} value={key}>{t(label)}</option>)}
+        </optgroup>)}
+      </select>
       {navigationGroups.map(group=><div key={group.label} className="omni-admin__nav-group" role="group" aria-label={t(group.label)}>
         <span className="omni-admin__nav-label">{t(group.label)}</span>
-        {sections.filter(([key])=>group.sections.includes(key)).map(([key,label])=><button key={key} className="omni-admin__tab" type="button"
-          aria-current={section===key} onClick={()=>{setSection(key);setNavigationError('');}}>{t(label)}</button>)}
+        <div className="omni-admin__links">
+          {sections.filter(([key]) => group.sections.includes(key)).map(([key, label]) =>
+            <button key={key} className="omni-admin__tab" type="button"
+              aria-current={section === key} onClick={() => showSection(key)}>{t(label)}</button>)}
+        </div>
       </div>)}
     </nav>
     {navigationError && <p className="omni-admin__error" role="alert">{navigationError}</p>}

@@ -1,4 +1,9 @@
 const paths = {
+  down: 'm6 9 6 6 6-6',
+  back: 'M20 12H4m7-7-7 7 7 7',
+  add: 'M12 5v14M5 12h14',
+  refresh: 'M20 5v6h-6m6 0a8 8 0 1 0-1.6 6',
+  compare: 'M3 8h17l-4-4m5 12H4l4 4',
   undo: 'M8 5 3 10l5 5M3 10h10a5 5 0 0 1 0 10h-3',
   redo: 'm16 5 5 5-5 5m5-5H11a5 5 0 0 0 0 10h3',
   edit: 'M13 6 18 11M5 19l1-5L16 4a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L10 18l-5 1Z',
