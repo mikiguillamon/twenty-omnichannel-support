@@ -401,32 +401,79 @@ export const dashboardStyles = `
 .omni-chart-target { color: var(--omni-muted); font-size: 11px; margin-inline-start: auto; }
 .omni-chart-point { position: absolute; width: 5px; height: 5px; border-radius: 50%; pointer-events: none; transform: translate(-50%,-50%); }
 .omni-chart-point--active { width: 10px; height: 10px; border: 2px solid; background: var(--omni-panel); box-shadow: 0 0 0 2px var(--omni-panel); box-sizing: border-box; }
-.omni-chart-donut { display: grid; align-content: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.omni-chart-donut { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 8px; }
+/* Let mobile rows grow with their content. Only the positioned canvas has
+   a fixed height to share between the plot, comparison and pager. */
+.omni-chart-donut__space { container: omni-donut-space / inline-size; display: grid; align-items: safe center; flex: 1 0 auto; }
 .omni-chart-donut__main {
-  position: relative; display: grid; grid-template-columns: minmax(88px, .92fr) minmax(160px, 1.08fr);
-  width: min(100%, 680px); justify-self: center;
-  align-items: center; gap: 8px; min-width: 0;
+  --column: 182px;
+  position: relative; display: grid; align-items: safe center; align-content: safe center;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column)), 1fr));
+  width: min(100%, 752px); justify-self: center; gap: clamp(8px, 2.5cqi, 20px);
 }
-.omni-chart-donut__main:not(:has(.omni-chart-donut__legend)) { grid-template-columns: 1fr; }
-.omni-chart-donut__figure { width: min(100%, 248px); container: omni-donut / inline-size; position: relative; justify-self: center; }
+.omni-chart-donut__plot { display: grid; place-items: center; min-width: 0; }
+.omni-chart-donut__figure { width: min(100%, 264px); container: omni-donut / inline-size; position: relative; }
+@container omni-dashboard (width >= ${POSITIONED_CANVAS_MIN_WIDTH}px) {
+  .omni-dashboard__widget[data-kind='donut'], .omni-dashboard__preview-plot[data-kind='donut'][data-width='canvas'] {
+    container-type: size;
+  }
+  :is(.omni-dashboard__grid, .omni-dashboard__preview-plot[data-width='canvas']) .omni-chart-donut__space {
+    container-type: size; flex: 1 0 108px; grid-template: minmax(0,1fr) / minmax(0,1fr);
+    overflow: auto; scrollbar-width: thin;
+  }
+}
+/* Keep neighbouring survey rings level even when their headings wrap. */
+@container omni-tile (width < 400px) and (height >= 450px) {
+  .omni-dashboard__tile-heading { min-height: 3lh; }
+}
+@container omni-donut-space (height >= 0px) {
+  .omni-chart-donut__main {
+    /* Stack when the circle would gain at least 32px after reserving the
+       visible legend rows and gap. The grid uses the actual wrapped height. */
+    --column: clamp(122px, calc(100cqb - var(--omni-donut-rows) * 40px - 44px), 256px);
+    height: 100%; grid-template-rows: minmax(108px, min(100cqi, 100cqb, 360px));
+    grid-auto-rows: max-content;
+  }
+  .omni-chart-donut__plot { container-type: size; align-self: stretch; grid-template: minmax(0,1fr) / minmax(0,1fr); }
+  .omni-chart-donut__figure { width: min(100cqi, 100cqb); }
+  .omni-chart-donut__legend { min-height: 0; max-height: 100%; overflow: auto; scrollbar-width: thin; }
+  /* External totals keep their own line box even while a smaller slice is active. */
+  .omni-chart-donut__figure:has([data-length='long']) { width: 100%; }
+  .omni-chart-donut__figure:has([data-length='long']) svg {
+    max-width: min(360px, 100cqb - 52px); margin-inline: auto;
+  }
+  @container omni-donut (width < 144px) {
+    .omni-chart-donut__figure:has([data-length='medium']) svg {
+      max-width: calc(100cqb - 44px); margin-inline: auto;
+    }
+  }
+}
+@container omni-donut-space (width < 370px) and (height >= 360px) {
+  /* Match the space for three two-line answers, without capping longer lists. */
+  .omni-chart-donut__main { grid-auto-rows: minmax(148px, max-content); }
+  .omni-chart-donut__key { min-height: 44px; }
+}
 .omni-chart-donut__figure path { transition: opacity .16s ease-out; cursor: crosshair; }
 .omni-chart-donut__center {
-  position: absolute; inset: 26% 14%; display: grid; align-content: center; justify-items: center;
+  position: absolute; inset: 26% 18%; display: grid; align-content: center; justify-items: center;
   pointer-events: none; text-align: center; gap: 3px; font-variant-numeric: tabular-nums;
   container-type: inline-size; grid-template-columns: minmax(0,1fr);
 }
 .omni-chart-donut__center strong { font-weight: 650; letter-spacing: -.035em; }
-.omni-chart-donut__center span { color: var(--omni-muted); font-size: 11px; }
+.omni-chart-donut__center span { color: var(--omni-muted); font-size: clamp(11px, 7.5cqi, 13px); }
 .omni-chart-donut__center :is(strong,span) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.omni-chart-donut__center[data-length='long'] { position: static; }
-.omni-chart-donut__center[data-length='long'] strong { white-space: normal; }
+.omni-chart-donut__center[data-length='long'] { position: static; height: 52px; }
+.omni-chart-donut__center[data-length='long'] strong { white-space: normal; text-wrap: balance; line-height: 1.15; }
 @container omni-donut (width < 144px) {
-  .omni-chart-donut__center[data-length='medium'] { position: static; }
+  .omni-chart-donut__center[data-length='medium'] { position: static; height: 44px; }
 }
-.omni-chart-donut__legend { container: omni-legend / inline-size; display: grid; gap: 1px; min-width: 0; }
+.omni-chart-donut__legend {
+  container: omni-legend / inline-size; display: grid; gap: 2px; min-width: 0;
+  width: min(100%, 380px); justify-self: center;
+}
 .omni-chart-donut__key {
   display: flex; gap: 2px; align-items: center; min-width: 0;
-  border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums;
+  border-radius: 6px; font-size: clamp(12px, 5cqi, 13px); font-variant-numeric: tabular-nums;
 }
 .omni-chart-donut__key[data-highlight='true'] { background: var(--omni-hover); }
 .omni-chart-donut__inspect {
@@ -434,7 +481,7 @@ export const dashboardStyles = `
   flex: 1; min-width: 0; gap: 6px; cursor: pointer; color: inherit; font: inherit;
   background: transparent; border: 0; text-align: start; padding: 6px 4px; min-height: 36px;
 }
-.omni-chart-donut__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omni-chart-donut__label { white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
 .omni-chart-donut__values {
   grid-column: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 8px;
   font-variant-numeric: tabular-nums; line-height: 1.25;
@@ -450,8 +497,16 @@ export const dashboardStyles = `
   .omni-chart-donut__inspect:has(.omni-chart-donut__label) {
     grid-template-columns: 7px minmax(0,1fr) fit-content(44%);
   }
-  .omni-chart-donut__label { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .omni-chart-donut__label + .omni-chart-donut__values { grid-column: 3; display: grid; text-align: end; }
+}
+@container omni-legend (width < 310px) {
+  .omni-chart-donut__main:has(.omni-chart-donut__center:not([data-length='short'])) .omni-chart-donut__inspect {
+    grid-template-columns: 7px minmax(0,1fr); row-gap: 2px;
+  }
+  .omni-chart-donut__main:has(.omni-chart-donut__center:not([data-length='short'])) .omni-chart-donut__values {
+    grid-column: 2; display: flex; justify-content: start;
+  }
+  .omni-chart-donut__values strong { text-wrap: balance; letter-spacing: -.02em; }
 }
 .omni-chart-donut__filter {
   display: grid; place-items: center; width: 32px; min-height: 32px; padding: 2px; cursor: pointer;
@@ -573,14 +628,6 @@ export const dashboardStyles = `
   .omni-chart-timeline__dates span[data-edge='inside'] { display: none; }
   .omni-chart-timeline__dates span[data-edge='inside']:only-child { display: block; }
   .omni-chart-heatmap__cells { grid-template-columns: repeat(4,minmax(0,1fr)); }
-}
-@container omni-chart (width < 260px) {
-  .omni-chart-donut__main { grid-template-columns: minmax(0,1fr); gap: 4px; }
-  .omni-chart-donut__figure { width: min(100%, 144px); }
-}
-@container omni-chart (260px <= width < 330px) {
-  .omni-chart-donut__figure:has(.omni-chart-donut__center[data-length='long']):has(+ .omni-chart-donut__legend) { display: contents; }
-  .omni-chart-donut__figure:has(+ .omni-chart-donut__legend) .omni-chart-donut__center[data-length='long'] { grid-column: 1 / -1; grid-row: 2; }
 }
 @container omni-chart (width < 200px) {
   .omni-chart-heatmap__cells { grid-template-columns: repeat(3,minmax(0,1fr)); }
