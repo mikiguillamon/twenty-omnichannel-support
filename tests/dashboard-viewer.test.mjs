@@ -48,15 +48,51 @@ test('published dashboard entry uses a dedicated read-only viewer', () => {
   assert.match(entry,/component:\s*DashboardViewer/);
   const admin = read('src/front-components/admin-center.tsx');
   assert.match(admin,/<Dashboards embedded [^>]*mode="studio"/);
-  const ui = read('src/ui/dashboard-page.tsx');
-  assert.match(ui, /<Dashboards[^>]*mode="viewer"/);
-  assert.match(ui, /\{isStudio&&<button[^\n]*>\{t\('Customer view'\)\}<\/button>/);
+  assert.match(entry,/from '\.\.\/ui\/dashboard-reader\.tsx'/);
+  const reader = read('src/ui/dashboard-reader.tsx');
+  assert.match(reader, /<PublishedDashboard/);
+  assert.doesNotMatch(reader, /dashboard-page|dashboard-analysis-editor|dashboard-template-review|dashboard-publish-panel|persistDashboard|saveDashboardWithDefaults/);
+  assert.match(read('src/ui/dashboard-page.tsx'), /setPreviewing\(true\).*t\('Customer view'\)/);
+});
+
+test('direct links query only the requested dashboard and ignore unrelated or archived responses', async () => {
+  const selected=createDashboard('Selected');
+  const other=createDashboard('Other');
+  const record=dashboard=>({id:'record',dashboardKey:DASHBOARD_PREFIX+dashboard.id,enabled:true,configJson:JSON.stringify(dashboard)});
+  const records=[record(other),record(selected)];
+  const calls=[];
+  const client={async get(path,{query}){
+    calls.push([path,query.filter]);
+    return {data:{supportDashboards:records}};
+  }};
+  const load=()=>loadDashboards(client,{dashboardId:selected.id});
+  assert.deepEqual((await load()).map(row=>row.dashboard.title),['Selected']);
+  assert.deepEqual(calls,[['/rest/supportDashboards','dashboardKey[eq]:'+JSON.stringify(DASHBOARD_PREFIX+selected.id)]]);
+  records[1].enabled=false;
+  assert.deepEqual(await load(),[]);
+  assert.deepEqual(await loadDashboards(client,{dashboardId:'invalid,or('}),[]);
+  assert.equal(calls.length,2);
+});
+
+test('Studio starts its independent reads together and a delayed archive still masks a legacy copy', async () => {
+  const dashboard=createDashboard();
+  const key=DASHBOARD_PREFIX+dashboard.id;
+  const calls=[];
+  const dedicated=Promise.withResolvers();
+  const loading=loadDashboards({get(path){
+    calls.push(path);
+    if(path==='/rest/supportDashboards')return dedicated.promise;
+    return Promise.resolve({data:{supportSettings:[{id:'old',key,valueText:JSON.stringify(dashboard)}]}});
+  }});
+  assert.deepEqual(calls,['/rest/supportDashboards','/rest/supportSettings']);
+  dedicated.resolve({data:{supportDashboards:[{id:'archived',dashboardKey:key,enabled:false}]}});
+  assert.deepEqual(await loading,[]);
 });
 test('studio previews the draft through the viewer instead of publishing it', () => {
   const ui = read('src/ui/dashboard-page.tsx');
   assert.match(ui, /<DashboardViewer[^>]*previewDashboard=/);
   assert.match(ui, /t\('Customer view'\)/);
-  assert.match(ui, /includeLegacy:\s*isStudio/);
+  assert.match(read('src/ui/dashboard-reader.tsx'), /includeLegacy:\s*isStudio/);
 });
 
 test('Studio requires the native application flag and effective dashboard read and write permissions', async () => {
@@ -77,4 +113,28 @@ test('Studio requires the native application flag and effective dashboard read a
   assert.equal(await canManageDashboardDefinitions(query(['APPLICATIONS'],true,{enabled:{canRead:false}})),false);
   assert.equal(await canManageDashboardDefinitions(query(['APPLICATIONS'],true,{},true,'wrong-object')),false);
   await assert.rejects(canManageDashboardDefinitions({async query(){throw Error('unavailable');}}),/unavailable/);
+});
+
+test('leaving the viewer stops pagination even when a client ignores abort during the current page', async () => {
+  const controller = new AbortController();
+  let requests = 0;
+  const client = { async get(path, options) {
+    requests++;
+    assert.equal(options.signal, controller.signal);
+    controller.abort();
+    return { data: { supportDashboards: [] }, pageInfo: { hasNextPage: true, endCursor: 'next' } };
+  }};
+  await assert.rejects(loadDashboards(client, { includeLegacy:false, signal:controller.signal }), {name:'AbortError'});
+  assert.equal(requests, 1);
+});
+
+test('identical dashboard widgets occupy one queue slot in display order, skipping fresh results', async () => {
+  const {pendingDashboardPlans} = await import('../src/lib/dashboard-batch.ts');
+  const plans = new Map([
+    ['top', {signature:'count'}], ['cached', {signature:'sum'}],
+    ['other', {signature:'avg'}], ['bottom', {signature:'count'}],
+  ]);
+  const jobs = pendingDashboardPlans(plans, {cached:{signature:'sum'},top:{signature:'other'}});
+  assert.deepEqual(jobs.map(job => job.ids), [['top','bottom'],['other']]);
+  assert.equal(jobs[0].plan, plans.get('top'));
 });

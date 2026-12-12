@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IDS } from '../src/constants/ids.ts';
 import {
-  buildConversationFilter, loadConversationPage, normalizeConversationFilters,
+  buildConversationFilter, loadConversationDetails, loadConversationPage, loadConversationView, loadConversationViews, normalizeConversationFilters,
   parseConversationView, saveConversationView,
 } from '../src/lib/conversation-inbox.ts';
 import {
@@ -54,6 +54,22 @@ test('rechaza una página incompleta que anuncia más registros sin cursor', asy
   await assert.rejects(loadConversationPage(client, {}), /CURSOR/);
 });
 
+test('una etiqueta multiselección predefinida usa una sola página del servidor y el cursor nativo', async () => {
+  let calls = 0;
+  const api = { async get(_, { query }) {
+    calls++;
+    assert.equal(query.limit, 20);
+    assert.equal(query.filter, 'tags[containsAny]:[VIP]');
+    assert.equal(query.starting_after, 'prev');
+    return { data: { supportCases: [{ id: 'hit', tags: ['VIP'] }] }, totalCount: 48, pageInfo: { hasNextPage: true, endCursor: 'next' } };
+  } };
+  const page = await loadConversationPage(api, { tag: 'VIP' }, 'prev');
+  assert.equal(page.nextCursor, 'next');
+  assert.equal(page.totalCount, 48);
+  assert.equal(calls, 1);
+  assert.equal(buildConversationFilter({ tag: 'Otros],status[eq]:NEW' }), undefined);
+});
+
 test('filtra etiquetas de array en páginas de origen distintas, con coincidencia de elemento', async () => {
   const filters = { channel: 'EMAIL', tag: 'VIP', customTag: ' verano ' };
   const pages = {
@@ -63,7 +79,7 @@ test('filtra etiquetas de array en páginas de origen distintas, con coincidenci
   const calls = [];
   const api = { async get(path, { query }) {
     assert.equal(path, '/rest/supportCases');
-    assert.equal(query.filter, 'channel[eq]:"EMAIL"');
+    assert.equal(query.filter, 'and(channel[eq]:"EMAIL",tags[containsAny]:[VIP])');
     assert.match(query.fields, /tags,customTags/);
     const cursor = query.starting_after ?? 'start';
     calls.push(cursor);
@@ -103,19 +119,124 @@ test('abre la ficha nativa de una conversación en Twenty y rechaza un ID invál
 });
 
 test('un filtro poco frecuente ofrece continuar aunque las primeras páginas no coincidan', async () => {
+  const calls = [];
   const api = { async get(_, { query }) {
     const index = Number(query.starting_after ?? 0);
-    return { data: { supportCases: [{ id: String(index), customTags: index === 12 ? ['Encontrada'] : [] }] },
-      pageInfo: { hasNextPage: index < 12, endCursor: String(index + 1) } };
+    calls.push(index);
+    const supportCases = Array.from({ length: Math.min(query.limit, 241 - index) }, (_, n) =>
+      ({ id: String(index + n), customTags: index + n === 240 ? ['Encontrada'] : [] }));
+    return { data: { supportCases }, pageInfo: { hasNextPage: index + query.limit < 241, endCursor: String(index + query.limit) } };
   } };
   const filter = { customTag: 'Encontrada' };
   const first = await loadConversationPage(api, filter);
   assert.deepEqual(first.rows, []);
   assert.equal(first.totalCount, null);
   assert.ok(first.nextCursor);
+  assert.deepEqual(calls, [0, 60, 120, 180]);
   const next = await loadConversationPage(api, filter, first.nextCursor);
-  assert.deepEqual(next.rows.map(row => row.id), ['12']);
+  assert.deepEqual(next.rows.map(row => row.id), ['240']);
   assert.equal(next.nextCursor, null);
+});
+
+test('retoma el lote de 60 en cualquier posición sin perder ni repetir coincidencias', async () => {
+  const records = Array.from({ length: 135 }, (_, id) => ({ id, customTags: id % 4 === 1 ? [] : ['Abril'] }));
+  const api = { async get(_, { query }) {
+    const start = Number(query.starting_after ?? 0);
+    const end = start + query.limit;
+    return { data: { supportCases: records.slice(start, end) }, pageInfo: { hasNextPage: end < records.length, endCursor: String(end) } };
+  } };
+  let cursor;
+  const matches = [];
+  do {
+    const page = await loadConversationPage(api, { customTag: 'abril' }, cursor);
+    assert.ok(page.rows.length <= 20);
+    matches.push(...page.rows);
+    cursor = page.nextCursor;
+    assert.ok(matches.length <= records.length);
+  } while (cursor);
+  assert.deepEqual(matches, records.filter(record => record.customTags.length));
+});
+
+test('cambiar de filtro detiene el recorrido aunque el transporte entregue una respuesta tardía', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const api = { async get(_, { signal }) {
+    calls++;
+    assert.equal(signal, controller.signal);
+    controller.abort();
+    return { data: { supportCases: [] }, pageInfo: { hasNextPage: true, endCursor: 'next' } };
+  } };
+  await assert.rejects(loadConversationPage(api, { customTag: 'abril' }, undefined, controller.signal), { name: 'AbortError' });
+  assert.equal(calls, 1);
+});
+
+test('la vista enlazada carga por UUID, comprueba el identificador y respeta las denegaciones', async () => {
+  const row = { id: viewId, viewName: 'Correo', configJson: '{"version":1,"filters":{"channel":"EMAIL"}}' };
+  const client = { async get(path, { query }) {
+    assert.equal(path, '/rest/supportConversationViews/' + viewId);
+    assert.deepEqual(query, { fields: 'id,viewName,configJson', depth: 0 });
+    return { data: { supportConversationView: row } };
+  } };
+  assert.equal((await loadConversationView(client, viewId)).filters.channel, 'EMAIL');
+  row.id = pageId;
+  assert.equal(await loadConversationView(client, viewId), null);
+  await assert.rejects(loadConversationView(client, '../settings'), /ID_INVALID/);
+  await assert.rejects(loadConversationView({ async get() { throw { status: 403 }; } }, viewId), { status: 403 });
+});
+
+test('si falla el catálogo, el selector conserva la vista ya autorizada por su enlace', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../src/ui/conversation-inbox-page.tsx', import.meta.url), 'utf8');
+  assert.match(source, /setViews\(previous => previous \?\? \(initialView \? \[initialView\] : \[\]\)\);\s*setViewsError\(true\)/);
+});
+
+test('el caso combina resumen y destinatario sin pedir grabaciones ajenas ni reintentar un 403', async () => {
+  const fields = [];
+  const client = { async get(_, { query }) {
+    assert.equal(query.depth, 0);
+    fields.push(query.fields);
+    return { data: { supportCase: { id: viewId, subject: 'Ayuda', summary: 'Resumen' } } };
+  } };
+  for (const context of ['none', 'summary', 'phone']) await loadConversationDetails(client, viewId, context);
+  assert.equal(fields.length, 3);
+  assert.ok(fields.every(value => value.includes('externalIdentity')));
+  assert.doesNotMatch(fields[0], /summary|recording|transcription/);
+  assert.match(fields[1], /summary/);
+  assert.doesNotMatch(fields[1], /recording|transcription/);
+  assert.match(fields[2], /summary,transcription,recording/);
+  let calls = 0;
+  const denied = { async get() { calls++; throw { status: 403 }; } };
+  await assert.rejects(loadConversationDetails(denied, viewId, 'summary'), { status: 403 });
+  assert.equal(calls, 1);
+});
+
+test('una proyección de caso rechazada deja a Twenty elegir los campos permitidos en el mismo contexto', async () => {
+  const controller = new AbortController();
+  const queries = [];
+  const api = { async get(path, { query, signal }) {
+    assert.equal(path, '/rest/supportCases/' + viewId);
+    assert.equal(signal, controller.signal);
+    queries.push(query);
+    if (query.fields) throw { status: 400 };
+    return { data: { supportCase: { id: viewId, summary: 'Resumen autorizado' } } };
+  } };
+  const details = await loadConversationDetails(api, viewId, 'summary', controller.signal);
+  assert.equal(queries.length, 2);
+  assert.deepEqual(queries[1], { depth: 0 });
+  assert.deepEqual(details, { id: viewId, summary: 'Resumen autorizado' });
+});
+
+test('salir de la bandeja cancela la paginación del catálogo de vistas', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const api = { async get(_, { signal }) {
+    calls++;
+    assert.equal(signal, controller.signal);
+    controller.abort();
+    return { data: { supportConversationViews: [] }, pageInfo: { hasNextPage: true, endCursor: 'next' } };
+  } };
+  await assert.rejects(loadConversationViews(api, controller.signal), { name: 'AbortError' });
+  assert.equal(calls, 1);
 });
 
 test('la ficha nativa abre el hilo y muestra las etiquetas propias', async () => {

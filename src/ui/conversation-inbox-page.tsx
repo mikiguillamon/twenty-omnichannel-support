@@ -1,12 +1,12 @@
 import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
 import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { t, AppPath, copyToClipboard, navigate, useColorScheme, useLocale, useLocation } from 'twenty-sdk/front-component';
 import {
   CONVERSATION_PAGE_SIZE, CONVERSATION_SEARCH_LIMIT, CONVERSATION_VIEW_NAME_LIMIT,
   conversationChannels, conversationFollowUps, conversationStatuses, conversationTagLabels, isRecordUuid,
-  loadConversationCatalog, loadConversationPage, loadConversationViews, normalizeConversationFilters, saveConversationView, activeConversationFilterKeys,
+  loadConversationCatalog, loadConversationPage, loadConversationView, loadConversationViews, normalizeConversationFilters, saveConversationView, activeConversationFilterKeys,
   type ConversationCatalogItem, type ConversationFilters, type ConversationPage, type ConversationRow, type ConversationView,
 } from '../lib/conversation-inbox.ts';
 import {
@@ -64,6 +64,8 @@ function ConversationInboxContent() {
   const [catalogs, setCatalogs] = useState<InboxCatalogs>(blankCatalogs);
   const [catalogProblem, setCatalogProblem] = useState(false);
   const [views, setViews] = useState<ConversationView[] | null>(null);
+  const [initialView, setInitialView] = useState<ConversationView | null>(null);
+  const [fallbackLinkId, setFallbackLinkId] = useState<string | null>(null);
   const [viewsError, setViewsError] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
   const [listVersion, setListVersion] = useState(0);
@@ -83,6 +85,7 @@ function ConversationInboxContent() {
   const cursor = cursors.at(-1);
   const requestKey = JSON.stringify([filterKey, cursor, listVersion]);
   const waitingForView = linkedViewId !== null && appliedLink !== linkedViewId;
+  const resolvingInitialView = waitingForView && views === null && linkedViewId !== fallbackLinkId;
   const loading = waitingForView || result?.key !== requestKey;
   const page = !loading && result && 'data' in result ? result.data : null;
   const error = !loading && result && 'error' in result ? result.error : '';
@@ -114,14 +117,60 @@ function ConversationInboxContent() {
   }, [search, customTagText, filters.search, filters.customTag]);
 
   useEffect(() => {
-    let current = true;
+    if (!linkedViewId) {
+      if (!appliedLink) return;
+      setAppliedLink(null);
+      setLinkNotice('');
+      return;
+    }
+    if (linkedViewId === appliedLink) return;
+    function applyView(target?: ConversationView) {
+      changeView(target);
+      setLinkNotice(target ? '' : t('The linked view is no longer available or your role does not have access.'));
+      setAppliedLink(linkedViewId);
+    }
+    if (views) {
+      applyView(views.find(item => item.id === linkedViewId));
+      return;
+    }
+    if (linkedViewId === fallbackLinkId) return;
+    // Resolve a deep link without waiting for every page of the saved-view catalog.
+    const controller = new AbortController();
+    void loadConversationView(new RestApiClient(), linkedViewId, controller.signal).then(target => {
+      if (controller.signal.aborted) return;
+      setInitialView(target);
+      applyView(target ?? undefined);
+    }).catch(error => {
+      if (controller.signal.aborted) return;
+      if ([401, 403, 404].includes(error?.status)) applyView();
+      else setFallbackLinkId(linkedViewId);
+    });
+    return () => controller.abort();
+  }, [views, linkedViewId, appliedLink, fallbackLinkId]);
+
+  useEffect(() => {
+    if (waitingForView) return;
+    const controller = new AbortController();
+    const requestFilters = JSON.parse(filterKey) as ConversationFilters;
+    void loadConversationPage(new RestApiClient(), requestFilters, cursor, controller.signal).then(data => {
+      if (!controller.signal.aborted) setResult({ key: requestKey, data });
+    }).catch(reason => {
+      if (!controller.signal.aborted) setResult({ key: requestKey, error: listError(reason) });
+    });
+    return () => controller.abort();
+  }, [filterKey, cursor, requestKey, waitingForView]);
+
+  useEffect(() => {
+    if (resolvingInitialView) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     const client = new RestApiClient();
     void Promise.allSettled([
-      loadConversationCatalog(client, 'supportChannels'),
-      loadConversationCatalog(client, 'supportTypes'),
-      loadConversationCatalog(client, 'supportCategories'),
+      loadConversationCatalog(client, 'supportChannels', signal),
+      loadConversationCatalog(client, 'supportTypes', signal),
+      loadConversationCatalog(client, 'supportCategories', signal),
     ]).then(([channels, types, categories]) => {
-      if (!current) return;
+      if (signal.aborted) return;
       setCatalogs({
         channels: channels.status === 'fulfilled' ? channels.value : [],
         types: types.status === 'fulfilled' ? types.value : [],
@@ -129,43 +178,18 @@ function ConversationInboxContent() {
       });
       setCatalogProblem([channels, types, categories].some(item => item.status === 'rejected'));
     });
-    void loadConversationViews(client).then(items => {
-      if (!current) return;
+    void loadConversationViews(client, signal).then(items => {
+      if (signal.aborted) return;
       setViews(items);
       setViewsError(false);
     }).catch(() => {
-      if (!current) return;
-      setViews(previous => previous ?? []);
+      if (signal.aborted) return;
+      // The direct read already authorized this view and applied its filters.
+      setViews(previous => previous ?? (initialView ? [initialView] : []));
       setViewsError(true);
     });
-    return () => { current = false; };
-  }, [loadVersion]);
-
-  useEffect(() => {
-    if (!linkedViewId) {
-      if (!appliedLink) return;
-      setAppliedLink(null);
-      setLinkNotice('');
-      return;
-    }
-    if (!views || linkedViewId === appliedLink) return;
-    const target = views.find(item => item.id === linkedViewId);
-    changeView(target);
-    setLinkNotice(target ? '' : t('The linked view is no longer available or your role does not have access.'));
-    setAppliedLink(linkedViewId);
-  }, [views, linkedViewId, appliedLink]);
-
-  useEffect(() => {
-    if (waitingForView) return;
-    let current = true;
-    const requestFilters = JSON.parse(filterKey) as ConversationFilters;
-    void loadConversationPage(new RestApiClient(), requestFilters, cursor).then(data => {
-      if (current) setResult({ key: requestKey, data });
-    }).catch(reason => {
-      if (current) setResult({ key: requestKey, error: listError(reason) });
-    });
-    return () => { current = false; };
-  }, [filterKey, cursor, requestKey, waitingForView]);
+    return () => controller.abort();
+  }, [loadVersion, resolvingInitialView, initialView]);
 
   function changeView(item?: ConversationView) {
     setFilters(item?.filters ?? blankFilters);
@@ -188,14 +212,19 @@ function ConversationInboxContent() {
     setSelected(null);
   }
 
-  function changeFilter<K extends keyof ConversationFilters>(key: K, value: ConversationFilters[K]) {
+  const changeFilter = useCallback(<K extends keyof ConversationFilters>(key: K, value: ConversationFilters[K]) => {
     if (key === 'customTag') setCustomTagText(String(value ?? ''));
     setFilters(previous => normalizeConversationFilters({ ...previous, [key]: value,
       ...(key === 'channel' ? { channelInstanceId: undefined } : {}),
     }));
     setPagination({ key: '', cursors: [] });
     setSelected(null);
-  }
+  }, []);
+
+  const selectConversation = useCallback((row: ConversationRow, trigger: HTMLButtonElement) => {
+    subjectButton.current = trigger;
+    setSelected(row);
+  }, []);
 
   function sendViewToLocation(id: string | null) {
     const pageLayoutId = pathname.startsWith('/page/') ? pathname.slice('/page/'.length) : null;
@@ -266,19 +295,33 @@ function ConversationInboxContent() {
     setListVersion(n => n + 1);
   }
 
-  const availableAccounts = catalogs.channels.filter(item => !filters.channel || item.channelType === filters.channel);
+  const accountOptions = useMemo(() => catalogOptions(locale, catalogs.channels.filter(
+    item => !filters.channel || item.channelType === filters.channel,
+  ), filters.channelInstanceId), [locale, catalogs.channels, filters.channel, filters.channelInstanceId]);
+  const typeOptions = useMemo(() => advancedFilters ? catalogOptions(locale, catalogs.types, filters.caseTypeId) : [],
+    [advancedFilters, locale, catalogs.types, filters.caseTypeId]);
+  const categoryOptions = useMemo(() => advancedFilters ? catalogOptions(locale, catalogs.categories, filters.categoryId) : [],
+    [advancedFilters, locale, catalogs.categories, filters.categoryId]);
+  const viewOptions = useMemo(() => (views ?? (initialView ? [initialView] : [])).map(view => [view.id, view.name] as const),
+    [views, initialView]);
   const accountLabel = filters.channel === 'EMAIL' ? t('Mailbox') : filters.channel === 'PHONE' ? t('Line') : t('Account or number');
   const searchHint = filters.channel === 'EMAIL' ? t('Search by subject or email') : filters.channel === 'PHONE'
     ? t('Search by phone or summary') : t('Search by subject, email, or phone');
   const shareAvailable = currentView ? Boolean(conversationViewLink(pathname, currentView.id)) : false;
   const hasUnsavedFilters = currentView && JSON.stringify(normalizeConversationFilters({ ...filters, search, customTag: customTagText })) !== JSON.stringify(currentView.filters);
-  const tagOptions = new Map(Object.entries(conversationTagLabels).map(([value, label]) => [value, t(label)]));
-  for (const tag of stringTags([...(page?.rows.flatMap(row => row.tags ?? []) ?? []), filters.tag])) {
-    if (!tagOptions.has(tag)) tagOptions.set(tag, tag);
-  }
-  const visibleCustomTags = stringTags(result && 'data' in result ? result.data.rows.flatMap(row => row.customTags ?? []) : [])
-    .sort((a, b) => a.localeCompare(b, locale));
-  const selectedCustomTag = visibleCustomTags.find(tag => tagKey(tag) === tagKey(customTagText.trim())) ?? '';
+  const tagOptions = useMemo(() => {
+    if (!advancedFilters) return [];
+    const options = new Map(Object.entries(conversationTagLabels).map(([value, label]) => [value, t(label)]));
+    for (const tag of stringTags([...(page?.rows.flatMap(row => row.tags ?? []) ?? []), filters.tag])) {
+      if (!options.has(tag)) options.set(tag, tag);
+    }
+    return [...options];
+  }, [advancedFilters, page, filters.tag, locale]);
+  const visibleCustomTags = useMemo(() => advancedFilters && result && 'data' in result
+    ? stringTags(result.data.rows.flatMap(row => row.customTags ?? [])).sort((a, b) => a.localeCompare(b, locale)) : [],
+    [advancedFilters, result, locale]);
+  const selectedTagKey = tagKey(customTagText.trim());
+  const selectedCustomTag = visibleCustomTags.find(tag => tagKey(tag) === selectedTagKey) ?? '';
   const pageStart = cursors.length * CONVERSATION_PAGE_SIZE + 1;
   const pageEnd = pageStart + (page?.rows.length ?? 0) - 1;
 
@@ -296,7 +339,7 @@ function ConversationInboxContent() {
             <InboxIcon name="refresh" />{t('Refresh')}</button>
         </div>
         <div className="omni-inbox__toolbar" role="group" aria-label={t('Conversation views')}>
-          <InboxSelect label={t('View')} value={viewId ?? ''} allLabel={t('All conversations')} options={(views ?? []).map(view => [view.id, view.name])}
+          <InboxSelect label={t('View')} value={viewId ?? ''} allLabel={t('All conversations')} options={viewOptions}
             disabled={views === null || working !== null} onChange={selectView} />
           <div className="omni-inbox__actions">
             {hasUnsavedFilters && <span className="omni-inbox__note">{t('Unsaved filters')}</span>}
@@ -346,17 +389,17 @@ function ConversationInboxContent() {
         </div>
         <div className="omni-inbox__filters omni-inbox__main-filters">
           <InboxSelect label={t('Channel')} value={filters.channel ?? ''} allLabel={t('All')} options={channelOptions.map(([value, label]) => [value, t(label)])} onChange={value => changeFilter('channel', value as ConversationFilters['channel'])} />
-          <InboxSelect label={accountLabel} value={filters.channelInstanceId ?? ''} allLabel={t('All')} options={catalogOptions(locale, availableAccounts, filters.channelInstanceId)} onChange={value => changeFilter('channelInstanceId', value)} />
+          <InboxSelect label={accountLabel} value={filters.channelInstanceId ?? ''} allLabel={t('All')} options={accountOptions} onChange={value => changeFilter('channelInstanceId', value)} />
           <InboxSelect label={t('Status')} value={filters.status ?? ''} allLabel={t('All')} options={statusOptions.map(([value, label]) => [value, t(label)])} onChange={value => changeFilter('status', value as ConversationFilters['status'])} />
           <button type="button" className="omni-inbox__control" aria-expanded={advancedFilters} onClick={() => setAdvancedFilters(v => !v)}>
             <InboxIcon name={advancedFilters ? 'up' : 'down'} />{advancedFilters ? t('Fewer filters') : t('More filters')}
           </button>
         </div>
         {advancedFilters&&<div className="omni-inbox__filters">
-          <InboxSelect label={t('Type')} value={filters.caseTypeId ?? ''} allLabel={t('All')} options={catalogOptions(locale, catalogs.types, filters.caseTypeId)} onChange={value => changeFilter('caseTypeId', value)} />
-          <InboxSelect label={t('Category')} value={filters.categoryId ?? ''} allLabel={t('All')} options={catalogOptions(locale, catalogs.categories, filters.categoryId)} onChange={value => changeFilter('categoryId', value)} />
+          <InboxSelect label={t('Type')} value={filters.caseTypeId ?? ''} allLabel={t('All')} options={typeOptions} onChange={value => changeFilter('caseTypeId', value)} />
+          <InboxSelect label={t('Category')} value={filters.categoryId ?? ''} allLabel={t('All')} options={categoryOptions} onChange={value => changeFilter('categoryId', value)} />
           <InboxSelect label={t('Follow-up')} value={filters.followUp ?? ''} allLabel={t('All')} options={followUpOptions.map(([value, label]) => [value, t(label)])} onChange={value => changeFilter('followUp', value as ConversationFilters['followUp'])} />
-          <InboxSelect label={t('Tag')} value={filters.tag ?? ''} allLabel={t('All')} options={[...tagOptions]} onChange={value => changeFilter('tag', value)} />
+          <InboxSelect label={t('Tag')} value={filters.tag ?? ''} allLabel={t('All')} options={tagOptions} onChange={value => changeFilter('tag', value)} />
           <label className="omni-inbox__field"><span>{t('Custom tag')}</span>
             <input className="omni-inbox__input" value={customTagText} maxLength={120} placeholder={t('Exact name')}
               onChange={event => { setCustomTagText(event.target.value); setSelected(null); }} />
@@ -375,7 +418,7 @@ function ConversationInboxContent() {
       </section>
       <section className="omni-inbox__list" aria-label={t('Conversation results')}>
         {(loading || Boolean(page?.rows.length)) && <ConversationTable rows={page?.rows ?? []} loading={loading} catalogs={catalogs}
-          onSelect={(row, trigger) => { subjectButton.current = trigger; setSelected(row); }}
+          onSelect={selectConversation}
           onFilterTag={changeFilter} selectedId={selected?.id ?? null} />}
         {error && <InboxState title={t('Could not load conversations')}>
           <p className="omni-inbox__note">{error}</p><button type="button" className="omni-inbox__control" onClick={() => setListVersion(n => n + 1)}>{t('Retry')}</button>

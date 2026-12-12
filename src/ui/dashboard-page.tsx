@@ -1,53 +1,40 @@
 import { surface as ui } from './surface-tokens.ts';
 import { DashboardIcon } from './dashboard-icon.tsx';
 import { dashboardStyles } from './dashboard-styles.ts';
-import { ExplorationBar } from './dashboard-exploration-panel.tsx';
-import { activeViewPeriod, mergeExplorationFilters, withExploration, type ExplorationState, type ViewPeriod } from '../lib/dashboard-exploration.ts';
+import { DashboardViewer, useDashboardReader, NUMERIC, PERIOD_KEYS } from './dashboard-reader.tsx';
 import { changeWidgetGrouping, changeWidgetSource, createWidgetDraft, referenceDates } from '../lib/dashboard-widget-draft.ts';
 import { WidgetGallery, widgetTypes } from './dashboard-widget-gallery.tsx';
 import { AnalysisEditor, AppearanceEditor } from './dashboard-analysis-editor.tsx';
 import { DashboardLinkListEditor } from './dashboard-link-list-editor.tsx';
 import { DashboardTemplateReview } from './dashboard-template-review.tsx';
-import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
-import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
-import { appearanceWithDashboardTheme, dashboardAccentText, DEFAULT_DASHBOARD_ACCENT } from '../lib/dashboard-theme.ts';
+import { WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
+import { appearanceWithDashboardTheme } from '../lib/dashboard-theme.ts';
 import { DashboardConfirmation } from './dashboard-confirmation.tsx';
 import { DashboardPublishPanel } from './dashboard-publish-panel.tsx';
 import { DashboardCanvasControls, WidgetSizePicker } from './dashboard-canvas-controls.tsx';
 import {
-  canvasOrder, responsivePairs, resizeCanvasWidget, stepCanvasWidget, canvasActionAtCell, previewCanvasDrag,
+  resizeCanvasWidget, stepCanvasWidget, canvasActionAtCell, previewCanvasDrag,
   GRID_ROW_HEIGHT, GRID_GAP, POSITIONED_CANVAS_MIN_WIDTH, type CanvasAction,
 } from '../lib/dashboard-canvas.ts';
 import { exportDashboardTemplate, inspectDashboardTemplate, isDashboardTemplateBlocker } from '../lib/dashboard-template.ts';
 import { defaultAnalysisQuery, defaultAppearance, normalizeAppearance, safeDashboardUrl } from '../lib/dashboard-advanced-config.ts';
-import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
-import { createNativePlan, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { t, copyToClipboard, useColorScheme, useLocale, useLocation, useUserId } from 'twenty-sdk/front-component';
+import { t, copyToClipboard, useLocation, useUserId } from 'twenty-sdk/front-component';
 import { IDS } from '../constants/ids.ts';
 import {
   WIDGET_LABELS, PERIOD_LABELS, MAX_DASHBOARDS, MAX_WIDGETS, MAX_WIDGET_FILTERS,
-  createDashboard, dashboardLinkListProblem, defaultDashboard, isDataWidget, makeDashboardLink, newId, normalizeDashboard, periodFrom,
+  createDashboard, dashboardLinkListProblem, defaultDashboard, isDataWidget, makeDashboardLink, newId, normalizeDashboard,
   layoutDashboard, sizeWidgetDraft, createDraftHistory, applyDraftChange, undoDraft, redoDraft, GRID_COLUMNS, MAX_LAYOUT_ROWS,
-  type Source, type WidgetKind, type Dashboard, type DashboardWidget, type DashboardFilter, type Period, type StoredDashboard,
+  type Source, type WidgetKind, type Dashboard, type DashboardWidget, type DashboardFilter, type Period,
 } from '../lib/dashboard-model.ts';
-import { loadDashboards, persistDashboard, previousDefaultDashboards, saveDashboardWithDefaults, removeDashboard, migrateLegacyDashboards, importDashboard, exportDashboard, MAX_DASHBOARD_IMPORT_LENGTH } from '../lib/dashboard-store.ts';
-import { dashboardValues, fetchWorkspaceDataset, workspaceWidgetFields, type Dataset } from '../lib/dashboard-analytics.ts';
-import {
-  builtinDashboardCatalog, displayDashboardValue, fieldLabel, fieldOptions, loadDashboardCatalog, localizeDashboardCatalog,
-  type DashboardCatalog, type DashboardField, type DashboardSource,
-} from '../lib/dashboard-metadata.ts';
-import { readDashboardRequest, resolveDashboardSelection, getDashboardLink, type DashboardRequest } from '../lib/dashboard-links.ts';
+import { persistDashboard, previousDefaultDashboards, saveDashboardWithDefaults, removeDashboard, migrateLegacyDashboards, importDashboard, exportDashboard, MAX_DASHBOARD_IMPORT_LENGTH } from '../lib/dashboard-store.ts';
+import { dashboardValues } from '../lib/dashboard-analytics.ts';
+import { displayDashboardValue, fieldLabel, fieldOptions, type DashboardField } from '../lib/dashboard-metadata.ts';
+import { getDashboardLink } from '../lib/dashboard-links.ts';
 import { findStandalonePageLayoutId } from '../lib/admin-navigation.ts';
 import { canManageDashboardDefinitions } from '../lib/dashboard-access.ts';
-import { DashboardVisualization } from '../front-components/dashboard-visualization.tsx';
 
-
-const NO_FILTERS: ExplorationState['filters'] = [];
-const DEFAULT_PERIOD: Period = {key:'30d'};
-const PERIOD_KEYS=Object.keys(PERIOD_LABELS) as Period['key'][];
-const NUMERIC=['sum','avg','min','max','distinct'];
 const CALCULATIONS: Record<DashboardWidget['aggregation'], string> = {
   count: 'Count records', ratio: 'Percentage of records', distinct: 'Unique values',
   sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum',
@@ -61,8 +48,6 @@ const confirmationCopy = {
   template: {title:'Copy the portable template?',description:'The copy includes titles, labels, and text. Review the content before sharing it. Filters, percentage values, and links are omitted.',confirmLabel:'Copy template',cancelLabel:'Cancel'},
 } as const;
 type DashboardConfirmationAction = keyof typeof confirmationCopy;
-type SourceResult = { signature: string; data?: Dataset; error?: string };
-type NativeResult = { signature: string; result?: NativeDashboardResult; fallback?: boolean; error?: string };
 type FilterDraft = DashboardFilter & { index?: number };
 const emptyFilter: FilterDraft = { field: '', operator: 'eq', value: '' };
 const filterModes = [['eq', 'Include'], ['neq', 'Exclude']] as const;
@@ -70,26 +55,6 @@ const filterConditions = {
   array: { eq: 'Contains', neq: 'Does not contain' },
   scalar: { eq: 'Equals', neq: 'Does not equal' },
 };
-
-function widgetDataMessage(widget: DashboardWidget, source: DashboardSource | undefined): string | undefined {
-  if (!isDataWidget(widget.kind)) return undefined;
-  if (!source || workspaceWidgetFields(widget).some(key => !source.fields.has(key))) {
-    return t('You no longer have access to the object or one of its fields.');
-  }
-  if (widget.kind === 'line' || widget.kind === 'area' || widget.kind === 'hour' || widget.dateField) {
-    if (!referenceDates([...source.fields.values()], widget.kind).some(field => field.key === widget.dateField)) {
-      return widget.kind === 'hour' ? t('Select a date and time field.') : t('Select a reference date field.');
-    }
-  }
-  if (widget.kind === 'analysis') return validateAnalysis(widget.query??defaultAnalysisQuery(),source);
-  if (widget.kind === 'answers') return widget.groupBy ? undefined : t('Select the field whose responses you want to show.');
-  if (widget.aggregation === 'ratio' && (!widget.ratioField || !widget.ratioValue)) return t('Select the field and value for the percentage.');
-  if (widget.aggregation === 'distinct' && !widget.valueField) return t('Select a field to count its unique values.');
-  if (NUMERIC.includes(widget.aggregation) && widget.aggregation !== 'distinct' && !['number','rating'].includes(source.fields.get(widget.valueField)?.kind??'')) {
-    return t('Select a numeric field for this calculation.');
-  }
-  return undefined;
-}
 
 function widgetLinkProblem(widget:DashboardWidget):string|undefined {
   if(widget.kind==='links')return dashboardLinkListProblem(widget.links);
@@ -99,25 +64,13 @@ function widgetLinkProblem(widget:DashboardWidget):string|undefined {
 
 type DashboardPageProps = {
   embedded?: boolean;
-  mode?: 'viewer'|'studio';
+  mode: 'studio';
   enableLinks?: boolean;
   enableMigration?: boolean;
-  previewDashboard?: Dashboard;
-  viewerRequest?: DashboardRequest;
 };
 
-/** Published links and draft previews share the same reader, not the editor. */
-export function DashboardViewer({previewDashboard,embedded=false}: Pick<DashboardPageProps,'previewDashboard'|'embedded'> = {}){
-  const location=useLocation();
-  const request=readDashboardRequest(location?.search??'');
-  const key=previewDashboard?'preview:'+previewDashboard.id:request.kind==='dashboard'?request.id:request.kind;
-  return <Dashboards key={key} mode="viewer" embedded={embedded} previewDashboard={previewDashboard} viewerRequest={request}/>;
-}
-
-export function Dashboards(props:DashboardPageProps = {}){
-  return <WorkspaceAppearanceBoundary>
-    {props.mode==='studio'?<DashboardStudioAccess {...props}/>:<DashboardWorkspace {...props} mode="viewer"/>}
-  </WorkspaceAppearanceBoundary>;
+export function Dashboards(props:DashboardPageProps){
+  return <WorkspaceAppearanceBoundary><DashboardStudioAccess {...props}/></WorkspaceAppearanceBoundary>;
 }
 
 function DashboardStudioAccess(props:DashboardPageProps){
@@ -133,7 +86,7 @@ function DashboardStudioAccess(props:DashboardPageProps){
     }).catch(()=>{if(live)setCheck({userId,status:'failed'});});
     return()=>{live=false;};
   },[userId,attempt]);
-  if(status==='allowed')return <DashboardWorkspace key={userId} {...props} mode="studio" previewDashboard={undefined}/>;
+  if(status==='allowed')return <DashboardWorkspace key={userId} {...props}/>;
   return <section aria-label={t('Dashboard Studio permissions')} style={{padding:16}}>
     {status==='loading'?<p role="status">{t('Checking dashboard permissions…')}</p>:status==='denied'
       ?<p role="alert">{t('Dashboard Studio requires the Applications permission and read and write access to Support Dashboards.')}</p>
@@ -141,13 +94,8 @@ function DashboardStudioAccess(props:DashboardPageProps){
   </section>;
 }
 
-function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = false, enableMigration = false, previewDashboard, viewerRequest }: DashboardPageProps) {
-  const isStudio=mode==='studio';
-  const dark=useColorScheme()==='dark';
-  const theme=useWorkspaceAppearance()?.theme;
-  const locale=useLocale();
+function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigration = false }: DashboardPageProps) {
   const location=useLocation();
-  const request: DashboardRequest = viewerRequest ?? { kind: 'list' };
   const gridRef=useRef<HTMLDivElement|null>(null);
   const observedGridWidth=useRef(0);
   const suppressClick=useRef<{id:string;until:number}|null>(null);
@@ -156,8 +104,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const pendingGesture=useRef<GesturePreview|null>(null);
   const [gesturePreview,setGesturePreview]=useState<GesturePreview|null>(null);
   const [libraryOpen,setLibraryOpen]=useState(false);
-  const [stored,setStored]=useState<StoredDashboard[]>([]);
-  const [active,setActive]=useState('');
   const [history,setHistory]=useState(()=>createDraftHistory(null));
   const draft=history.present;
   function setDraft(value:Dashboard|null){setHistory(createDraftHistory(value));}
@@ -197,8 +143,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const [editorTab,setEditorTab]=useState<'data'|'appearance'|'layout'>('data');
   const [mobilePanel,setMobilePanel]=useState<'fields'|'preview'>('fields');
   const [previewWidth,setPreviewWidth]=useState<'canvas'|'wide'|'compact'>('canvas');
-  const [loading,setLoading]=useState(!previewDashboard);
-  const [loadError,setLoadError]=useState('');
   const [previewing,setPreviewing]=useState(false);
   const [confirmation,setConfirmation]=useState<{action:DashboardConfirmationAction;id:string}|null>(null);
   const commandButton=useRef<HTMLButtonElement>(null);
@@ -223,12 +167,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     return ()=>{active=false;observer.disconnect();};
   },[editing,previewing,confirmation,editingWidget,libraryOpen]);
   const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
   const [feedback,setFeedback]=useState('');
-  const [reload,setReload]=useState(0);
-  const [catalogState,setCatalogState]=useState<{ catalog: DashboardCatalog; fallback?: boolean } | null>(null);
-  const [sourceResults,setSourceResults]=useState<Partial<Record<Source,SourceResult>>>({});
-  const [nativeResults,setNativeResults]=useState<Record<string,NativeResult>>({});
   const [importOpen,setImportOpen]=useState(false);
   const [importJson,setImportJson]=useState('');
   const [importCandidate,setImportCandidate]=useState<Dashboard|null>(null);
@@ -236,185 +175,30 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
   const [publishId,setPublishId]=useState<string|null>(null);
   const [toolsOpen,setToolsOpen]=useState(false);
   const [addSource,setAddSource]=useState<Source>('');
-  const [exploration,setExploration]=useState<ExplorationState>({dashboardId:'',filters:[]});
-  const [viewPeriod,setViewPeriod]=useState<ViewPeriod>();
-  const [viewComparison,setViewComparison]=useState<{dashboardId:string;enabled:boolean}>();
-
   const [filterDraft, setFilterDraft] = useState<FilterDraft>(emptyFilter);
   const filterModeName = useId();
 
-  const canvasColor = dark ? '#1B222B' : '#F4F6F9';
-  const bg = embedded ? `var(--omni-canvas, ${canvasColor})` : canvasColor;
-  const surface=dark?'#222B36':'#FFFFFF';
-  const fg=dark?'#EDF2F8':'#18283B';
-  const muted=dark?'#ACB9CB':'#52647A';
-  const border=dark?'#3A4758':'#DDE4ED';
-  const selection=resolveDashboardSelection(stored.map(row=>row.dashboard.id),request,active);
-  const selected=stored.find(d=>d.dashboard.id===selection)??null;
-  const dashboard=previewDashboard??(isStudio?draft??selected?.dashboard??null:loading||loadError?null:selected?.dashboard??null);
-  const accent=theme?.accent??DEFAULT_DASHBOARD_ACCENT;
-  const accentInk=theme?.accent?workspaceAccentStyles(accent,surface).ink:dark?'#9ABAF9':accent;
-  const basic={fontFamily:'inherit',color:fg};
-  const btn = {
-    ...basic, background: surface, border: '1px solid ' + border, borderRadius: ui.controlRadius,
-    padding: ui.buttonPadding, minHeight: `var(--omni-control-height, ${ui.controlHeight}px)`, fontSize: 13, lineHeight: '18px',
-    fontWeight: 550, cursor: 'pointer', boxSizing: 'border-box' as const, maxWidth: '100%',
-  };
-  const primary={...btn,background:accent,borderColor:accent,color:dashboardAccentText(accent)};
-  const field = { ...btn, width: '100%', minWidth: 0, padding: ui.fieldPadding, fontWeight: 450, cursor: 'auto' };
-  const card = { background: surface, border: '1px solid '+border, borderRadius: ui.panelRadius,
-    padding: 16, minWidth: 0, boxSizing: 'border-box' as const };
-  const showPublication=Boolean(isStudio&&enableLinks&&dashboard&&selected?.storage==='dedicated'&&!editing&&!loading&&!loadError&&publishId===dashboard.id);
-  const linkedUnavailable=!isStudio&&!previewDashboard&&request.kind!=='list'&&!dashboard&&!loading&&!loadError;
   const widget=widgetSession?.widget??null;
+  const {
+    canvasWidgets,pairs,selection,selected,stored,setStored,setActive,dashboard,loading,loadError,
+    errors,error,setError,resetData,catalogState,catalog,sourceResults,queryPeriod,clearExploration,
+    setViewPeriod,setViewComparison,setExploration,renderChart,renderContext,renderWidgetTitle,
+    tileStyle,textScrollProps,pageStyle,dark,theme,locale,basic,accent,accentInk,muted,border,btn,primary,field,card,
+  }=useDashboardReader({embedded,studio:{
+    draft,editing,previewing,widget,filterField:filterDraft.field,onPeriod:period=>mutate(d=>({...d,period})),
+  }});
+  const showPublication=Boolean(enableLinks&&dashboard&&selected?.storage==='dedicated'&&!editing&&!loading&&!loadError&&publishId===dashboard.id);
   const linkProblem=widget?widgetLinkProblem(widget):undefined;
-  const canvas=useMemo(()=>dashboard?layoutDashboard(dashboard):null,[dashboard]);
-  const canvasWidgets=useMemo(()=>canvas?canvasOrder(canvas.widgets):[],[canvas]);
-  const pairs=useMemo(()=>responsivePairs(canvasWidgets),[canvasWidgets]);
   const canvasBottom=canvasWidgets.reduce((bottom,w)=>Math.max(bottom,w.position!.y+w.height),0);
   const dirty=Boolean(editing&&draft&&(history.initial!==draft||!stored.some(row=>row.dashboard.id===draft.id)||previousDefaultDashboards(draft,stored).length>0));
   const pendingPositions=gesturePreview?new Map(gesturePreview.layout.widgets.map(item=>[item.id,item])):undefined;
   const positionTool=canvasWidgets.find(item=>item.id===canvasControls?.id);
-  const rawCatalog = catalogState?.catalog ?? builtinDashboardCatalog;
-  const catalog = useMemo(() => localizeDashboardCatalog(rawCatalog), [rawCatalog, locale]);
   const availableSources = useMemo(()=>[...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, locale)),[catalog,locale]);
   const dashboardSource = dashboard?.widgets.find(item => isDataWidget(item.kind) && catalog.has(item.source))?.source;
   const addSourceKey = [addSource, dashboardSource, 'supportCases'].find(key => key && catalog.has(key)) ?? availableSources[0]?.key ?? '';
-  const sessionFilters=!editing&&exploration.dashboardId===dashboard?.id?exploration.filters:NO_FILTERS;
-  const temporaryPeriod=activeViewPeriod(dashboard,viewPeriod,editing);
-  const queryPeriod:Period=temporaryPeriod?.period??dashboard?.period??DEFAULT_PERIOD;
-  const comparisons=(!editing&&viewComparison?.dashboardId===dashboard?.id)?viewComparison?.enabled:undefined;
-  const comparable=dashboard?.widgets.filter(item=>item.dateField
-    &&['kpi','line','area','hour','bar','table','donut'].includes(item.kind)
-    &&(item.periodOverride??queryPeriod).key!=='all')??[];
-  const anyComparison=comparisons??comparable.some(item=>item.compare);
-  const effectiveWidgets=useMemo(()=>(previewing?[]:widget?[widget]:dashboard?.widgets??[]).map(item=>{
-    const filtered=withExploration(item,sessionFilters);
-    if(comparisons===undefined||!item.dateField||!isDataWidget(item.kind)||item.kind==='analysis'||item.kind==='answers')return filtered;
-    return item.compare===comparisons?filtered:{...filtered,compare:comparisons};
-  }),[previewing,widget,dashboard?.widgets,sessionFilters,comparisons]);
-  const canExplore=Boolean(catalogState&&!catalogState.fallback&&!editing);
-  const panelTheme={button:btn,field,muted};
-  const chartActions=useMemo(()=>{
-    const actions=new Map<Source,{filter:(filters:DashboardFilter[])=>void}>();
-    if(canExplore&&dashboard)for(const source of new Set(dashboard.widgets.filter(item=>isDataWidget(item.kind)).map(item=>item.source))){
-      actions.set(source,{filter:filters=>{applyExploration(source,filters);}});
-    }
-    return actions;
-  },[canExplore,catalog,dashboard,sessionFilters]);
-  const nativePlans=useMemo(()=>{
-    const plans=new Map<string,NativePlan>();
-    if(catalogState&&!catalogState.fallback)for(const item of effectiveWidgets){
-      if(!isDataWidget(item.kind))continue;
-      const source=catalog.get(item.source);
-      if(!source||widgetDataMessage(item,source))continue;
-      const plan=createNativePlan(source,item,queryPeriod as Period);
-      if(plan)plans.set(item.id, { ...plan, signature: JSON.stringify([locale, plan.signature]) });
-    }
-    return plans;
-  },[catalogState,catalog,effectiveWidgets,queryPeriod,locale]);
-  const nativeSignature=useMemo(()=>JSON.stringify([...nativePlans].map(([id,plan])=>[id,plan.signature])),[nativePlans]);
-  const queries=useMemo(()=>{
-    const fieldsBySource = new Map<Source, Set<string>>();
-    for (const item of effectiveWidgets) {
-      if (!catalogState || catalogState.fallback || !isDataWidget(item.kind)) continue;
-      const plan=nativePlans.get(item.id),result=nativeResults[item.id];
-      if(plan&&!(result?.signature===plan.signature&&result.fallback))continue;
-      const source = catalog.get(item.source);
-      const keys = workspaceWidgetFields(item);
-      if (!source || keys.some(key => !source.fields.has(key))) continue;
-      const fields = fieldsBySource.get(item.source) ?? new Set<string>();
-      keys.forEach(key => fields.add(key));
-      if (item.id === editingWidget && source.fields.has(filterDraft.field)) fields.add(filterDraft.field);
-      fieldsBySource.set(item.source, fields);
-    }
-    return [...fieldsBySource].map(([source,keys]) => {
-      const fields = [...keys].sort();
-      return { source, fields, signature: JSON.stringify([locale, fields]) };
-    });
-  },[effectiveWidgets,catalogState,catalog,nativePlans,nativeResults,editingWidget,filterDraft.field,locale]);
-  const sourceSignature = useMemo(()=>JSON.stringify(queries.map(({source,signature}) => [source,signature]).sort()),[queries]);
-
-  useEffect(()=>{
-    if(previewDashboard)return;
-    let live=true;
-    setLoading(true);setLoadError('');setError('');
-    void loadDashboards(new RestApiClient(),{includeLegacy: isStudio}).then(rows=>{
-      if(!live)return;
-      setStored(rows);
-      setActive(current=>rows.some(row=>row.dashboard.id===current)?current:rows[0]?.dashboard.id??'');
-    }).catch(()=>{if(live){setStored([]);setLoadError(t('Could not load dashboards. Check your access to Support Dashboards and try again.'));}})
-      .finally(()=>{if(live)setLoading(false);});
-    return()=>{live=false;};
-  },[reload,isStudio,previewDashboard]);
-
-  useEffect(() => {
-    let live = true;
-    void loadDashboardCatalog().then(next => {
-      if (live) setCatalogState({ catalog: next });
-    }).catch(() => {
-      if (live) setCatalogState({ catalog: builtinDashboardCatalog, fallback: true });
-    });
-    return () => { live = false; };
-  }, [reload]);
-
-  // A small bounded queue shares identical native requests within this batch.
-  // Old responses cannot update the active dashboard after a query or catalog change.
-  useEffect(()=>{
-    if(!catalogState||catalogState.fallback)return;
-    const signal={cancelled:false};
-    const api=new RestApiClient();
-    const cache=new Map<string,Promise<unknown>>();
-    const pending=[...nativePlans].filter(([id,plan])=>nativeResults[id]?.signature!==plan.signature);
-    async function worker(){
-      while(!signal.cancelled&&pending.length){
-        const next=pending.shift();if(!next)return;
-        const [id,plan]=next;
-        try{
-          const result=await plan.execute(api,signal,cache);
-          if(!signal.cancelled)setNativeResults(prev=>({...prev,[id]:{signature:plan.signature,result}}));
-        }catch(error){
-          if(signal.cancelled)return;
-          const status=error&&typeof error==='object'&&'status' in error?error.status:undefined;
-          // Authorization errors are not an invitation to try a different identity.
-          const blocked=status===401||status===403;
-          setNativeResults(prev=>({...prev,[id]:{signature:plan.signature,...(blocked?{error:t('You don\'t have permission to query this data.')}:{fallback:true})}}));
-        }
-      }
-    }
-    void Promise.all(Array.from({length:Math.min(3,pending.length)},()=>worker()));
-    return()=>{signal.cancelled=true;};
-  },[nativeSignature,catalogState]);
-
-  useEffect(()=>{
-    if (!catalogState || catalogState.fallback) return;
-    const signal={cancelled:false};
-    const api=new RestApiClient();
-    for(const {source,fields,signature} of queries){
-      const definition = catalog.get(source);
-      if (!definition || sourceResults[source]?.signature === signature) continue;
-      void fetchWorkspaceDataset(definition,fields,api,signal).then(data=>{
-        if(!signal.cancelled)setSourceResults(prev=>({...prev,[source]:{ signature,data }}));
-      }).catch(()=>{
-        if(!signal.cancelled)setSourceResults(prev=>({...prev,[source]:{ signature,error:(t('Could not query') + ' ')+definition.label+'. ' + t('Try refreshing the data.') }}));
-      });
-    }
-    return()=>{signal.cancelled=true;};
-  },[sourceSignature,catalogState]);
-
-  function clearExploration(){setExploration({dashboardId:dashboard?.id??'',filters:[]});}
-  function applyExploration(source:string,filters:DashboardFilter[]):boolean{
-    if(!canExplore||!dashboard)return false;
-    try{const next=mergeExplorationFilters(sessionFilters,source,filters,catalog,dashboard);setExploration({dashboardId:dashboard.id,filters:next});setError('');return true;}
-    catch{setError(t('Could not apply the filter. Check the available fields and the limit of eight filters.'));return false;}
-  }
-  function changePeriod(period:Period){
-    if(!dashboard)return;
-    if(editing)mutate(d=>({...d,period}));else setViewPeriod({dashboardId:dashboard.id,period});
-  }
 
   function startEdit(){
-    if(!isStudio||!dashboard||busy)return;
+    if(!dashboard||busy)return;
     clearExploration();setViewPeriod(undefined);setPublishId(null);
     setToolsOpen(false);setAddSource('');setDraft(dashboard);
     setEditing(true);setWidgetSession(null);setLibraryOpen(false);setFeedback('');setError('');
@@ -424,7 +208,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     setToolsOpen(false);setDraft(null);setEditing(false);setWidgetSession(null);setLibraryOpen(false);setError('');
   }
   function cancelEdit(){
-    if(!isStudio||!draft||busy)return;
+    if(!draft||busy)return;
     if(dirty)setConfirmation({action:'discard',id:draft.id});
     else closeDraft();
   }
@@ -433,7 +217,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     setConfirmation(null);
   }
   function confirmCommand(){
-    if(!isStudio||!confirmation||dashboard?.id!==confirmation.id||busy)return;
+    if(!confirmation||dashboard?.id!==confirmation.id||busy)return;
     const {action}=confirmation;
     setConfirmation(null);
     if(action==='discard')closeDraft();
@@ -441,11 +225,11 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     else void copyTemplate();
   }
   function mutate(updater:(d:Dashboard)=>Dashboard){
-    if(!isStudio||!editing||busy)return;
+    if(!editing||busy)return;
     setHistory(previous=>applyDraftChange(previous,updater));
   }
   function changeHistory(direction:'undo'|'redo'){
-    if(!isStudio||!editing||busy)return;
+    if(!editing||busy)return;
     clearGesture();setFilterDraft(emptyFilter);
     setHistory(previous=>direction==='undo'?undoDraft(previous):redoDraft(previous));
   }
@@ -478,7 +262,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     gesture.current=null;pendingGesture.current=null;setGesturePreview(null);setCanvasControls(null);
   }
   function startGesture(event:ReactPointerEvent<HTMLButtonElement>,id:string,mode:CanvasAction){
-    if(!isStudio||!editing||!draft||busy||gesture.current||event.button!==0||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return;
+    if(!editing||!draft||busy||gesture.current||event.button!==0||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return;
     let width=observedGridWidth.current;
     if(!(width>0)){
       // ResizeObserver is asynchronous in Twenty. Some hosts also expose the cached offset width.
@@ -547,7 +331,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     return true;
   }
   async function copyDashboardLink(){
-    if(!isStudio||!dashboard||!enableLinks||editing||!selected||selected.storage!=='dedicated')return;
+    if(!dashboard||!enableLinks||editing||!selected||selected.storage!=='dedicated')return;
     const id=dashboard.id;
     let url:string|null=null;
     try{
@@ -561,17 +345,17 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     }catch{setError(url?t('Could not copy the link. Select the link in the field below.'):t('Could not generate the view link. Make sure the dashboards page is installed.'));}
   }
   async function migrateLegacy(){
-    if(!isStudio||!enableMigration||busy||editing)return;
+    if(!enableMigration||busy||editing)return;
     setBusy(true);setError('');setFeedback('');
     try{
       const count=await migrateLegacyDashboards(new RestApiClient());
       setFeedback(count?t('Dashboards migrated: {count}. The originals were kept.', { count }):t('No dashboards are pending migration.'));
-      setReload(n=>n+1);
+      resetData();
     }catch{setError(t('Could not migrate dashboards. The legacy records are still available. Check your permissions and try again.'));}
     finally{setBusy(false);}
   }
   async function save(){
-    if(!isStudio||!editing||!draft||busy||widgetSession)return;
+    if(!editing||!draft||busy||widgetSession)return;
     clearGesture();
     for(const item of draft.widgets){
       const problem=widgetLinkProblem(item);
@@ -607,14 +391,14 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     finally{setBusy(false);}
   }
   async function createNew(copy=false){
-    if(!isStudio||editing||busy||loading||loadError)return;
+    if(editing||busy||loading||loadError)return;
     if(stored.length>=MAX_DASHBOARDS)return setError(t('Up to 30 dashboards per workspace.'));
     const next=copy&&dashboard?{...dashboard,id:newId(),title:dashboard.title+(' ' + t('(copy)')),isDefault:false,
       widgets:dashboard.widgets.map(w=>({...w,id:newId()}))}:createDashboard();
     setToolsOpen(false);setAddSource('');setActive(next.id);setDraft(next);setEditing(true);setWidgetSession(null);setLibraryOpen(true);setError('');setFeedback('');
   }
   async function archive(){
-    if(!isStudio||editing||!selected?.settingId||busy)return;
+    if(editing||!selected?.settingId||busy)return;
     setBusy(true);setError('');
     try{
       const api=new RestApiClient();
@@ -627,7 +411,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     finally{setBusy(false);}
   }
   function importConfig(){
-    if(!isStudio||editing||busy||loading||loadError)return;
+    if(editing||busy||loading||loadError)return;
     try{
       if(stored.length>=MAX_DASHBOARDS)throw Error('limit');
       const next=importDashboard(importJson);
@@ -639,18 +423,18 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     }
   }
   function confirmImport(){
-    if(!isStudio||editing||busy||!importCandidate||!catalogState||catalogState.fallback||stored.length>=MAX_DASHBOARDS)return;
+    if(editing||busy||!importCandidate||!catalogState||catalogState.fallback||stored.length>=MAX_DASHBOARDS)return;
     if(inspectDashboardTemplate(importCandidate,catalogState.catalog).some(isDashboardTemplateBlocker))return;
     setDraft(importCandidate);setActive(importCandidate.id);setEditing(true);setWidgetSession(null);setLibraryOpen(false);
     setImportCandidate(null);setImportOpen(false);setImportJson('');setError('');
   }
   async function copyTemplate(){
-    if(!isStudio||!dashboard)return;
+    if(!dashboard)return;
     try{await copyToClipboard(exportDashboardTemplate(dashboard));setFeedback(t('Template copied. Import the JSON into the target workspace.'));}
     catch{setError(t('Could not copy the template. Check its size and your clipboard permissions.'));}
   }
   async function copyConfig(){
-    if(!isStudio||!dashboard)return;
+    if(!dashboard)return;
     try{
       await copyToClipboard(exportDashboard(dashboard));
       setFeedback(t('JSON configuration copied to the clipboard.'));
@@ -660,34 +444,14 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
         :t('Could not copy the JSON. Check your clipboard permissions.'));
     }
   }
-  function resetData(){
-    setSourceResults({});setNativeResults({});setCatalogState(null);setReload(n=>n+1);
-  }
   function addWidget(kind:WidgetKind){
-    if(!isStudio||!editing||!draft||busy)return;
+    if(!editing||!draft||busy)return;
     if(draft.widgets.length>=MAX_WIDGETS)return setError(t('Up to 36 widgets per dashboard.'));
     const source = catalog.get(addSourceKey);
     const next=createWidgetDraft(kind,source);
     setFilterDraft(emptyFilter);
     setPreviewWidth('canvas');setWidgetSession({widget:next,adding:true});setEditorTab('data');setMobilePanel('fields');setLibraryOpen(false);
   }
-  function renderChart(original:DashboardWidget){
-    const w=effectiveWidgets.find(item=>item.id===original.id)??original;
-    const source = catalogState?.catalog.get(w.source);
-    const query = queries.find(item => item.source === w.source);
-    const result = sourceResults[w.source];
-    const current = query && result?.signature === query.signature ? result : undefined;
-    const message = catalogState?.fallback
-      ? t('Could not check data permissions. Select Refresh data.')
-      : catalogState ? widgetDataMessage(w, source) : undefined;
-    const plan=nativePlans.get(w.id),saved=nativeResults[w.id];
-    const native=plan&&saved?.signature===plan.signature?saved:undefined;
-    const useRecords=!plan||native?.fallback;
-    return <DashboardVisualization widget={w} theme={theme} period={queryPeriod}
-      native={native?.result} data={useRecords?current?.data:undefined} sourceError={message??native?.error??(useRecords?current?.error:undefined)} dark={dark}
-      actions={chartActions.get(w.source)}/>;
-  }
-
   function widgetEditor(w:DashboardWidget){
     function change<K extends keyof DashboardWidget>(name:K,value:DashboardWidget[K]) {
       if(name==='position')setWidgetSession(session=>session&&{...session,sizePreview:undefined});
@@ -899,37 +663,9 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     </section>;
   }
 
-  // Plain text has no focusable mark or link to bring a scrollable tile into keyboard reach.
-  function textScrollProps(w: DashboardWidget) {
-    return w.kind === 'text' ? { role: 'group', tabIndex: 0, 'aria-label': w.title } : {};
-  }
-  function tileStyle(w:DashboardWidget){
-    const appearance=normalizeAppearance(w.appearance);
-    return {...card,background:appearance.background||surface,color:appearance.foreground||fg,borderColor:appearance.borderColor||border,
-      ['--omni-foreground' as string]:appearance.foreground||fg,
-      ['--omni-panel' as string]:appearance.background||surface,
-      ['--omni-widget-rows' as string]:w.height,
-      ['--omni-tile-padding' as string]:appearance.padding+'px',
-      ['--omni-muted' as string]:appearance.foreground||muted,
-      borderRadius:appearance.radius,padding:0,
-      display:'flex',flexDirection:'column' as const,
-      minWidth:0,position:'relative' as const,overflow:'hidden'};
-  }
-  function renderWidgetTitle(w:DashboardWidget){
-    const appearance=normalizeAppearance(w.appearance);
-    const title = appearance.showTitle ? w.title : '';
-    const subtitle = appearance.visibility?.subtitle !== false ? appearance.subtitle : '';
-    if (!title && !subtitle) return null;
-    return <div className="omni-dashboard__tile-heading" style={{fontSize:`min(${appearance.titleSize+1}px, max(14px, 7cqi))`,flex:'0 0 auto',minWidth:0,
-      overflowWrap:'anywhere',textAlign:appearance.alignment}}>
-      {title}
-      {subtitle&&<div style={{fontSize:12,fontWeight:400,marginTop:title?4:0,color:appearance.foreground||muted}}>{subtitle}</div>}
-    </div>;
-  }
-
   const previewTitle = widget ? renderWidgetTitle(widget) : null;
-  const pendingCommand=isStudio&&dashboard&&confirmation?.id===dashboard.id?confirmation:null;
-  if(isStudio&&previewing&&dashboard)return <div style={{...basic,minWidth:0}}>
+  const pendingCommand=dashboard&&confirmation?.id===dashboard.id?confirmation:null;
+  if(previewing&&dashboard)return <div style={{...basic,minWidth:0}}>
     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap',paddingBlock:12,paddingInline:embedded?0:ui.pagePadding,borderBottom:'1px solid '+border,marginBottom:embedded?16:0,overflowWrap:'anywhere'}}>
       <div><strong style={{fontSize:13}}>{t('Customer view')}</strong><p style={{fontSize:12,color:muted,margin:'4px 0 0'}}>{t('Preview using your current session permissions. Save or publish changes from the editor.')}</p></div>
       <button type="button" style={btn} onClick={()=>setPreviewing(false)}>{t('Back to Studio')}</button>
@@ -937,14 +673,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     <DashboardViewer previewDashboard={dashboard} embedded={embedded}/>
   </div>;
 
-  return <div className="omni-dashboard" style={{ ...basic, colorScheme:dark?'dark':'light',
-    ['--omni-danger' as string]: dark ? '#FFA2A2' : '#AA2E40',
-    ['--omni-rule' as string]: border, ['--omni-accent' as string]: accentInk, accentColor: theme?.accent,
-    ['--omni-muted' as string]: muted, ['--omni-panel' as string]: surface,
-    ['--omni-bg' as string]: bg, ['--omni-foreground' as string]: fg,
-    background: bg, padding: embedded ? 0 : ui.pagePadding, minHeight: '100%', minWidth: 0,
-    display: 'flex', flexDirection: 'column', gap: ui.gap,
-  }}>
+  return <div className="omni-dashboard" style={pageStyle}>
     <style>{dashboardStyles}</style>
     <div hidden={!pendingCommand} style={{display:pendingCommand?'block':'none'}}>
       {pendingCommand&&<DashboardConfirmation title={t(confirmationCopy[pendingCommand.action].title)}
@@ -954,7 +683,7 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
     </div>
     <div hidden={Boolean(pendingCommand)} style={{display:pendingCommand?'none':'contents'}}>
     <div hidden={Boolean(widget)} style={{display:widget?'none':'contents'}}>
-    <header className="omni-dashboard__toolbar" data-editing={editing?'true':'false'} data-studio={isStudio?'true':'false'}>
+    <header className="omni-dashboard__toolbar" data-editing={editing?'true':'false'} data-studio="true">
       <div className="omni-dashboard__title">
         <h1>{dashboard?.title||t('Dashboards')}</h1>
         {editing&&<span role="status" style={{fontSize:12,color:muted}}>{dirty?t('Unsaved changes'):t('Saved')}</span>}
@@ -972,35 +701,19 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
           <button type="button" ref={commandButton} style={btn} onClick={cancelEdit} disabled={busy}>{t('Exit')}</button>
           <button type="button" style={primary} onClick={()=>void save()} disabled={busy||!dirty}>{busy?t('Saving…'):t('Save changes')}</button>
         </>:<>
-          {isStudio&&<button type="button" ref={commandButton} style={btn} aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}>{t('Options')}</button>}
-          {isStudio&&<button type="button" style={primary} onClick={dashboard?startEdit:()=>void createNew()} disabled={loading||busy||!!loadError}><DashboardIcon name={dashboard?'edit':'add'}/>{dashboard?t('Edit layout'):t('Create dashboard')}</button>}
+          <button type="button" ref={commandButton} style={btn} aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}>{t('Options')}</button>
+          <button type="button" style={primary} onClick={dashboard?startEdit:()=>void createNew()} disabled={loading||busy||!!loadError}><DashboardIcon name={dashboard?'edit':'add'}/>{dashboard?t('Edit layout'):t('Create dashboard')}</button>
         </>}
       </div>
-      {dashboard&&!libraryOpen&&<div className="omni-dashboard__context" data-reset={temporaryPeriod?'true':'false'}>
-        <label className="omni-dashboard__period"><DashboardIcon name="calendar"/>
-          <select aria-label={t('Period')} value={queryPeriod.key} onChange={e=>changePeriod(periodFrom({key:e.target.value,start:queryPeriod.start,end:queryPeriod.end}))}>{PERIOD_KEYS.map(k=><option key={k} value={k}>{t(PERIOD_LABELS[k])}</option>)}</select>
-          <DashboardIcon name="down"/>
-        </label>
-        {queryPeriod.key==='custom'&&<>
-          <label className="omni-dashboard__date">{t('From')}<input type="date" style={field} value={queryPeriod.start??''} onChange={e=>changePeriod({key:'custom',start:e.target.value,end:queryPeriod.end})}/></label>
-          <label className="omni-dashboard__date">{t('To')}<input type="date" style={field} min={queryPeriod.start} value={queryPeriod.end??''} onChange={e=>changePeriod({key:'custom',start:queryPeriod.start,end:e.target.value})}/></label>
-        </>}
-        {temporaryPeriod&&<button style={btn} onClick={()=>setViewPeriod(undefined)}>{t('Reset period')}</button>}
-        {!editing&&comparable.length>0&&<button type="button" className="omni-dashboard__compare-toggle"
-          style={btn} aria-pressed={anyComparison}
-          onClick={()=>setViewComparison({dashboardId:dashboard.id,enabled:!anyComparison})}><DashboardIcon name="compare"/>{t('Compare')}</button>}
-        {isStudio&&<button type="button" style={btn} disabled={busy||loading} onClick={()=>{clearGesture();setPreviewing(true);}}>{t('Customer view')}</button>}
-        {!editing&&<ExplorationBar key={dashboard.id} dashboard={dashboard} catalog={catalog} filters={sessionFilters} theme={panelTheme} disabled={!canExplore} onApply={applyExploration} onRemove={index=>setExploration({dashboardId:dashboard.id,filters:sessionFilters.filter((_,i)=>i!==index)})} onClear={clearExploration}>
-          <button style={btn} onClick={resetData}><DashboardIcon name="refresh"/>{t('Refresh data')}</button>
-        </ExplorationBar>}
-      </div>}
+      {!libraryOpen&&renderContext(
+        <button type="button" style={btn} disabled={busy||loading} onClick={()=>{clearGesture();setPreviewing(true);}}>{t('Customer view')}</button>
+      )}
     </header>
-    {loadError&&<div role="alert" style={{...card,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',fontSize:13}}>{loadError}<button type="button" style={btn} onClick={resetData}>{t('Retry')}</button></div>}
-    {error&&<div role="alert" style={{padding:12,borderRadius:8,border:'1px solid var(--omni-danger)',color:'var(--omni-danger)',fontSize:13}}>{error}</div>}
+    {errors}
     {editing&&catalogState?.fallback&&<p role="status" style={{fontSize:12,color:muted}}>{t('Could not check catalog permissions. You can review the configuration. To query the data, first refresh the catalog successfully.')}</p>}
     {feedback&&<div role="status" style={{fontSize:12,color:muted}}>{feedback}</div>}
     <div hidden={!toolsOpen} style={{display:toolsOpen?'block':'none'}}>
-      {isStudio&&toolsOpen&&<section className="omni-dashboard__options" aria-label={editing?t('Dashboard settings'):t('Dashboard options')} style={card}>
+      {toolsOpen&&<section className="omni-dashboard__options" aria-label={editing?t('Dashboard settings'):t('Dashboard options')} style={card}>
         {editing&&dashboard?<>
           <label style={{fontSize:12,flex:'1 1 180px'}}>{t('Dashboard title')}<input style={field} value={dashboard.title} maxLength={90} onChange={e=>mutate(d=>({...d,title:e.target.value}))}/></label>
           <label style={{fontSize:12,flex:'2 1 240px'}}>{t('Description')}<input style={field} value={dashboard.description} maxLength={240} onChange={e=>mutate(d=>({...d,description:e.target.value}))}/></label>
@@ -1012,7 +725,6 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
             </select>
           </label>}
           <div onClick={()=>setToolsOpen(false)} className="omni-dashboard__option-actions">
-          {isStudio&&<>
             <button style={btn} onClick={()=>void createNew()} disabled={editing||loading||busy||!!loadError}>{t('New dashboard')}</button>
             <button style={btn} onClick={()=>void createNew(true)} disabled={editing||!dashboard||busy||loading||!!loadError}>{t('Duplicate')}</button>
             <button style={btn} onClick={()=>dashboard&&setConfirmation({action:'archive',id:dashboard.id})} disabled={editing||!selected||!selected.settingId||busy||loading||!!loadError}>{t('Archive')}</button>
@@ -1022,22 +734,21 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
             {enableLinks&&<button style={primary} type="button" aria-expanded={publishId===dashboard?.id} onClick={()=>{if(dashboard){setLinkHelp(null);setImportOpen(false);setPublishId(current=>current===dashboard.id?null:dashboard.id);}}} disabled={!dashboard||editing||busy||loading||!!loadError||selected?.storage!=='dedicated'}>{t('Publish to menu')}</button>}
             {enableLinks&&<button style={btn} onClick={()=>{setPublishId(null);void copyDashboardLink();}} disabled={!dashboard||editing||busy||selected?.storage!=='dedicated'}>{t('Copy view link')}</button>}
             <button style={btn} onClick={()=>{setPublishId(null);setImportCandidate(null);setImportOpen(v=>!v);}} disabled={editing||loading||busy||!!loadError}>{t('Import')}</button>
-          </>}
         </div></>}
       </section>}
     </div>
-    {isStudio&&enableLinks&&<div hidden={!showPublication} style={{display:showPublication?'contents':'none'}}>
+    {enableLinks&&<div hidden={!showPublication} style={{display:showPublication?'contents':'none'}}>
       {/* Keep the panel in its own host element so Twenty removes its only child when Studio closes it. */}
       {showPublication&&dashboard&&<DashboardPublishPanel key={dashboard.id} dashboard={dashboard} onClose={()=>setPublishId(null)} styles={{card,field,btn,primary,muted,accent:accentInk}}/>}
     </div>}
-    {isStudio&&enableLinks&&linkHelp&&dashboard?.id===linkHelp.id&&!editing&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label={t('Dashboard shortcut')}>
+    {enableLinks&&linkHelp&&dashboard?.id===linkHelp.id&&!editing&&<section style={{...card,display:'flex',flexDirection:'column',gap:8}} aria-label={t('Dashboard shortcut')}>
       <strong style={{fontSize:13}}>{t('Main menu shortcut')}</strong>
       <p style={{fontSize:12,color:muted,margin:0,lineHeight:1.6}}>{t('Copy this link. In the Twenty sidebar, go to Edit menu → Add → Link. Give the link a name and place it at the top level or in a folder. Each dashboard has its own link and will continue to open with its saved data.')}</p>
       <input aria-label={t('Direct link to the dashboard')} readOnly value={linkHelp.url}
         style={{...field,fontSize:11}}/>
       <div><button style={primary} onClick={()=>void copyDashboardLink()}>{t('Copy link to this dashboard')}</button></div>
     </section>}
-    {isStudio&&importOpen&&!editing&&(importCandidate?<DashboardTemplateReview key={importCandidate.id} dashboard={importCandidate} catalog={catalogState&&!catalogState.fallback?catalogState.catalog:null} onChange={setImportCandidate} onConfirm={confirmImport} onCancel={()=>setImportCandidate(null)} onRetry={resetData} styles={{card,field,btn,primary,muted}}/>:<section className="omni-dashboard__panel" style={card}><strong style={{fontSize:16}}>{t('Import dashboard or template')}</strong>
+    {importOpen&&!editing&&(importCandidate?<DashboardTemplateReview key={importCandidate.id} dashboard={importCandidate} catalog={catalogState&&!catalogState.fallback?catalogState.catalog:null} onChange={setImportCandidate} onConfirm={confirmImport} onCancel={()=>setImportCandidate(null)} onRetry={resetData} styles={{card,field,btn,primary,muted}}/>:<section className="omni-dashboard__panel" style={card}><strong style={{fontSize:16}}>{t('Import dashboard or template')}</strong>
       {/* Keep one excess character so the browser cannot truncate an oversized paste into an accepted import. */}
       <label style={{fontSize:12}}>{t('JSON configuration')}<textarea aria-label={t('JSON configuration')} value={importJson} onChange={e=>setImportJson(e.target.value)} maxLength={MAX_DASHBOARD_IMPORT_LENGTH+1} style={{...field,minHeight:110,marginTop:5}} placeholder={t('Paste the exported JSON')}/></label>
       {importJson.length>MAX_DASHBOARD_IMPORT_LENGTH&&<p role="alert">{t('The copy exceeds the {limit}-character limit. Paste an export with less indentation.', { limit: MAX_DASHBOARD_IMPORT_LENGTH.toLocaleString(locale) })}</p>}
@@ -1045,14 +756,10 @@ function DashboardWorkspace({ embedded = false, mode = 'viewer', enableLinks = f
       <div><button style={primary} disabled={!importJson.trim()||importJson.length>MAX_DASHBOARD_IMPORT_LENGTH} onClick={importConfig}>{t('Review template')}</button></div>
     </section>)}
     {loading&&<p role="status" style={{fontSize:12,color:muted}}>{t('Loading dashboards…')}</p>}
-    {linkedUnavailable&&<section style={card} role="status">
-      <h2 style={{fontSize:17,marginTop:0}}>{t('Dashboard unavailable')}</h2>
-      <p style={{fontSize:13,color:muted}}>{t('The link is invalid, the dashboard is archived, or you do not have access.')}</p>
-    </section>}
-    {!loading&&!loadError&&!dashboard&&!linkedUnavailable&&<section style={card}>
-      <h2 style={{fontSize:17,marginTop:0}}>{isStudio?t('Create your first dashboard'):t('No dashboards available')}</h2>
-      <p style={{fontSize:13,color:muted}}>{isStudio?t('Create a blank dashboard or use a template with conversation, automation, channel, and quality metrics.'):t('Dashboards will appear here when you have access to them.')}</p>
-      {isStudio&&<button type="button" style={primary} disabled={busy} onClick={()=>{if(!isStudio||busy)return;const initial=defaultDashboard();setDraft(initial);setActive(initial.id);setEditing(true);}}>{t('Create overview')}</button>}
+    {!loading&&!loadError&&!dashboard&&<section style={card}>
+      <h2 style={{fontSize:17,marginTop:0}}>{t('Create your first dashboard')}</h2>
+      <p style={{fontSize:13,color:muted}}>{t('Create a blank dashboard or use a template with conversation, automation, channel, and quality metrics.')}</p>
+      <button type="button" style={primary} disabled={busy} onClick={()=>{if(busy)return;const initial=defaultDashboard();setDraft(initial);setActive(initial.id);setEditing(true);}}>{t('Create overview')}</button>
     </section>}
     <div hidden={!editing||!libraryOpen} style={{display:editing&&libraryOpen?'block':'none'}}>
       {editing&&libraryOpen&&<WidgetGallery sources={availableSources} sourceKey={addSourceKey} onSource={setAddSource} onAdd={addWidget}

@@ -5,7 +5,7 @@ import { n8nWaitUrl } from '../proposals/n8n-wait.ts';
 
 /** One repository per workspace. Implemented by Twenty's authenticated REST client. */
 export type DbRecord = { id: string; [key: string]: unknown };
-export type Filter = Record<string, string>;
+export type Filter = Record<string, string | readonly string[]>;
 export type DeliveryUpdate = { deliveryStatus: DeliveryStatus; sentAt?: string; deliveredAt?: string };
 export interface IngestionStore {
   list(resource: string, filter: Filter, limit?: number): Promise<DbRecord[]>;
@@ -107,6 +107,13 @@ async function fillMissingPersonName(
   if (nextFirst === text(existing.firstName) && nextLast === text(existing.lastName)) return;
   await store.update('people', person.id, { name: { firstName: nextFirst, lastName: nextLast } });
 }
+
+async function enrichLinkedPerson(event: IngestEvent, store: IngestionStore, personId: string, channelType: string) {
+  if ((!event.contactFirstName && !event.contactLastName) || (!event.personVerified && channelType !== 'EMAIL')) return;
+  const person = await store.get('people', personId);
+  if (person) await fillMissingPersonName(event, store, person, channelType);
+}
+
 async function personFor(event: IngestEvent, store: IngestionStore, channelType: string): Promise<PersonResolution> {
   if (event.personId && event.personVerified) {
     const person = await store.get('people', event.personId);
@@ -148,6 +155,25 @@ async function personFor(event: IngestEvent, store: IngestionStore, channelType:
   }
 }
 
+// PN and LID have unique, account-scoped keys. One indexed OR per table is
+// enough, but a missing alias must keep its place when we create it later.
+async function identityRows(
+  store: IngestionStore, resource: 'supportIdentityAliases' | 'supportExternalIdentities', externalKeys: string[],
+) {
+  // Keep the original single-key query for unusual provider identifiers with REST delimiters.
+  if (externalKeys.length < 2 || externalKeys.some(key => !/^[\w@.:+/-]+$/.test(key))) {
+    return Promise.all(externalKeys.map(externalKey => first(store, resource, { externalKey })));
+  }
+  const rows = await store.list(resource, { externalKey: externalKeys }, externalKeys.length);
+  const byKey = new Map<string, DbRecord>();
+  for (const row of rows) {
+    const key = string(row.externalKey);
+    if (!externalKeys.includes(key) || byKey.has(key)) throw Error('Unexpected identity lookup response');
+    byKey.set(key, row);
+  }
+  return externalKeys.map(key => byKey.get(key) ?? null);
+}
+
 async function lookupIdentity(event: IngestEvent, store: IngestionStore, scope: ReturnType<typeof keys>) {
   const userKeys = new Set(scope.identityKey ? [scope.identityKey] : []);
   // Older clients could create a USER key without creating the corresponding PN/LID alias.
@@ -155,8 +181,8 @@ async function lookupIdentity(event: IngestEvent, store: IngestionStore, scope: 
     for (const alias of scope.aliases) userKeys.add(scope.ns + ':USER:' + alias.aliasValue);
   }
   const [aliasMatches, userMatches] = await Promise.all([
-    Promise.all(scope.aliases.map(a => first(store, 'supportIdentityAliases', { externalKey: a.externalKey }))),
-    Promise.all([...userKeys].map(externalKey => first(store, 'supportExternalIdentities', { externalKey }))),
+    identityRows(store, 'supportIdentityAliases', scope.aliases.map(alias => alias.externalKey)),
+    identityRows(store, 'supportExternalIdentities', [...userKeys]),
   ]);
   const matches = [...new Set([...aliasMatches.map(a => recordId(a?.externalIdentityId)),
     ...userMatches.map(row => recordId(row?.id))].filter(Boolean))];
@@ -789,10 +815,7 @@ export async function ingest(event: IngestEvent, store: IngestionStore, proposal
       }
     }
     if (!reviewRequired && personId && previous && recordId(previous.channelInstanceId) === channel.id) {
-      const linkedPerson = await store.get('people', personId);
-      if (linkedPerson && (event.personVerified || scope.channelType === 'EMAIL')) {
-        await fillMissingPersonName(event, store, linkedPerson, scope.channelType);
-      }
+      await enrichLinkedPerson(event, store, personId, scope.channelType);
     }
     if (!reviewRequired && previous && recordId(previous.channelInstanceId) === channel.id && !personId) {
       const previousEmail = text(previous.originEmail).toLowerCase();
@@ -809,10 +832,7 @@ export async function ingest(event: IngestEvent, store: IngestionStore, proposal
         const linkedId = recordId(identity?.personId);
         const resolved = linkedId ? { personId: linkedId, review: false }
           : await personFor(event, store, scope.channelType);
-        if (linkedId && (event.personVerified || scope.channelType === 'EMAIL')) {
-          const linkedPerson = await store.get('people', linkedId);
-          if (linkedPerson) await fillMissingPersonName(event, store, linkedPerson, scope.channelType);
-        }
+        if (linkedId) await enrichLinkedPerson(event, store, linkedId, scope.channelType);
         if (resolved.review) reviewRequired = true;
         else if (resolved.personId) {
           const attached = await connectIdentity(store, identityId, resolved.personId, event.routingMode === 'CHAT');
@@ -847,10 +867,8 @@ export async function ingest(event: IngestEvent, store: IngestionStore, proposal
   const link = identity.review || resolvedPerson.review
     ? { personId: null, review: true }
     : await connectIdentity(store, identity.identityId, resolvedPerson.personId, event.routingMode === 'CHAT');
-  if (!identity.review && !link.review && link.personId && link.personId !== resolvedPerson.personId &&
-      (event.personVerified || scope.channelType === 'EMAIL')) {
-    const linkedPerson = await store.get('people', link.personId);
-    if (linkedPerson) await fillMissingPersonName(event, store, linkedPerson, scope.channelType);
+  if (!identity.review && !link.review && link.personId && link.personId !== resolvedPerson.personId) {
+    await enrichLinkedPerson(event, store, link.personId, scope.channelType);
   }
   const review = identity.review || resolvedPerson.review || link.review;
   const selectedCase = await caseFor(withIdentity, store, scoped, channel,

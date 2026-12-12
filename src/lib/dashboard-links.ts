@@ -2,7 +2,7 @@
 export const DASHBOARD_QUERY_KEY = 'omniDashboard';
 export const DASHBOARD_SHORTCUT_KEY = 'omniShortcut';
 export const MANAGED_DASHBOARD_SHORTCUT = 'managed-v1';
-const validId = (value:string) => /^[a-zA-Z0-9-]{4,70}$/.test(value);
+export const isDashboardId = (value:string) => /^[a-zA-Z0-9-]{4,70}$/.test(value);
 
 export type DashboardRequest = {kind:'list'} | {kind:'dashboard';id:string} | {kind:'invalid'};
 
@@ -10,7 +10,7 @@ export function readDashboardRequest(search:string):DashboardRequest {
   const params=new URLSearchParams(search);
   const ids=params.getAll(DASHBOARD_QUERY_KEY);
   if(!ids.length)return params.has(DASHBOARD_SHORTCUT_KEY)?{kind:'invalid'}:{kind:'list'};
-  return ids.length===1&&validId(ids[0])?{kind:'dashboard',id:ids[0]}:{kind:'invalid'};
+  return ids.length===1&&isDashboardId(ids[0])?{kind:'dashboard',id:ids[0]}:{kind:'invalid'};
 }
 
 export function readDashboardFromSearch(search:string):string|null {
@@ -26,7 +26,7 @@ export function resolveDashboardSelection(ids:readonly string[],request:Dashboar
 }
 
 export function getDashboardLink(location:{origin:string;pathname:string;search:string}|null,id:string):string|null {
-  if(!location||!validId(id))return null;
+  if(!location||!isDashboardId(id))return null;
   try{
     const url=new URL(location.pathname+location.search,location.origin);
     if(!/^https?:$/.test(url.protocol)||url.origin!==location.origin)return null;

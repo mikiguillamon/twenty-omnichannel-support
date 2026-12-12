@@ -33,6 +33,7 @@ export async function fetchAllRestRecords<T>(
   resource: string,
   fields: string,
   filter?: string,
+  signal?: AbortSignal,
 ): Promise<T[]> {
   const output: T[] = [];
   let cursor: string | null = null;
@@ -43,7 +44,8 @@ export async function fetchAllRestRecords<T>(
     };
     if (filter) query.filter = filter;
     if (cursor) query.starting_after = cursor;
-    const response: unknown = await client.get('/rest/' + resource, { query });
+    signal?.throwIfAborted();
+    const response: unknown = await client.get('/rest/' + resource, { query, signal });
     const result = readRestCollection<T>(response, resource);
     output.push(...result.records);
     if (!result.nextCursor) return output;

@@ -147,13 +147,19 @@ function readDashboardSource(object: MetadataObject, restricted: unknown): Dashb
 }
 
 /** The current user's field and object permissions come from Twenty. Data reads still use the delegated REST token. */
-export async function loadDashboardCatalog(client: Pick<MetadataApiClient, 'query'> = new MetadataApiClient()): Promise<DashboardCatalog> {
+export async function loadDashboardCatalog(
+  client?: Pick<MetadataApiClient, 'query'>,
+  { sources, signal }: { sources?: Promise<ReadonlySet<Source>>; signal?: AbortSignal } = {},
+): Promise<DashboardCatalog> {
+  const api = client ?? new MetadataApiClient({ signal });
   const catalog = new Map<Source, DashboardSource>();
   const permissions = new Map<string, unknown>();
   const visitedCursors = new Set<string>();
   let after: string | undefined;
+  let pending: Set<Source> | undefined;
   for (;;) {
-    const response = await client.query({
+    signal?.throwIfAborted();
+    const response = await api.query({
       ...(!after ? { currentUser: { currentUserWorkspace: { objectPermissions: {
         objectMetadataId: true, canReadObjectRecords: true, restrictedFields: true,
       } } } } as const : {}),
@@ -166,17 +172,20 @@ export async function loadDashboardCatalog(client: Pick<MetadataApiClient, 'quer
         pageInfo: { hasNextPage: true, endCursor: true },
       },
     });
+    if (!after && sources) pending = new Set(await sources);
+    signal?.throwIfAborted();
     if (!after) {
       const rows = response.currentUser?.currentUserWorkspace?.objectPermissions;
       if (!Array.isArray(rows)) throw Error('DASHBOARD_PERMISSIONS_UNAVAILABLE');
       for (const row of rows) if (row.canReadObjectRecords === true) permissions.set(row.objectMetadataId, row.restrictedFields);
     }
     for (const { node } of response.objects.edges) {
+      if (pending && !pending.delete(node.namePlural)) continue;
       if (!permissions.has(node.id)) continue;
       const source = readDashboardSource(node, permissions.get(node.id));
       if (source) catalog.set(source.key, source);
     }
-    if (!response.objects.pageInfo.hasNextPage) return catalog;
+    if (pending?.size === 0 || !response.objects.pageInfo.hasNextPage) return catalog;
     const next = response.objects.pageInfo.endCursor;
     if (typeof next !== 'string' || !next || visitedCursors.has(next)) throw Error('DASHBOARD_METADATA_CURSOR');
     visitedCursors.add(next);

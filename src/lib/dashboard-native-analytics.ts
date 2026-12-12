@@ -1,9 +1,13 @@
 import { t } from 'twenty-sdk/front-component';
-import { getRange, previousDashboardRange, uniqueDashboardAnswers, workspaceWidgetFields, type Range, type Summary, type Point } from './dashboard-analytics.ts';
+import {
+  checkDashboardSignal, dashboardDatePredicates, dashboardFilterPredicate, getRange, previousDashboardRange,
+  monthlyTimeline, rawDashboardField, timelineMetricPoints, uniqueDashboardAnswers, workspaceWidgetFields,
+  type DashboardSignal, type Range, type Summary, type Point,
+} from './dashboard-analytics.ts';
 import { analysisMetricLabel, validateAnalysis, type AnalysisResult, type AnalysisRow } from './dashboard-advanced-analytics.ts';
 import { defaultAnalysisQuery, type AnalysisMetric } from './dashboard-advanced-config.ts';
-import { displayDashboardValue, fieldLabel, type DashboardField, type DashboardSource } from './dashboard-metadata.ts';
-import { isSource, type DashboardWidget, type DashboardFilter, type Period } from './dashboard-model.ts';
+import { displayDashboardValue, fieldLabel, type DashboardSource } from './dashboard-metadata.ts';
+import { isSource, type DashboardWidget, type Period } from './dashboard-model.ts';
 
 /**
  * Native Twenty 2.50 REST groupBy. Only use fields from live, permission-scoped
@@ -14,58 +18,35 @@ export type NativeDashboardResult =
   | { kind: 'summary'; summary: Summary }
   | { kind: 'analysis'; analysis: AnalysisResult };
 type Row = Record<string, unknown>;
-type Signal = { cancelled: boolean };
 type Query = Record<string, string | number>;
-export type NativeClient = { get(path: string, options: { query: Query }): Promise<unknown> };
+export type NativeClient = { get(path: string, options: { query: Query; signal?: AbortSignal }): Promise<unknown> };
 export type NativePlan = {
   signature: string;
-  execute(api: NativeClient, signal?: Signal, cache?: Map<string,Promise<unknown>>): Promise<NativeDashboardResult>;
+  execute(api: NativeClient, signal?: DashboardSignal, cache?: Map<string,Promise<unknown>>): Promise<NativeDashboardResult>;
 };
 const GROUP_LIMIT=500;
 const nativeDimensions=new Set(['TEXT','SELECT','RATING','BOOLEAN','NUMBER','NUMERIC','UUID']);
 const distinctTypes=new Set(['TEXT','SELECT','RATING','BOOLEAN','UUID']);
-const filterTypes=new Set(['TEXT','SELECT','RATING','BOOLEAN','UUID']);
 const record=(value:unknown):value is Row=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
-const rawField=(source:DashboardSource,key:string):DashboardField|undefined=>{
-  const field=source.fields.get(key);
-  return field&&field.key===key&&field.column===key&&isSource(key)&&field.metadataType?field:undefined;
-};
+
+/** Only unsupported queries or unverifiable partitions justify a record
+ * read. A network failure, timeout or overloaded server must never fan out
+ * into another 50 REST calls. Retry is an explicit user action. */
+export function classifyNativeFailure(error:unknown):'denied'|'retry'|'fallback'{
+  const status=record(error)?error.status:undefined;
+  if(status===401||status===403)return 'denied';
+  if(typeof status==='number')return [400,404,405,422].includes(status)?'fallback':'retry';
+  return error instanceof Error&&error.message.startsWith('DASHBOARD_NATIVE_')?'fallback':'retry';
+}
 const capital=(key:string)=>key[0].toUpperCase()+key.slice(1);
 function aggregateKey(source:DashboardSource,metric:AnalysisMetric):string|null{
   if(metric.aggregation==='count')return 'totalCount';
-  const field=rawField(source,metric.field);
+  const field=rawDashboardField(source,metric.field);
   if(!field)return null;
   if(metric.aggregation==='distinct')return distinctTypes.has(field.metadataType!)?'countUniqueValues'+capital(field.key):null;
   // NUMERIC (unlike NUMBER) is not exposed as a numerical aggregate in 2.50.
   if(field.metadataType==='NUMBER'||(field.metadataType==='RATING'&&metric.aggregation!=='sum'))return metric.aggregation+capital(field.key);
   return null;
-}
-function filterPredicate(source:DashboardSource,filter:DashboardFilter):string|null{
-  const field=rawField(source,filter.field);
-  // REST filter expressions are a grammar, not JSON. Do not interpolate
-  // arbitrary input, quotes, delimiters, escaping or nested field paths.
-  // Local neq includes missing values; native SQL neq may not.
-  if(!field||!filterTypes.has(field.metadataType!)||filter.operator!=='eq'||!/^[\p{L}\p{N}_-]{1,120}$/u.test(filter.value))return null;
-  if(field.metadataType==='BOOLEAN'&&!['true','false'].includes(filter.value))return null;
-  if(field.metadataType==='UUID'&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(filter.value))return null;
-  if(field.metadataType==='RATING'&&!/^RATING_[1-5]$/.test(filter.value))return null;
-  return field.key+'[eq]:'+filter.value;
-}
-function dateString(date:Date):string{
-  return String(date.getFullYear()).padStart(4,'0')+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
-}
-function datePredicates(source:DashboardSource,widget:DashboardWidget,range:Range):string[]|null{
-  if(!widget.dateField||!range.from)return [];
-  const field=rawField(source,widget.dateField);
-  if(!field||!['DATE','DATE_TIME'].includes(field.metadataType!)||!range.to||
-    !Number.isFinite(range.from.getTime())||!Number.isFinite(range.to.getTime()))return null;
-  if(field.metadataType==='DATE'){
-    // Previous periods crossing DST can have non-midnight boundaries. Keep
-    // those on the record path instead of rounding away part of a day.
-    if([range.from,range.to].some(d=>d.getHours()||d.getMinutes()||d.getSeconds()||d.getMilliseconds()))return null;
-    return [field.key+'[gte]:'+dateString(range.from),field.key+'[lt]:'+dateString(range.to)];
-  }
-  return [field.key+'[gte]:'+range.from.toISOString(),field.key+'[lt]:'+range.to.toISOString()];
 }
 function numberValue(value:unknown):number|null{
   if(value===null)return null;
@@ -79,7 +60,39 @@ function countValue(value:unknown):number{
   return n;
 }
 type Group={tuple:(string|null)[];count:number;values:(number|null)[]};
-type GroupRead = { rows: Group[] } | { error: unknown };
+// Two reads per worker at most, including when a request fails. Settle both
+// before starting the next pair so a fast 400 cannot hide a slower 403.
+async function pair<A,B>(left:Promise<A>,right:Promise<B>,optional?:(left:A)=>B|undefined):Promise<[A,B]>{
+  const [a,b]=await Promise.allSettled([left,right]);
+  if(a.status==='rejected'){
+    if(b.status==='rejected'&&(classifyNativeFailure(b.reason)==='denied'||classifyNativeFailure(a.reason)==='fallback'))throw b.reason;
+    throw a.reason;
+  }
+  if(b.status==='rejected'){
+    const empty=optional?.(a.value);
+    if(empty!==undefined&&classifyNativeFailure(b.reason)!=='denied')return [a.value,empty];
+    throw b.reason;
+  }
+  return [a.value,b.value];
+}
+function verifyPartition(rows:Group[],count:number):void{
+  // The endpoint has no cursor. A partial set of groups must not be used.
+  if(rows.reduce((sum,row)=>sum+row.count,0)!==count)throw Error('DASHBOARD_NATIVE_INCOMPLETE_GROUPS');
+}
+function timelineCounts(groups:Group[],range:Range,monthly:boolean):Point[]{
+  const values=new Map<string,number>();
+  for(const group of groups){
+    // Twenty's DAY and MONTH return local calendar dates, never timestamps.
+    const date=group.tuple[0];
+    if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)||(monthly&&!date.endsWith('-01')))
+      throw Error('DASHBOARD_NATIVE_INVALID_DATE');
+    values.set(monthly?date.slice(0,7):date,group.count);
+  }
+  const points=timelineMetricPoints(values,range,monthly,0);
+  for(const point of points)values.delete(point.name);
+  if(values.size)throw Error('DASHBOARD_NATIVE_DATE_OUTSIDE_RANGE');
+  return points;
+}
 function decodeMetric(row:Row,key:string,count:number):number|null{
   if(!Object.hasOwn(row,key))throw Error('DASHBOARD_NATIVE_MISSING_METRIC');
   if(key==='totalCount')return count;
@@ -120,22 +133,38 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
   if(!isSource(source.key)||source.key!==widget.source||workspaceWidgetFields(widget).some(key=>!source.fields.has(key)))return null;
   const analysis=widget.kind==='analysis'?widget.query??defaultAnalysisQuery():undefined;
   const answers=widget.kind==='answers';
-  if(!analysis&&!answers&&!['kpi','bar','donut','table'].includes(widget.kind))return null;
+  const timeline=widget.kind==='line'||widget.kind==='area';
+  if(!analysis&&!answers&&!timeline&&!['kpi','bar','donut','table'].includes(widget.kind))return null;
   if(answers&&!widget.groupBy)return null;
   if(analysis&&validateAnalysis(analysis,source))return null;
   if(analysis?.mode==='union'&&analysis.dimensions.length!==1)return null;
-  const dims=analysis?(analysis.mode==='metrics'?[]:analysis.dimensions):widget.kind==='kpi'||!widget.groupBy?[]:[widget.groupBy];
-  if(dims.some(key=>!nativeDimensions.has(rawField(source,key)?.metadataType??'')))return null;
-  const predicates=widget.filters.map(filter=>filterPredicate(source,filter));
+  const dims=timeline?[widget.dateField]:analysis?(analysis.mode==='metrics'?[]:analysis.dimensions):widget.kind==='kpi'||!widget.groupBy?[]:[widget.groupBy];
+  if(!timeline&&dims.some(key=>!nativeDimensions.has(rawDashboardField(source,key)?.metadataType??'')))return null;
+  const predicates=widget.filters.map(filter=>dashboardFilterPredicate(source,filter));
   if(predicates.some(value=>value===null))return null;
-  const base=predicates as string[];
+  const base=[...new Set(predicates as string[])].sort();
   const range=getRange(widget.periodOverride??period,now);
-  const date=datePredicates(source,widget,range);
+  const date=dashboardDatePredicates(source,widget.dateField,range);
   if(date===null)return null;
+  const monthly=timeline&&monthlyTimeline(range);
+  let dateGrouping:{granularity:'MONTH'|'DAY';timeZone?:string}|undefined;
+  if(timeline){
+    if(!date.length||!range.from||!range.to||widget.aggregation!=='count')return null;
+    // Keep unbounded or very long histories on the record path. The local
+    // renderer collapses more than 120 months to just the populated buckets.
+    const months=(range.to.getFullYear()-range.from.getFullYear())*12+range.to.getMonth()-range.from.getMonth();
+    if(months>=120)return null;
+    dateGrouping={granularity:monthly?'MONTH':'DAY'};
+    if(source.fields.get(widget.dateField)?.metadataType==='DATE_TIME'){
+      const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if(!zone)return null;
+      dateGrouping.timeZone=zone;
+    }
+  }
   const current=[...base,...date];
   let previous:string[]|undefined;
   if(!analysis&&!answers&&widget.compare&&widget.dateField&&range.from&&range.to){
-    const predicates=datePredicates(source,widget,previousDashboardRange(range));
+    const predicates=dashboardDatePredicates(source,widget.dateField,previousDashboardRange(range));
     if(predicates===null)return null;
     previous=[...base,...predicates];
   }
@@ -144,7 +173,7 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
   // A grouped ratio needs a numerator per group and a consistent snapshot.
   // The first native version implements ratios only for overall KPI values.
   if(ratio&&dims.length)return null;
-  const ratioPredicate=ratio?filterPredicate(source,{field:widget.ratioField,operator:'eq',value:widget.ratioValue}):undefined;
+  const ratioPredicate=ratio?dashboardFilterPredicate(source,{field:widget.ratioField,operator:'eq',value:widget.ratioValue}):undefined;
   if(ratio&&ratioPredicate===null)return null;
   const metrics:AnalysisMetric[]=distribution||ratio||answers?[{aggregation:'count',field:'',label:''}]:analysis?analysis.metrics:[
     {aggregation:widget.aggregation as AnalysisMetric['aggregation'],field:widget.valueField,label:''},
@@ -154,17 +183,20 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
   const keys=resolved as string[];
   const path='/rest/'+source.key+'/groupBy';
   const labels=metrics.map(metric=>analysisMetricLabel(source,metric,analysis?.showMetricOperation));
-  const signature=JSON.stringify({path,kind:widget.kind,mode:analysis?.mode,dims,keys,current,previous,ratioPredicate,includeEmpty:analysis?.includeEmpty,distributionValue:analysis?.distributionValue,labels,types:dims.map(key=>source.fields.get(key)?.metadataType)});
+  const signature=JSON.stringify({path,kind:widget.kind,mode:analysis?.mode,dims,dateGrouping,keys,current,previous,ratioPredicate,includeEmpty:analysis?.includeEmpty,distributionValue:analysis?.distributionValue,labels,types:dims.map(key=>source.fields.get(key)?.metadataType)});
   return {signature,async execute(api,signal,cache=new Map()){
     async function read(dimensions:string[],aggregate:string[],filters:string[]):Promise<Group[]>{
-      if(signal?.cancelled)throw Error('DASHBOARD_CANCELLED');
-      const query:Query={group_by:JSON.stringify(dimensions.map(key=>({[key]:true}))),aggregate:JSON.stringify([...new Set(['totalCount',...aggregate])]),limit:dimensions.length?GROUP_LIMIT:1};
-      if(filters.length)query.filter='and('+filters.join(',')+')';
-      const key=JSON.stringify([path,query]);
+      checkDashboardSignal(signal);
+      const requestKeys=[...new Set(['totalCount',...aggregate])];
+      const query:Query={group_by:JSON.stringify(dimensions.map(key=>({[key]:dateGrouping??true}))),aggregate:JSON.stringify(requestKeys),limit:dimensions.length?GROUP_LIMIT:1};
+      if(filters.length)query.filter='and('+[...new Set(filters)].sort().join(',')+')';
+      // Clients may display different orders but can decode the same named
+      // aggregates. Dimension order still determines each tuple's meaning.
+      const key=JSON.stringify([path,query.group_by,query.filter,requestKeys.sort()]);
       let response=cache.get(key);
-      if(!response){response=api.get(path,{query});cache.set(key,response);}
+      if(!response){response=api.get(path,{query,signal:signal?.signal});cache.set(key,response);}
       const payload=await response;
-      if(signal?.cancelled)throw Error('DASHBOARD_CANCELLED');
+      checkDashboardSignal(signal);
       return decodeGroups(payload,dimensions,aggregate);
     }
     async function overall(aggregate:string[],filters:string[]):Promise<Group>{
@@ -172,25 +204,35 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
       if(rows.length!==1)throw Error('DASHBOARD_NATIVE_INCOMPLETE_TOTAL');
       return rows[0];
     }
-    async function groups(dimensions:string[],aggregate:string[],filters:string[],count:number, pending?:Promise<GroupRead>):Promise<Group[]>{
-      const result = pending ? await pending : { rows: await read(dimensions,aggregate,filters) };
-      if ('error' in result) throw result.error;
-      const {rows}=result;
-      // The REST endpoint does not expose a cursor or an explicit truncated
-      // flag. Compare its entire partition with an independently computed count.
-      if(rows.reduce((sum,row)=>sum+row.count,0)!==count)throw Error('DASHBOARD_NATIVE_INCOMPLETE_GROUPS');
-      return rows;
+    // Grouped analyses use the overall count only. This read is now shared
+    // with count widgets regardless of the metrics in each partition.
+    const totalRequest=overall(analysis&&dims.length?['totalCount']:keys,current);
+    let total:Group,prior:Group|undefined,partition:Group[]=[];
+    if(dims.length){
+      [total,partition]=await pair(totalRequest,read(distribution?[dims[0]]:dims,keys,current),
+        value=>value.count===0?[]:undefined);
+      verifyPartition(partition,total.count);
+    }else{
+      [total,prior]=await pair(totalRequest,previous?overall(keys,previous):Promise.resolve(undefined));
     }
-    const totalRequest=overall(keys,current);
-    // A summary chart can fetch its single partition while the total is in flight.
-    // Keep an early failure handled even if an empty total makes it unnecessary.
-    const summaryGroups = !analysis && dims.length
-      ? read(dims,keys,current).then(rows=>({rows}),error=>({error}))
-      : undefined;
-    const total=await totalRequest;
+    checkDashboardSignal(signal);
+    if(timeline){
+      const points=timelineCounts(partition,range,monthly);
+      let previousPoints:Point[]|undefined;
+      if(previous){
+        if(monthly)prior=await overall(keys,previous);
+        else{
+          const [control,groups]=await pair(overall(keys,previous),read(dims,keys,previous));
+          verifyPartition(groups,control.count);
+          prior=control;
+          previousPoints=timelineCounts(groups,previousDashboardRange(range),false);
+        }
+      }
+      return {kind:'summary',summary:{value:total.count,points,previous:prior?.count??null,total:total.count,
+        complete:true,overlappingGroups:false,...(previousPoints?.length===points.length?{previousPoints}:{})}};
+    }
     if(answers){
-      const entries=total.count?await groups(dims,keys,current,total.count,summaryGroups):[];
-      const unique=uniqueDashboardAnswers(entries.map(row=>row.tuple[0]??''),source.fields.get(widget.groupBy));
+      const unique=uniqueDashboardAnswers(partition.map(row=>row.tuple[0]??''),source.fields.get(widget.groupBy));
       return {kind:'summary',summary:{...unique,value:null,previous:null,complete:true,total:total.count,overlappingGroups:false}};
     }
     if(analysis){
@@ -202,8 +244,17 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
         const percent=analysis.distributionValue==='percent';
         result.columns=[{label:percent?t('% of records'):t('Records'),aggregation:percent?'percent':'count'}];
         const rows:AnalysisRow[]=[];
-        for(const dimension of dims){
-          const grouped=await groups([dimension],['totalCount'],current,total.count);
+        const partitions=[partition];
+        for(let i=1;total.count&&i<dims.length;i+=2){
+          const next=await pair(read([dims[i]],keys,current),
+            i+1<dims.length?read([dims[i+1]],keys,current):Promise.resolve(undefined));
+          for(const rows of next)if(rows){
+            verifyPartition(rows,total.count);
+            partitions.push(rows);
+          }
+        }
+        for(const [index,grouped] of partitions.entries()){
+          const dimension=dims[index];
           for(const row of grouped){
             const value=row.tuple[0];
             if(value===null&&!analysis.includeEmpty)continue;
@@ -213,8 +264,7 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
         result.rows=sortRows(rows);
       }else{
         result.columns=analysis.metrics.map((metric,index)=>({label:labels[index],aggregation:metric.aggregation}));
-        const grouped=await groups(dims,keys,current,total.count);
-        result.rows=sortRows(grouped.filter(row=>analysis.includeEmpty||!row.tuple.includes(null)).map(row=>({key:JSON.stringify(row.tuple),label:formatTuple(source,dims,row.tuple),values:row.values})));
+        result.rows=sortRows(partition.filter(row=>analysis.includeEmpty||!row.tuple.includes(null)).map(row=>({key:JSON.stringify(row.tuple),label:formatTuple(source,dims,row.tuple),values:row.values})));
       }
       return {kind:'analysis',analysis:result};
     }
@@ -225,14 +275,14 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
       if(numerator.count>group.count)throw Error('DASHBOARD_NATIVE_INVALID_RATIO');
       return 100*numerator.count/group.count;
     }
-    let previousValue:number|null=null;
-    if(previous)previousValue=await value(await overall(keys,previous),previous);
+    if(previous&&!prior)prior=await overall(keys,previous);
+    const [totalValue,previousValue]=await pair(value(total,current),
+      previous&&prior?value(prior,previous):Promise.resolve(null));
     let points:Point[]=[];
     let groupValues:string[]|undefined;
-    const totalValue=await value(total,current);
     if(widget.kind!=='kpi'&&total.count){
       if(dims.length){
-        const entries=sortRows((await groups(dims,keys,current,total.count,summaryGroups)).map(row=>({label:formatTuple(source,dims,row.tuple,t('Uncategorized')),values:row.values,key:row.tuple[0]??''})));
+        const entries=sortRows(partition.map(row=>({label:formatTuple(source,dims,row.tuple,t('Uncategorized')),values:row.values,key:row.tuple[0]??''})));
         points=entries.map(row=>({name:row.label,value:row.values[0]}));groupValues=entries.map(row=>row.key);
       }else points=[{name:t('All records'),value:totalValue}];
     }
