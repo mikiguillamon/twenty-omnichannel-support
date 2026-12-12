@@ -11,6 +11,13 @@ export function inspectionText({label,values}: InspectionDetail) {
   return [label,...values.map(item=>item.label?item.label+': '+item.value:item.value)].join(' · ');
 }
 
+// Size tabular digits against the actual number box. Reserve room for signs,
+// grouping separators and units while keeping a legible floor for long text.
+export function metricFontSize(maximum:number,text:string) {
+  const units=Math.min(18,150/Math.max(1,text.length));
+  return 'clamp(14px, '+units.toFixed(2)+'cqi, '+maximum+'px)';
+}
+
 export function useChartInspection<Key extends PointKey>(showTooltip=true) {
   const [hovered,setHovered]=useState<Key>();
   const [focused,setFocused]=useState<Key>();

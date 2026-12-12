@@ -211,10 +211,12 @@ const overlaps=(a:Rectangle,b:Rectangle)=>
 const atPosition=(widget:DashboardWidget,position:WidgetPosition):DashboardWidget=>
   widget.position?.x===position.x&&widget.position?.y===position.y?widget:{...widget,position};
 
-function legacyRows(widgets:readonly DashboardWidget[]):DashboardWidget[]{
+export function layoutWidgetRows(widgets:readonly DashboardWidget[],group?:(kind:WidgetKind)=>string):DashboardWidget[]{
   let x=0,y=0,rowHeight=0;
-  return widgets.map(widget=>{
-    if(x+widget.width>GRID_COLUMNS){x=0;y+=rowHeight;rowHeight=0;}
+  return widgets.map((widget,index)=>{
+    if(x+widget.width>GRID_COLUMNS||(index>0&&group&&group(widget.kind)!==group(widgets[index-1].kind))){
+      x=0;y+=rowHeight;rowHeight=0;
+    }
     const placed=atPosition(widget,{x,y});
     x+=widget.width;rowHeight=Math.max(rowHeight,widget.height);
     return placed;
@@ -229,7 +231,7 @@ export function layoutDashboard(dashboard:Dashboard,priorityId?:string):Dashboar
   const {widgets}=dashboard;
   let positioned:DashboardWidget[];
   if(!widgets.some(widget=>widget.position)){
-    positioned=legacyRows(widgets);
+    positioned=layoutWidgetRows(widgets);
   }else{
     const occupied:Rectangle[]=[];
     const positions=new Map<string,WidgetPosition>();
@@ -264,7 +266,7 @@ export function layoutDashboard(dashboard:Dashboard,priorityId?:string):Dashboar
     }
     for(const widget of deferred){
       const next=findFree(widget);
-      if(!next)return {...dashboard,widgets:legacyRows(widgets)};
+      if(!next)return {...dashboard,widgets:layoutWidgetRows(widgets)};
       reserve(widget,next);
     }
     positioned=widgets.map(widget=>atPosition(widget,positions.get(widget.id)!));
@@ -342,12 +344,19 @@ export function resizeDashboardWidgetTo(
   dashboard: Dashboard, widgetId: string, width: number, height: number,
 ): Dashboard {
   const widget = dashboard.widgets.find(entry => entry.id === widgetId);
-  if (!widget || !Number.isFinite(width) || !Number.isFinite(height)) return dashboard;
+  if (!widget) return dashboard;
+  const next = sizeWidgetDraft(widget, width, height);
+  if (next === widget) return dashboard;
+  return {...dashboard, widgets:dashboard.widgets.map(entry => entry.id === widgetId ? next : entry)};
+}
+
+export function sizeWidgetDraft(widget: DashboardWidget, width: number, height: number): DashboardWidget {
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return widget;
   const safeWidth = Math.max(MIN_WIDGET_WIDTH, Math.min(GRID_COLUMNS, Math.round(width)));
   const safeNextHeight = safeHeight(height, widget.kind);
-  if (safeWidth === widget.width && safeNextHeight === widget.height) return dashboard;
-  return {...dashboard, widgets:dashboard.widgets.map(entry =>
-    entry.id === widgetId ? {...entry,width:safeWidth,height:safeNextHeight} : entry)};
+  if (safeWidth === widget.width && safeNextHeight === widget.height) return widget;
+  const position = readPosition(widget.position, safeWidth, safeNextHeight);
+  return { ...widget, width: safeWidth, height: safeNextHeight, ...(position ? { position } : {}) };
 }
 
 export function createDashboard(title=t('New dashboard')):Dashboard {

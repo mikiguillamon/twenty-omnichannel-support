@@ -96,7 +96,7 @@ export function HorizontalChart({rows,series,format,dark,showLegend=true,muted:c
         })}</span>
       </>;
       return <button type="button" className="omni-chart-ranking__row" key={row.key} {...inspection.point(row.key,filter)}
-        style={{gridTemplateColumns:showLabels?undefined:'minmax(0,1fr)',position:anchorTooltip?'relative':undefined}}
+        data-series={series.length} style={{position:anchorTooltip?'relative':undefined}}
         aria-label={filter?(t('Filter by') + ' ')+label:label}>{content}{anchorTooltip&&activeIndex===index&&tooltip}</button>;
     })}
     {!anchorTooltip&&tooltip}
@@ -131,11 +131,11 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
   const focusedIndex=visibleRows.findIndex(row=>row.key===inspection.focused);
   const hourLabelStep=pagination?.enabled?Math.max(1,Math.ceil(visibleRows.length/4)):6;
   const marks=chartTicks(scale,4,wholeValues);
-  const gridTemplateColumns='repeat('+Math.max(1,visibleRows.length)+',minmax(0,1fr))';
-  const scrollColumns=!hourly&&pagination!==undefined&&visibleRows.length>fallbackSize;
-  const plotMinimum=scrollColumns?visibleRows.length*Math.max(44,series.length*(showValues?31:12))+(showAxis?45:0):undefined;
+  // Category columns use the intrinsic width of their formatted values. Even
+  // short pages can exceed a narrow tile. Keep all hours on one time axis.
+  const gridTemplateColumns='repeat('+Math.max(1,visibleRows.length)+','+(hourly?'minmax(0,1fr)':'1fr')+')';
   const grid=<div className="omni-chart-columns__grid"
-    style={{minWidth:plotMinimum,gridTemplateColumns:showAxis?undefined:'0 minmax(0,1fr)',columnGap:showAxis?undefined:0}}>
+    style={{gridTemplateColumns:showAxis?undefined:'0 minmax(0,1fr)',columnGap:showAxis?undefined:0}}>
       {showAxis&&<div className="omni-chart-columns__axis" aria-hidden="true">
         {marks.map(tick=><span key={tick} style={{bottom:scale.position(tick)+'%'}}>{axisLabel(tick,locale)}</span>)}
       </div>}
@@ -162,8 +162,7 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
             :<button key={row.key} type="button" className="omni-chart-columns__bars" {...inspection.point(row.key,filter)}
               aria-label={filter?(t('Filter by') + ' ')+label:label}>{bars}</button>;
         })}
-        {!scrollColumns&&<ChartInspectionTooltip enabled={showTooltip} detail={activeDetail} x={100*(activeIndex+.5)/Math.max(1,visibleRows.length)}
-          touchFilter={Boolean(!hourly&&actions&&activeRow?.filters?.length&&inspection.pinned===activeRow.key)}/>}
+        {hourly&&<ChartInspectionTooltip enabled={showTooltip} detail={activeDetail} x={100*(activeIndex+.5)/Math.max(1,visibleRows.length)}/>}
         {hourly&&<ChartInspectionKeyboard hintId={inspection.hintId}
           detail={focusedIndex<0?undefined:rowDetails(visibleRows[focusedIndex],series,format,first+focusedIndex)}/>}
       </div>
@@ -171,7 +170,7 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
         {visibleRows.map((row,index)=>hourly?<span key={row.key}>{index%hourLabelStep===0?row.label.slice(0,2):''}</span>
           :<div key={row.key}>
             {showValues&&<div className="omni-chart-columns__values"
-              style={{gridTemplateColumns:'repeat('+series.length+',minmax(0,1fr))'}}>
+              style={{gridTemplateColumns:'repeat('+series.length+',1fr)'}}>
               {row.values.map((value,column)=><strong key={column} className="omni-chart-columns__value">{format(value,column,first+index)}</strong>)}
             </div>}
             {showLabels&&<span className="omni-chart-columns__category">{row.label}</span>}
@@ -181,8 +180,8 @@ export function ColumnChart({rows,series,format,dark,showLegend=true,actions,pre
   return <div className="omni-chart-columns">
     {series.length>1&&showLegend&&<ChartLegend series={series}/>}
     {target!==null&&<span className="omni-chart-target">{t('Target') + ' '}{axisLabel(target,locale)}</span>}
-    {scrollColumns?<div className="omni-chart-columns__viewport" style={{position:'relative',display:'flex',flexDirection:'column',flex:'1 0 auto',minWidth:0}}>
-      <div key={visibleRows[0]?.key} style={{display:'flex',flexDirection:'column',flex:'1 0 auto',overflowX:'auto',overscrollBehaviorX:'contain',scrollbarWidth:'thin'}}>{grid}</div>
+    {!hourly?<div className="omni-chart-columns__viewport">
+      <div key={visibleRows[0]?.key} className="omni-chart-columns__scroll">{grid}</div>
       <ChartInspectionTooltip enabled={showTooltip} detail={activeDetail}
         touchFilter={Boolean(actions&&activeRow?.filters?.length&&inspection.pinned===activeRow.key)}/>
     </div>:grid}

@@ -1,4 +1,5 @@
 import { appearanceWithDashboardTheme, chartColor, type DashboardTheme } from '../lib/dashboard-theme.ts';
+import { workspaceAccentStyles } from '../lib/workspace-appearance.ts';
 import { t, useLocale } from 'twenty-sdk/front-component';
 import { memo, useMemo } from 'react';
 import { categoryFilter, type ChartActions } from '../lib/dashboard-exploration.ts';
@@ -7,7 +8,7 @@ import { DashboardIcon } from '../ui/dashboard-icon.tsx';
 import { NavigationIconPreview } from '../ui/navigation-icon-picker.tsx';
 import { DashboardTimeline } from './dashboard-timeline.tsx';
 import { AnswerList, ColumnChart, HorizontalChart, HourHeatmap, type ChartRow } from './dashboard-chart-primitives.tsx';
-import { ChartInspectionTooltip, ChartMetricInspection, inspectionText, useChartInspection } from './dashboard-chart-inspection.tsx';
+import { ChartInspectionTooltip, ChartMetricInspection, inspectionText, metricFontSize, useChartInspection } from './dashboard-chart-inspection.tsx';
 import { WidgetPager, useWidgetPage } from './dashboard-widget-page.tsx';
 import { AdvancedVisualization, ResolvedAdvancedVisualization, formattedValue } from './dashboard-advanced-visualization.tsx';
 import { color, normalizeAppearance, normalizeChartPresentation, safeDashboardUrl, type ChartPresentation, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
@@ -86,7 +87,10 @@ function DonutPlot({parts,legend,total,recordCount,format,rowColor,showLegend,sh
   const sector=arc<typeof segments[number]>().innerRadius(56).outerRadius(72).cornerRadius(4);
   const activeKey=inspection.active;
   const current=legend.find(row=>row.key===activeKey)??parts.find(row=>row.key===activeKey);
-  const display=format(current?current.values[0]:recordCount??total);
+  const summary=format(recordCount??total);
+  const display=current?format(current.values[0]):summary;
+  // Keep the ring stationary when inspecting a slice with fewer digits.
+  const length=summary.length<=8?'short':summary.length<=12?'medium':'long';
   const label=current?.label??(recordCount===null?t('Sum'):t('Records'));
   const showCenterValue=current?showValues:visibility?.summary!==false;
   const showCenterLabel=current?visibility?.categoryLabels!==false
@@ -99,7 +103,7 @@ function DonutPlot({parts,legend,total,recordCount,format,rowColor,showLegend,sh
       <div className="omni-chart-donut__figure">
         <svg viewBox="-80 -80 160 160" role={showLegend?'img':'group'}
           aria-label={(t('Distribution:') + ' ')+parts.map(row=>row.label+' '+format(row.values[0])).join(', ')}
-          style={{width:'100%',height:'100%',display:'block'}}>
+          style={{width:'100%',aspectRatio:1,display:'block'}}>
           {segments.map(segment=>{
             const point=inspection.point(segment.data.key);
             return <path key={segment.data.key} d={sector(segment)??''} fill={rowColor(segment.data)}
@@ -113,8 +117,8 @@ function DonutPlot({parts,legend,total,recordCount,format,rowColor,showLegend,sh
               }}/>;
           })}
         </svg>
-        <div className="omni-chart-donut__center">
-          {showCenterValue&&<strong title={visibility?.tooltips===false?undefined:display}>{display}</strong>}
+        <div className="omni-chart-donut__center" data-length={length}>
+          {showCenterValue&&<strong style={{fontSize:metricFontSize(31,display)}} title={visibility?.tooltips===false?undefined:display}>{display}</strong>}
           {showCenterLabel&&<span title={visibility?.tooltips===false?undefined:label}>{label}</span>}
         </div>
       </div>
@@ -126,8 +130,10 @@ function DonutPlot({parts,legend,total,recordCount,format,rowColor,showLegend,sh
               aria-pressed={inspection.pinned===row.key} aria-label={inspectionText(detailFor(row))}>
               <span aria-hidden="true" className="omni-chart-swatch" style={{background:rowColor(row)}}/>
               {visibility?.categoryLabels!==false&&<span className="omni-chart-donut__label">{row.label}</span>}
-              {showValues&&<strong style={{gridColumn:3}}>{format(row.values[0])}</strong>}
-              {visibility?.percentages!==false&&<span className="omni-chart-donut__share" style={{gridColumn:4}}>{share(row)}</span>}
+              {(showValues||visibility?.percentages!==false)&&<span className="omni-chart-donut__values">
+                {showValues&&<strong>{format(row.values[0])}</strong>}
+                {visibility?.percentages!==false&&<span className="omni-chart-donut__share">{share(row)}</span>}
+              </span>}
             </button>
             {actions&&filters?.length&&<button type="button" className="omni-chart-donut__filter" aria-label={(t('Filter by') + ' ')+row.label}
               title={(t('Filter by') + ' ')+row.label} onClick={()=>actions.filter(filters)}><DashboardIcon name="filter"/></button>}
@@ -177,8 +183,13 @@ export const DashboardVisualization=memo(function DashboardVisualization({widget
   useLocale();
   const widget=useMemo(()=>{
     const appearance=appearanceWithDashboardTheme(original,theme);
+    if(appearance?.accent && !original.appearance?.accent && appearance.accent===theme?.accent){
+      const surface=color(appearance.background)||(dark?'#222B36':'#FFFFFF');
+      const {ink}=workspaceAccentStyles(appearance.accent,surface);
+      if(ink!==appearance.accent.toLowerCase())return {...original,appearance:{...appearance,accent:ink}};
+    }
     return appearance===original.appearance?original:{...original,appearance};
-  },[original,theme]);
+  },[original,theme,dark]);
   const appearance=normalizeAppearance(widget.appearance);
   const muted=appearance.foreground||(dark?'#AEBAD1':'#66758A');
   const url=safeDashboardUrl(widget.url);
@@ -220,9 +231,10 @@ function ResolvedVisualization({widget,period,summary,legacyFormat,dark,actions}
   const formatExact=(value:number|null)=>formattedValue(value,{...appearance,compact:false},widget.aggregation,locale);
   const showCompare=visibility?.comparison!==false&&widget.compare&&widget.dateField&&(widget.periodOverride??period).key!=='all';
   const comparison=showCompare?<MetricChange value={summary.value} previous={summary.previous} format={format} showTooltip={visibility?.tooltips}/>:null;
+  const value=summary.value===null?t('No value'):format(summary.value);
   const number=visibility?.summary!==false&&<strong className="omni-chart-metric__value" data-missing={summary.value===null?'true':'false'}
-    style={{fontSize:'min('+appearance.valueSize+'px, 15cqi)',color:(widget.kind==='kpi'&&appearance.accent)||appearance.foreground||undefined}}>
-    {summary.value===null?t('No value'):format(summary.value)}
+    style={{fontSize:metricFontSize(appearance.valueSize,value),color:(widget.kind==='kpi'&&appearance.accent)||appearance.foreground||undefined}}>
+    {value}
   </strong>;
   if(widget.kind==='kpi')return <div className="omni-chart-kpi" data-align={appearance.alignment} style={{textAlign:appearance.alignment}}>
     {number&&<ChartMetricInspection label={widget.title} showTooltip={visibility?.tooltips} values={[

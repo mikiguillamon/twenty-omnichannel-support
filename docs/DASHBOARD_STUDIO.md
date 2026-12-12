@@ -6,13 +6,23 @@ Abre **Ajustes → Aplicaciones → Omnichannel Support → Abrir administració
 
 1. Pulsa **Añadir widget**. Selecciona un objeto de Twenty y una visualización en la biblioteca.
 2. En **Datos**, ajusta el título, el cálculo y la agrupación. La vista previa se actualiza con los datos que puede consultar tu usuario. En pantallas estrechas puedes alternar entre **Configurar** y **Vista previa**. Las series temporales y por hora muestran el campo de fecha en el formulario principal.
-3. En **Estilo**, puedes elegir la paleta y el formato de los valores. En **Posición**, puedes definir el tamaño y, para un widget existente, su posición exacta.
+3. En **Estilo**, elige la paleta y el formato de los valores. En **Tamaño y posición**, elige un tamaño o ajusta las dimensiones y la posición exactas.
 4. Pulsa **Añadir al dashboard** o **Aplicar al dashboard** para llevar el widget al lienzo. **Cancelar** cierra el editor del widget y descarta sus cambios. Desde el lienzo puedes **Deshacer** o **Rehacer** la operación completa.
 5. Pulsa **Guardar cambios** en el lienzo. **Vista cliente** permite consultar el borrador con los permisos de tu sesión.
 
-En el lienzo, arrastra el asa para mover una tarjeta o su esquina inferior para cambiar el tamaño. Mientras arrastras, el lienzo muestra dónde quedarán las demás tarjetas. Las flechas desplazan el control enfocado. En una pantalla estrecha, pulsa el asa para **Subir** o **Bajar** la tarjeta. Pulsa la esquina para usar un tamaño predefinido. **Ajuste preciso** abre **Posición**.
-
 En **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar su configuración e importar una plantilla. El JSON contiene la definición del dashboard.
+
+## Tamaños y pantallas
+
+Pulsa la esquina inferior de una tarjeta o abre **Tamaño y posición**. Cada tipo ofrece **Compacto**, **Medio**, **Ancho** y **Completo**. Las cifras indican columnas de escritorio por filas. Por ejemplo, **Compacto** reserva 3 × 2 para una métrica y 4 × 5 para una serie temporal. **Ajuste preciso** permite elegir medidas intermedias. Cuando las medidas son personalizadas, ninguna opción queda marcada.
+
+Con 960 px de ancho útil o más, el lienzo usa doce columnas. Arrastra el asa para mover una tarjeta o su esquina inferior para redimensionarla. También puedes enfocar estos controles y usar las flechas. Al elegir un tamaño en una distribución automática, las tarjetas se recolocan en el orden de lectura. En una distribución manual se mantienen las posiciones que siguen libres.
+
+En un lienzo más estrecho, pulsa el asa para **Subir** o **Bajar** la tarjeta. El visor y el editor adaptan las filas al espacio disponible sin modificar las coordenadas guardadas. Desde 640 px pueden compartir fila dos widgets compatibles. Desde 360 px también caben dos métricas compactas con títulos cortos. Los gráficos anchos ocupan una fila completa. Si una gráfica tiene demasiadas columnas, desliza dentro de ella para recorrerlas sin desplazar el dashboard.
+
+La vista previa **Lienzo** utiliza el espacio disponible para mostrar el tamaño elegido. Usa **Compacto** y **Ancho** para comprobar cómo se adapta el contenido. **Vista cliente** permite revisar el conjunto antes de guardar.
+
+El panel usa la apariencia del espacio de trabajo desde la primera vista. Si Twenty aún no la ha enviado, verás un indicador de carga mientras llegan los datos. Cuando el color heredado se confunde con el fondo del widget, el visor ajusta su luminosidad. Los colores elegidos directamente en el widget tienen prioridad.
 
 ## Lista de enlaces
 
