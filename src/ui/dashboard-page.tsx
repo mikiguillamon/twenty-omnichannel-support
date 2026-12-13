@@ -1,4 +1,5 @@
 import { surface as ui } from './surface-tokens.ts';
+import { DashboardOverview, gridArea, slotLabel } from './dashboard-overview.tsx';
 import { DashboardIcon } from './dashboard-icon.tsx';
 import { dashboardStyles } from './dashboard-styles.ts';
 import { DashboardViewer, useDashboardReader, NUMERIC, PERIOD_KEYS } from './dashboard-reader.tsx';
@@ -11,9 +12,9 @@ import { WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx'
 import { appearanceWithDashboardTheme } from '../lib/dashboard-theme.ts';
 import { DashboardConfirmation } from './dashboard-confirmation.tsx';
 import { DashboardPublishPanel } from './dashboard-publish-panel.tsx';
-import { DashboardCanvasControls, WidgetSizePicker } from './dashboard-canvas-controls.tsx';
+import { DashboardCanvasControls, WidgetSizePicker, LayoutConflict } from './dashboard-canvas-controls.tsx';
 import {
-  resizeCanvasWidget, stepCanvasWidget, canvasActionAtCell, previewCanvasDrag,
+  resizeCanvasWidget, stepCanvasWidget, canvasActionAtCell, proposeCanvasDrag, canvasConflict, openCanvasSlots, replaceCanvasWidget, type CanvasProposal,
   GRID_ROW_HEIGHT, GRID_GAP, POSITIONED_CANVAS_MIN_WIDTH, type CanvasAction,
 } from '../lib/dashboard-canvas.ts';
 import { exportDashboardTemplate, inspectDashboardTemplate, isDashboardTemplateBlocker } from '../lib/dashboard-template.ts';
@@ -25,7 +26,7 @@ import { IDS } from '../constants/ids.ts';
 import {
   WIDGET_LABELS, PERIOD_LABELS, MAX_DASHBOARDS, MAX_WIDGETS, MAX_WIDGET_FILTERS,
   createDashboard, dashboardLinkListProblem, defaultDashboard, isDataWidget, makeDashboardLink, newId, normalizeDashboard,
-  layoutDashboard, sizeWidgetDraft, createDraftHistory, applyDraftChange, undoDraft, redoDraft, GRID_COLUMNS, MAX_LAYOUT_ROWS,
+  sizeWidgetDraft, createDraftHistory, applyDraftChange, undoDraft, redoDraft, GRID_COLUMNS, MAX_LAYOUT_ROWS,
   type Source, type WidgetKind, type Dashboard, type DashboardWidget, type DashboardFilter, type Period,
 } from '../lib/dashboard-model.ts';
 import { persistDashboard, previousDefaultDashboards, saveDashboardWithDefaults, removeDashboard, migrateLegacyDashboards, importDashboard, exportDashboard, MAX_DASHBOARD_IMPORT_LENGTH } from '../lib/dashboard-store.ts';
@@ -40,8 +41,8 @@ const CALCULATIONS: Record<DashboardWidget['aggregation'], string> = {
   sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum',
 };
 const WIDTHS=Array.from({length:10},(_,i)=>i+3);
-type GridGesture={id:string;pointerId:number;mode:CanvasAction;base:Dashboard;startX:number;startY:number;width:number;captured:boolean};
-type GesturePreview={id:string;layout:Dashboard};
+type GridGesture={id:string;pointerId:number;mode:CanvasAction;base:Dashboard;startX:number;startY:number;width:number;captured:boolean;dragged:boolean};
+type GesturePreview=CanvasProposal;
 const confirmationCopy = {
   discard: {title:'Discard changes?',description:'Any unsaved changes to this draft will be lost.',confirmLabel:'Discard',cancelLabel:'Keep editing'},
   archive: {title:'Archive this dashboard?',description:'The dashboard will be hidden and its data will be kept. First, remove any menu shortcuts you no longer need.',confirmLabel:'Archive',cancelLabel:'Cancel'},
@@ -98,7 +99,17 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
   const location=useLocation();
   const gridRef=useRef<HTMLDivElement|null>(null);
   const observedGridWidth=useRef(0);
-  const suppressClick=useRef<{id:string;until:number}|null>(null);
+  const suppressClick=useRef(false);
+  const [overview,setOverview]=useState<{id?:string;preview?:Dashboard}|null>(null);
+  const [canvasNotice,setCanvasNotice]=useState('');
+  const arrangeButton=useRef<HTMLButtonElement>(null);
+  const restoreArrangeFocus=useRef(false);
+  useEffect(()=>{
+    if(!overview&&restoreArrangeFocus.current){
+      restoreArrangeFocus.current=false;
+      arrangeButton.current?.focus?.();
+    }
+  },[overview]);
   const [canvasControls,setCanvasControls]=useState<{id:string;mode:CanvasAction}|null>(null);
   const gesture=useRef<GridGesture|null>(null);
   const pendingGesture=useRef<GesturePreview|null>(null);
@@ -106,9 +117,9 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
   const [libraryOpen,setLibraryOpen]=useState(false);
   const [history,setHistory]=useState(()=>createDraftHistory(null));
   const draft=history.present;
-  function setDraft(value:Dashboard|null){setHistory(createDraftHistory(value));}
+  function setDraft(value:Dashboard|null){setOverview(null);setCanvasNotice('');setHistory(createDraftHistory(value));}
   const [editing,setEditing]=useState(false);
-  const [widgetSession,setWidgetSession]=useState<{widget:DashboardWidget;adding:boolean;sizePreview?:Dashboard}|null>(null);
+  const [widgetSession,setWidgetSession]=useState<{widget:DashboardWidget;adding:boolean}|null>(null);
   const editingWidget=widgetSession?.widget.id??null;
   const widgetTitleRefs=useRef(new Map<string,HTMLButtonElement>());
   const handleRefs=useRef(new Map<string,HTMLButtonElement>());
@@ -161,11 +172,11 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
     const observer=new ResizeObserver(entries=>{
       if(!active||!entries[0])return;
       observedGridWidth.current=entries[0].contentRect.width;
-      if(gesture.current&&observedGridWidth.current<POSITIONED_CANVAS_MIN_WIDTH)clearGesture();
+      if(gesture.current&&Math.abs(observedGridWidth.current-gesture.current.width)>1)clearGesture();
     });
     observer.observe(node);
     return ()=>{active=false;observer.disconnect();};
-  },[editing,previewing,confirmation,editingWidget,libraryOpen]);
+  },[editing,previewing,confirmation,editingWidget,libraryOpen,overview]);
   const [busy,setBusy]=useState(false);
   const [feedback,setFeedback]=useState('');
   const [importOpen,setImportOpen]=useState(false);
@@ -191,7 +202,11 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
   const linkProblem=widget?widgetLinkProblem(widget):undefined;
   const canvasBottom=canvasWidgets.reduce((bottom,w)=>Math.max(bottom,w.position!.y+w.height),0);
   const dirty=Boolean(editing&&draft&&(history.initial!==draft||!stored.some(row=>row.dashboard.id===draft.id)||previousDefaultDashboards(draft,stored).length>0));
-  const pendingPositions=gesturePreview?new Map(gesturePreview.layout.widgets.map(item=>[item.id,item])):undefined;
+  const widgetConflict=widget&&draft&&!widgetSession?.adding?canvasConflict(draft,widget):undefined;
+  const newSlot=useMemo(()=>widgetSession?.adding&&draft
+    ?openCanvasSlots(draft,widgetSession.widget,true)[0]?.position:undefined,[widgetSession,draft]);
+  const noSpace=widgetSession?.adding&&!newSlot;
+  const dragBox=gesturePreview?.box;
   const positionTool=canvasWidgets.find(item=>item.id===canvasControls?.id);
   const availableSources = useMemo(()=>[...catalog.values()].sort((a,b) => a.label.localeCompare(b.label, locale)),[catalog,locale]);
   const dashboardSource = dashboard?.widgets.find(item => isDataWidget(item.kind) && catalog.has(item.source))?.source;
@@ -230,7 +245,8 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
   }
   function changeHistory(direction:'undo'|'redo'){
     if(!editing||busy)return;
-    clearGesture();setFilterDraft(emptyFilter);
+    clearGesture();setCanvasNotice('');setFilterDraft(emptyFilter);
+    setOverview(previous=>previous?{}:null);
     setHistory(previous=>direction==='undo'?undoDraft(previous):redoDraft(previous));
   }
   function selectWidget(id:string,tab:'data'|'appearance'|'layout'='data'){
@@ -246,22 +262,21 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
     changeWidget(id,w=>({...w,...partial}));
   }
   function applyWidget(){
-    if(!widgetSession||!widget||!widget.title.trim()||busy||linkProblem)return;
+    if(!widgetSession||!widget||!widget.title.trim()||busy||linkProblem||widgetConflict||noSpace)return;
     const placed={...widget,title:widget.title.trim()};
     if(widgetSession.adding){
-      mutate(d=>d.widgets.length>=MAX_WIDGETS?d:{...d,widgets:[...d.widgets,placed]});
+      mutate(d=>d.widgets.length>=MAX_WIDGETS?d:{...d,widgets:[...d.widgets,{...placed,position:newSlot}]});
     }else{
-      mutate(d=>{
-        const layout=widgetSession.sizePreview??d;
-        return layoutDashboard({...layout,widgets:layout.widgets.map(item=>item.id===placed.id?placed:item)},placed.id);
-      });
+      mutate(d=>replaceCanvasWidget(d,placed));
     }
     closeInspector();
   }
   function clearGesture(){
+    if(gesture.current?.dragged)suppressClick.current=true;
     gesture.current=null;pendingGesture.current=null;setGesturePreview(null);setCanvasControls(null);
   }
   function startGesture(event:ReactPointerEvent<HTMLButtonElement>,id:string,mode:CanvasAction){
+    suppressClick.current=false;
     if(!editing||!draft||busy||gesture.current||event.button!==0||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return;
     let width=observedGridWidth.current;
     if(!(width>0)){
@@ -269,8 +284,12 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
       try{width=Number(gridRef.current?.offsetWidth);}catch{width=0;}
     }
     if(!Number.isFinite(width)||width<POSITIONED_CANVAS_MIN_WIDTH)return;
-    setCanvasControls(null);
-    const current:GridGesture={id,pointerId:event.pointerId,mode,base:draft,startX:event.clientX,startY:event.clientY,width,captured:false};
+    setCanvasNotice('');
+    // WebKit's default mouse action blurs buttons after pointerdown, which
+    // would send Escape to the host instead of the active gesture.
+    event.preventDefault();
+    event.currentTarget.focus?.({preventScroll:true});
+    const current:GridGesture={id,pointerId:event.pointerId,mode,base:draft,startX:event.clientX,startY:event.clientY,width,captured:false,dragged:false};
     gesture.current=current;
     try{
       const capture=event.currentTarget.setPointerCapture(event.pointerId);
@@ -281,33 +300,35 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
   function trackGesture(x:number,y:number,pointerId:number){
     const current=gesture.current;
     if(!current||current.pointerId!==pointerId)return;
-    const layout=previewCanvasDrag(current.base,current.id,current.mode,x-current.startX,y-current.startY,current.width);
-    const previous=pendingGesture.current;
-    if(layout===current.base){
-      if(previous){pendingGesture.current=null;setGesturePreview(null);}
-      return;
-    }
-    const before=previous?.layout.widgets.find(w=>w.id===current.id),after=layout.widgets.find(w=>w.id===current.id);
-    if(before&&after&&before.position?.x===after.position?.x&&before.position?.y===after.position?.y&&before.width===after.width&&before.height===after.height)return;
-    const next={id:current.id,layout};
-    pendingGesture.current=next;setGesturePreview(next);
+    const dx=x-current.startX,dy=y-current.startY;
+    if(Math.hypot(dx,dy)>=6)current.dragged=true;
+    const next=proposeCanvasDrag(current.base,current.id,current.mode,dx,dy,current.width);
+    const before=pendingGesture.current?.box,after=next?.box;
+    if(before?.position?.x===after?.position?.x&&before?.position?.y===after?.position?.y&&
+       before?.width===after?.width&&before?.height===after?.height)return;
+    pendingGesture.current=next??null;setGesturePreview(next??null);
   }
   function finishGesture(pointerId:number){
     const current=gesture.current;
     if(!current||current.pointerId!==pointerId)return;
-    const next=pendingGesture.current?.layout;
+    const next=pendingGesture.current;
+    if(!current.dragged){gesture.current=null;return;}
     clearGesture();
-    if(next){
-      suppressClick.current={id:current.id,until:Date.now()+500};
-      mutate(d=>d===current.base?next:d);
+    if(next?.blockedBy){
+      setCanvasNotice(t('Space occupied. The layout has not changed.'));
+    }else if(next){
+      keyboardHandle.current=current.mode+':'+current.id;
+      mutate(d=>d===current.base?next.layout:d);
     }
   }
-  function openCanvasControls(id:string,mode:CanvasAction){
+  function openCanvasControls(id:string,mode:CanvasAction,detail:number){
     if(!editing||busy)return;
-    if(suppressClick.current?.id===id&&suppressClick.current.until>Date.now()){
-      suppressClick.current=null;return;
-    }
+    if(suppressClick.current&&detail!==0){suppressClick.current=false;return;}
+    setCanvasNotice('');
     setCanvasControls(previous=>previous?.id===id&&previous.mode===mode?null:{id,mode});
+  }
+  function arrange(id?:string){
+    clearGesture();setCanvasNotice('');setOverview({id});
   }
   function changeByKeyboard(id:string,key:string,action:CanvasAction){
     const delta=key==='ArrowLeft'?[-1,0]:key==='ArrowRight'?[1,0]:key==='ArrowUp'?[0,-1]:key==='ArrowDown'?[0,1]:null;
@@ -324,6 +345,7 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
       return canvasActionAtCell(base,id,action,x,y);
     }
     const next=step(draft);
+    setCanvasNotice(next===draft?t('No room in that direction.'): '');
     if(next!==draft){
       keyboardHandle.current=action+':'+id;
       mutate(current=>current===draft?next:step(current));
@@ -454,17 +476,10 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
   }
   function widgetEditor(w:DashboardWidget){
     function change<K extends keyof DashboardWidget>(name:K,value:DashboardWidget[K]) {
-      if(name==='position')setWidgetSession(session=>session&&{...session,sizePreview:undefined});
       modifyWidget(w.id,{[name]:value});
     }
-    function resize(width:number,height:number,preset=false){
-      setWidgetSession(session=>{
-        if(!session||session.widget.id!==w.id)return session;
-        const sizePreview=preset&&draft&&!session.adding?resizeCanvasWidget(draft,w.id,width,height):undefined;
-        const sized=sizeWidgetDraft(session.widget,width,height);
-        const position=sizePreview?.widgets.find(item=>item.id===w.id)?.position??sized.position;
-        return {...session,sizePreview,widget:{...sized,position}};
-      });
+    function resize(width:number,height:number){
+      changeWidget(w.id,item=>sizeWidgetDraft(item,width,height));
       setPreviewWidth('canvas');
     }
     const source = catalog.get(w.source);
@@ -636,9 +651,9 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
       </>}
       {editorTab==='layout'&&<>
       <strong style={{fontSize:13}}>{t('Widget size')}</strong>
-      <WidgetSizePicker widget={w} onResize={(width,height)=>resize(width,height,true)}/>
+      <WidgetSizePicker widget={w} onResize={resize}/>
       <p className="omni-dashboard__analysis-hint">{t('Sizes use desktop columns and rows. On smaller screens the layout adapts automatically.')}</p>
-      {widgetSession?.adding&&<p style={{margin:0,fontSize:12,color:muted}}>{t('The widget will go in the first available position.')}</p>}
+      {widgetSession?.adding&&newSlot&&<p style={{margin:0,fontSize:12,color:muted}}>{t('The widget will go in the first available position.')} {slotLabel({...w,position:newSlot})}</p>}
       <div className="omni-dashboard__field-pairs">
         <label style={{fontSize:12}}>{t('Width')}<select style={field} value={w.width} onChange={e=>resize(Number(e.target.value),w.height)}>
           {WIDTHS.map(n=><option key={n} value={n}>{n}/12</option>)}</select></label>
@@ -649,7 +664,7 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
         {!widgetSession?.adding&&<label style={{fontSize:12}}>{t('Starting row')}<select style={field} value={(w.position?.y??0)+1} onChange={e=>change('position',{x:w.position?.x??0,y:Number(e.target.value)-1})}>
           {Array.from({length:Math.min(MAX_LAYOUT_ROWS-w.height+1,canvasBottom+12)},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>}
       </div>
-      <p style={{margin:0,fontSize:12,color:muted}}>{t('Overlapping widgets move to an available position. You can undo any change.')}</p>
+      {draft&&widgetConflict&&<LayoutConflict draft={draft} box={w} onAccept={box=>change('position',box.position)}/>}
       </>}
       {!widgetSession?.adding&&<div className="omni-dashboard__widget-actions">
         <button type="button" style={btn} aria-label={(t('Duplicate') + ' ')+w.title} disabled={busy||!draft||draft.widgets.length>=MAX_WIDGETS} onClick={()=>{
@@ -673,7 +688,17 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
     <DashboardViewer previewDashboard={dashboard} embedded={embedded}/>
   </div>;
 
-  return <div className="omni-dashboard" style={pageStyle}>
+  return <div className="omni-dashboard" style={pageStyle} onKeyDown={event=>{
+    if(!editing||busy||widget||confirmation||libraryOpen||event.defaultPrevented)return;
+    if(event.key==='Escape'&&gesture.current){event.preventDefault();clearGesture();return;}
+    if(!(event.ctrlKey||event.metaKey)||event.altKey||!event.key)return;
+    const target=event.target as HTMLElement;
+    if(target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(target.tagName))return;
+    const key=event.key.toLowerCase();
+    if(key!=='z'&&key!=='y')return;
+    event.preventDefault();
+    changeHistory(key==='y'||event.shiftKey?'redo':'undo');
+  }}>
     <style>{dashboardStyles}</style>
     <div hidden={!pendingCommand} style={{display:pendingCommand?'block':'none'}}>
       {pendingCommand&&<DashboardConfirmation title={t(confirmationCopy[pendingCommand.action].title)}
@@ -692,14 +717,14 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
       <div className="omni-dashboard__tools" data-editing={editing?'true':'false'}>
         {editing&&draft?<>
           <button type="button" ref={addButton} style={btn} disabled={busy||draft.widgets.length>=MAX_WIDGETS} aria-expanded={libraryOpen}
-            onClick={()=>{clearGesture();setToolsOpen(false);setLibraryOpen(v=>!v);}}><DashboardIcon name="add"/>{t('Add widget')}</button>
+            onClick={()=>{clearGesture();setOverview(null);setToolsOpen(false);setLibraryOpen(v=>!v);}}><DashboardIcon name="add"/>{t('Add widget')}</button>
           <div className="omni-dashboard__history" role="group" aria-label={t('History')}>
-            <button type="button" aria-label={t('Undo')} title={t('Undo')} disabled={busy||!history.past.length} onClick={()=>changeHistory('undo')}><DashboardIcon name="undo"/></button>
-            <button type="button" aria-label={t('Redo')} title={t('Redo')} disabled={busy||!history.future.length} onClick={()=>changeHistory('redo')}><DashboardIcon name="redo"/></button>
+            <button type="button" aria-label={t('Undo')} aria-keyshortcuts="Control+z Meta+z" title={t('Undo')+' (Ctrl/⌘ Z)'} disabled={busy||!history.past.length} onClick={()=>changeHistory('undo')}><DashboardIcon name="undo"/></button>
+            <button type="button" aria-label={t('Redo')} aria-keyshortcuts="Control+Shift+z Meta+Shift+z" title={t('Redo')+' (Ctrl/⌘ Shift Z)'} disabled={busy||!history.future.length} onClick={()=>changeHistory('redo')}><DashboardIcon name="redo"/></button>
           </div>
           <button type="button" style={btn} aria-label={t('Dashboard settings')} title={t('Dashboard settings')} aria-expanded={toolsOpen} onClick={()=>{setToolsOpen(v=>!v);setLibraryOpen(false);}}>{t('Settings')}</button>
           <button type="button" ref={commandButton} style={btn} onClick={cancelEdit} disabled={busy}>{t('Exit')}</button>
-          <button type="button" style={primary} onClick={()=>void save()} disabled={busy||!dirty}>{busy?t('Saving…'):t('Save changes')}</button>
+          <button type="button" style={primary} onClick={()=>void save()} disabled={busy||!dirty||overview?.preview===draft}>{busy?t('Saving…'):t('Save changes')}</button>
         </>:<>
           <button type="button" ref={commandButton} style={btn} aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}>{t('Options')}</button>
           <button type="button" style={primary} onClick={dashboard?startEdit:()=>void createNew()} disabled={loading||busy||!!loadError}><DashboardIcon name={dashboard?'edit':'add'}/>{dashboard?t('Edit layout'):t('Create dashboard')}</button>
@@ -768,9 +793,19 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
     </div>
     <div hidden={!dashboard||libraryOpen||Boolean(widget)} style={{display:dashboard&&!libraryOpen&&!widget?'block':'none'}}>
       {dashboard&&!libraryOpen&&!widget&&<div className="omni-dashboard__canvas">
-        {editing&&!positionTool&&canvasWidgets.length>0&&<div className="omni-dashboard__layout-helper"><span className="omni-dashboard__layout-desktop">{t('Drag the handle to move the widget. Use the corner to resize it.')}</span><span className="omni-dashboard__layout-mobile">{t('Tap the handle to reorder the widget or the corner to resize it.')}</span></div>}
+        {editing&&overview&&draft?<DashboardOverview draft={draft} initialId={overview.id}
+          showingRows={overview.preview===draft} onPreview={preview=>setOverview({preview})}
+          onApply={next=>mutate(d=>d===draft?next:d)} onClose={()=>{restoreArrangeFocus.current=true;setOverview(null);}}/>:<>
+        {editing&&!positionTool&&canvasWidgets.length>0&&<div className="omni-dashboard__layout-helper">
+          <button type="button" ref={arrangeButton} style={btn} onClick={()=>arrange()}><DashboardIcon name="arrange"/>{t('Arrange widgets')}</button>
+          <div role="status">{canvasNotice||<>
+            <span className="omni-dashboard__layout-desktop">{t('Drag to a free space or onto a widget of the same size to swap. Resize from the corner.')}</span>
+            <span className="omni-dashboard__layout-mobile">{t('Tap the handle to reorder the widget or the corner to resize it.')}</span>
+          </>}</div>
+        </div>}
         <div hidden={!positionTool} style={{display:positionTool?'block':'none',position:'sticky',top:0,zIndex:4}}>
-          {positionTool&&canvasControls&&<DashboardCanvasControls widget={positionTool} mode={canvasControls.mode}
+          {positionTool&&canvasControls&&draft&&<DashboardCanvasControls draft={draft}
+            onArrange={()=>arrange(positionTool.id)} onPlace={box=>mutate(d=>replaceCanvasWidget(d,box))} widget={positionTool} mode={canvasControls.mode}
             first={positionTool.id===canvasWidgets[0].id} last={positionTool.id===canvasWidgets[canvasWidgets.length-1].id}
             onStep={direction=>mutate(d=>stepCanvasWidget(d,positionTool.id,direction))}
             onResize={(width,height)=>mutate(d=>resizeCanvasWidget(d,positionTool.id,width,height))}
@@ -789,14 +824,14 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
           onKeyDown={e=>{if(e.key==='Escape'&&(gesture.current||canvasControls)){e.preventDefault();clearGesture();}}}>
           {/* Remote DOM keeps an existing host tile at each slot while layout positions change. */}
           {canvasWidgets.map((w,slot)=>{
-            const box=pendingPositions?.get(w.id)??w;
             const appearance=normalizeAppearance(w.appearance);
             const title = editing ? null : renderWidgetTitle(w);
-            return <section key={slot} className="omni-dashboard__widget" data-pairing={pairs[slot]} data-kind={w.kind} data-short={box.height===2?'true':'false'}
-              data-selected={canvasControls?.id===w.id||gesturePreview?.id===w.id?'true':'false'} data-gesture={gesturePreview?.id===w.id?'true':'false'}
+            return <section key={slot} className="omni-dashboard__widget" data-pairing={pairs[slot]} data-kind={w.kind} data-short={w.height===2?'true':'false'}
+              data-selected={canvasControls?.id===w.id||dragBox?.id===w.id?'true':'false'} data-gesture={dragBox?.id===w.id?'true':'false'}
+              data-swap={gesturePreview?.swapWith?.id===w.id?'true':'false'}
               style={{...tileStyle(w),
-                gridColumn:'var(--omni-dashboard-column, '+(box.position!.x+1)+' / span '+box.width+')',
-                gridRow:'var(--omni-dashboard-row, '+(box.position!.y+1)+' / span '+box.height+')',
+                gridColumn:'var(--omni-dashboard-column, '+(w.position!.x+1)+' / span '+w.width+')',
+                gridRow:'var(--omni-dashboard-row, '+(w.position!.y+1)+' / span '+w.height+')',
                 minHeight:'var(--omni-dashboard-min-height, 0px)',
               }}>
               <div className="omni-dashboard__tile-body" {...(!editing && textScrollProps(w))}>
@@ -805,7 +840,7 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
                     aria-expanded={canvasControls?.id===w.id&&canvasControls.mode==='move'}
                     style={{...btn,background:'transparent',padding:3,minWidth:28,minHeight:28,cursor:'grab',borderColor:'transparent',color:muted}}
                     disabled={busy} aria-label={t('Move {title}. Use the arrow keys to position it.', { title: w.title })} title={t('Move widget')}
-                    onPointerDown={e=>startGesture(e,w.id,'move')} onClick={()=>openCanvasControls(w.id,'move')}
+                    onPointerDown={e=>startGesture(e,w.id,'move')} onClick={e=>openCanvasControls(w.id,'move',e.detail)}
                     onKeyDown={e=>{if(changeByKeyboard(w.id,e.key,'move'))e.preventDefault();}}>
                     <DashboardIcon name="grip"/>
                   </button>}
@@ -827,17 +862,27 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
                 aria-label={t('Resize {title}. Use the arrow keys or choose a size.', { title: w.title })} className="omni-dashboard__handle"
                 ref={node=>bindHandle(w.id,'resize',node)} disabled={busy}
                 style={{...btn,background:'transparent',position:'absolute',right:1,bottom:1,minWidth:27,minHeight:27,padding:3,borderColor:'transparent',cursor:'nwse-resize',color:muted}}
-                onPointerDown={e=>startGesture(e,w.id,'resize')} onClick={()=>openCanvasControls(w.id,'resize')}
+                onPointerDown={e=>startGesture(e,w.id,'resize')} onClick={e=>openCanvasControls(w.id,'resize',e.detail)}
                 onKeyDown={e=>{if(changeByKeyboard(w.id,e.key,'resize'))e.preventDefault();}}>
                 <DashboardIcon name="resize"/>
               </button>}
             </section>;
           })}
+          {gesturePreview&&dragBox&&<div className="omni-dashboard__drop" role="status"
+            data-blocked={gesturePreview.blockedBy?'true':'false'} style={gridArea(dragBox)}>
+            <div>
+              <strong>{gesturePreview.blockedBy?t('Occupied by “{title}”.',{title:gesturePreview.blockedBy.title})
+                :gesturePreview.swapWith?t('Swap with “{title}”',{title:gesturePreview.swapWith.title}):dragBox.title}</strong>
+              <span>{slotLabel(dragBox)} · {dragBox.width} × {dragBox.height}</span>
+              <span>{t('Esc to cancel')}</span>
+            </div>
+          </div>}
           {!canvasWidgets.length&&<div style={{...card,gridColumn:'1 / -1',gridRow:'span 3',padding:24,textAlign:'center'}}>
             <h2 style={{fontSize:17,margin:'0 0 8px'}}>{editing?t('Add your first widget'):t('This dashboard has no content yet')}</h2>
             {editing&&<button type="button" style={btn} onClick={()=>setLibraryOpen(true)}>{t('Open widget library')}</button>}
           </div>}
         </div>
+        </>}
       </div>}
     </div>
     </div>
@@ -851,7 +896,7 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
           </div>
           <div className="omni-dashboard__tools">
             <button type="button" style={btn} onClick={closeInspector}>{t('Cancel')}</button>
-            <button type="button" style={primary} disabled={!widget.title.trim()||(widget.kind==='answers'&&!widget.groupBy)||Boolean(linkProblem)}
+            <button type="button" style={primary} disabled={!widget.title.trim()||(widget.kind==='answers'&&!widget.groupBy)||Boolean(linkProblem)||Boolean(widgetConflict)||noSpace}
               onClick={applyWidget}>{widgetSession.adding?t('Add to dashboard'):t('Apply to dashboard')}</button>
           </div>
           <div className="omni-dashboard__mobile-panels" role="group" aria-label={t('Editor panel')}>
@@ -860,7 +905,9 @@ function DashboardWorkspace({ embedded = false, enableLinks = false, enableMigra
           </div>
         </header>
         {error&&<p role="alert" style={{color:dark?'#FFA2A2':'#B53745',margin:0}}>{error}</p>}
-        {linkProblem&&<p role="status" style={{color:muted,margin:0,fontSize:13}}>{linkProblem}</p>}
+        {noSpace&&<p role="alert" style={{color:'var(--omni-danger)'}}>{t('Choose a smaller size.')}</p>}
+        {widgetConflict&&editorTab!=='layout'&&<button type="button" style={btn} onClick={()=>{setEditorTab('layout');setMobilePanel('fields');}}>{t('Resolve overlap in Size and position')}</button>}
+        {linkProblem&&<p role="status"  style={{color:muted,margin:0,fontSize:13}}>{linkProblem}</p>}
         <div className="omni-dashboard__config" data-panel={mobilePanel} style={{colorScheme:dark?'dark':'light'}}>
           <div className="omni-dashboard__config-preview" data-width={previewWidth} style={{
             ['--omni-preview-width' as string]:`calc((100cqi + ${GRID_GAP}px) * ${widget.width} / ${GRID_COLUMNS} - ${GRID_GAP}px)`,

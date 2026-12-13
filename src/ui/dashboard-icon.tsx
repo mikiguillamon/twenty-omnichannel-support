@@ -1,4 +1,5 @@
 const paths = {
+  arrange: 'M3 4h7v7H3zM14 4h7v4h-7zM3 15h7v5H3zM14 12h7v8h-7z',
   down: 'm6 9 6 6 6-6',
   back: 'M20 12H4m7-7-7 7 7 7',
   add: 'M12 5v14M5 12h14',

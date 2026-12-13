@@ -1,3 +1,9 @@
+## 2.9.0 — Reorganización de dashboards
+
+- El lienzo muestra el destino al arrastrar. Si el espacio está ocupado, conserva el diseño. Puedes intercambiar dos widgets del mismo tamaño arrastrando uno sobre el otro.
+- **Organizar widgets** muestra el dashboard a escala para intercambiar posiciones y tamaños, elegir huecos libres, mover filas enteras o previsualizar y aplicar una distribución automática.
+- Al redimensionar, el editor propone un hueco libre si hay solapamientos. Puedes cancelar el arrastre con Esc y deshacer o rehacer cada cambio con el teclado.
+
 ## 2.8.2 — Color principal en los widgets existentes
 
 - Los indicadores y gráficos de una sola serie conservan el color principal del espacio de trabajo al cambiar la apariencia. El visor solo ajusta el tono si apenas se distingue del fondo. Se respetan los colores propios de cada widget y las paletas de los gráficos con varias series.

@@ -206,7 +206,7 @@ function readPosition(value:unknown,width:number,height:number):WidgetPosition|u
 }
 
 type Rectangle=WidgetPosition&{width:number;height:number};
-const overlaps=(a:Rectangle,b:Rectangle)=>
+export const overlaps=(a:Rectangle,b:Rectangle)=>
   a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
 const atPosition=(widget:DashboardWidget,position:WidgetPosition):DashboardWidget=>
   widget.position?.x===position.x&&widget.position?.y===position.y?widget:{...widget,position};

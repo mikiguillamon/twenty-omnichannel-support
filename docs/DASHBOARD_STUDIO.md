@@ -16,9 +16,23 @@ En **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar
 
 Pulsa la esquina inferior de una tarjeta o abre **Tamaño y posición**. Cada tipo ofrece **Compacto**, **Medio**, **Ancho** y **Completo**. Las cifras indican columnas de escritorio por filas. Por ejemplo, **Compacto** reserva 3 × 2 para una métrica y 4 × 5 para una serie temporal. **Ajuste preciso** permite elegir medidas intermedias. Cuando las medidas son personalizadas, ninguna opción queda marcada.
 
-Con 960 px de ancho útil o más, el lienzo usa doce columnas. Arrastra el asa para mover una tarjeta o su esquina inferior para redimensionarla. También puedes enfocar estos controles y usar las flechas. Al elegir un tamaño en una distribución automática, las tarjetas se recolocan en el orden de lectura. En una distribución manual se mantienen las posiciones que siguen libres.
+Con 960 px de ancho útil o más, el lienzo usa doce columnas. Arrastra el asa hasta un hueco libre o hasta otra tarjeta del mismo tamaño para intercambiarlas. El contorno marca el destino y muestra la columna, la fila y el tamaño. Si aparece un borde discontinuo con el nombre de otra tarjeta, soltar conserva el diseño. Pulsa **Esc** para cancelar.
 
-En un lienzo más estrecho, pulsa el asa para **Subir** o **Bajar** la tarjeta. El visor y el editor adaptan las filas al espacio disponible sin modificar las coordenadas guardadas. Desde 640 px pueden compartir fila dos widgets compatibles. Desde 360 px también caben dos métricas compactas con títulos cortos. Los gráficos anchos ocupan una fila completa. Si una gráfica tiene demasiadas columnas, desliza dentro de ella para recorrerlas sin desplazar el dashboard.
+Arrastra la esquina inferior para cambiar el tamaño. También puedes enfocar el asa o la esquina y usar las flechas. Si un tamaño invade otra tarjeta, pulsa la esquina y elige una medida. **Usar hueco libre** muestra las coordenadas del hueco más cercano y solo mueve la tarjeta al pulsarlo. En **Tamaño y posición**, resuelve el solapamiento antes de aplicar los cambios.
+
+### Organizar widgets
+
+Abre **Organizar widgets** para ver el diseño de escritorio a escala, incluso en el móvil. Las miniaturas identifican el tipo de gráfico. Elige una tarjeta y luego una de estas acciones.
+
+- Pulsa un hueco marcado con **Mover aquí** para colocarla sin cambiar el tamaño.
+- Pulsa otra tarjeta para intercambiar la posición y el tamaño de ambas. Cada una conserva sus datos, filtros y estilo.
+- Usa **Subir fila** o **Bajar fila** para mover juntas las tarjetas que comparten esa franja. Si una tarjeta alta abarca varias líneas, se mueven como un bloque.
+
+Para reorganizar todo el dashboard, quita la selección y pulsa **Ver ajuste por filas**. Revisa la propuesta y pulsa **Aplicar ajuste** o **Cancelar**. Cada operación se puede deshacer de una vez con **Deshacer** o **Ctrl/⌘ + Z**. Para rehacer, usa **Ctrl/⌘ + Mayús + Z**. **Listo** vuelve al lienzo. **Guardar cambios** guarda el borrador.
+
+### Pantallas estrechas
+
+En un lienzo más estrecho, pulsa el asa para **Subir** o **Bajar** la tarjeta. Estas acciones intercambian su posición y tamaño con la tarjeta contigua en el orden de lectura. El visor y el editor adaptan las filas al espacio disponible sin modificar las coordenadas guardadas. Desde 640 px pueden compartir fila dos widgets compatibles. Desde 360 px también caben dos métricas compactas con títulos cortos. Los gráficos anchos ocupan una fila completa. Si una gráfica tiene demasiadas columnas, desliza dentro de ella para recorrerlas sin desplazar el dashboard.
 
 La vista previa **Lienzo** utiliza el espacio disponible para mostrar el tamaño elegido. Usa **Compacto** y **Ancho** para comprobar cómo se adapta el contenido. **Vista cliente** permite revisar el conjunto antes de guardar.
 

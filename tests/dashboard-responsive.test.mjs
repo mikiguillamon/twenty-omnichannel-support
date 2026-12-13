@@ -81,15 +81,28 @@ test('the size picker distinguishes a custom height from an exact preset in both
   }
 });
 
-test('resizing a packed row keeps reading order and the next chart row together, even after a second resize', () => {
+test('a packed row only reflows after explicit arrangement and keeps reading order', () => {
   const tiles = ['kpi','kpi','kpi','kpi','line','donut','bar','area'].map(kind => makeWidget(kind));
   const initial = layoutDashboard({ ...createDashboard(), widgets: tiles });
-  const result = canvas.resizeCanvasWidget(initial, tiles[0].id, 6, 3);
+  const blocked = canvas.resizeCanvasWidget(initial, tiles[0].id, 6, 3);
+  assert.equal(blocked, initial);
+  const larger = sizeWidgetDraft(initial.widgets[0], 6, 3);
+  const proposed = canvas.nearestCanvasSlot(initial, larger);
+  assert.deepEqual(proposed.position, { x: 0, y: 12 });
+  const placed = canvas.replaceCanvasWidget(initial, proposed);
+  assert.deepEqual(placed.widgets.slice(1), initial.widgets.slice(1));
+  // Leave the first metric in place and explicitly arrange a sparse variant.
+  const sparse = {...initial, widgets: initial.widgets.map((w, index) => index === 0 ? larger
+    : {...w, position: {...w.position, y: w.position.y + 3}})};
+  const result = canvas.arrangeCanvasRows(sparse);
   assert.deepEqual(canvas.canvasOrder(result.widgets).map(w => w.id), tiles.map(w => w.id));
   assert.deepEqual(result.widgets.slice(0, 5).map(w => w.position), [
     {x:0,y:0},{x:6,y:0},{x:9,y:0},{x:0,y:3},{x:0,y:5},
   ]);
-  assert.deepEqual(canvas.resizeCanvasWidget(result, tiles[0].id, 3, 2), initial);
+  assert.equal(canvas.arrangeCanvasRows(result), result);
+  const reduced = canvas.resizeCanvasWidget(result, tiles[0].id, 3, 2);
+  assert.deepEqual(reduced.widgets.slice(1), result.widgets.slice(1));
+  assert.deepEqual(canvas.arrangeCanvasRows(reduced), initial);
 });
 
 test('a size preset leaves freeform offsets and unrelated tiles alone', () => {

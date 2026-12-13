@@ -12,7 +12,7 @@ const descriptions: Record<GalleryKind,string> = {
   answers:'Distinct values in a field', links:'Links with a title and optional icon',
 };
 
-function WidgetSample({kind,accent}:{kind:GalleryKind;accent:string}){
+export function WidgetSample({kind,accent}:{kind:WidgetKind;accent:string}){
   const baselines=<path d="M12 16h92M12 29h92M12 42h92" stroke={accent} opacity=".18"/>;
   const bars=(heights:number[])=>heights.map((height,i)=><rect key={i} x={16+14*i} y={42-height}
     width="9" height={height} rx="2" fill={accent} opacity={i===2?1:.55}/>);
@@ -20,7 +20,7 @@ function WidgetSample({kind,accent}:{kind:GalleryKind;accent:string}){
   return <svg viewBox="0 0 116 52" fill="none" aria-hidden="true">
     {kind==='kpi'&&<><path d="M16 12h26" stroke={accent} strokeWidth="3" opacity=".3"/>
       <path d="M16 24h45v13H16z" fill={accent}/><path d="M68 29h20" stroke={accent} strokeWidth="4" opacity=".28"/></>}
-    {kind==='bar'&&[73,40,58].map((width,i)=><rect key={i} x="16" y={11+i*12} width={width} height="7" rx="2" fill={accent} opacity={1-i*.22}/>)}
+    {(kind==='bar'||kind==='table')&&[73,40,58].map((width,i)=><rect key={i} x="16" y={11+i*12} width={width} height="7" rx="2" fill={accent} opacity={1-i*.22}/>)}
     {(kind==='line'||kind==='area')&&<>{baselines}
       {kind==='area'&&<path d={trend+'V42H12Z'} fill={accent} opacity=".17"/>}
       <path d={trend} stroke={accent} strokeWidth="2.5" strokeLinecap="round"/></>}
