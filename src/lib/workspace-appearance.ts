@@ -36,14 +36,18 @@ function luminance(color: string): number {
 export function workspaceAccentStyles(accent: string, surface: string) {
   const backgroundLuminance = luminance(surface);
   const contrastBase = dashboardAccentText(surface);
-  const ink = [0, 0.2, 0.4, 0.6, 0.8, 1]
+  const contrast = (candidate: string) => {
+    const foreground = luminance(candidate);
+    return (Math.max(foreground, backgroundLuminance) + 0.05) /
+      (Math.min(foreground, backgroundLuminance) + 0.05);
+  };
+  const accentContrast = contrast(accent);
+  const ink = accentContrast >= 4.5 ? accent.toLowerCase() : [0.2, 0.4, 0.6, 0.8, 1]
     .map(amount => mix(accent, contrastBase, amount))
-    .find(candidate => {
-      const foreground = luminance(candidate);
-      return (Math.max(foreground, backgroundLuminance) + 0.05) /
-        (Math.min(foreground, backgroundLuminance) + 0.05) >= 4.5;
-    }) ?? contrastBase;
-  return { accent, onAccent: dashboardAccentText(accent), ink, subtle: mix(surface, ink, 0.13) };
+    .find(candidate => contrast(candidate) >= 4.5) ?? contrastBase;
+  // Keep data marks in the chosen color unless they nearly disappear into the tile.
+  const dataAccent = accentContrast < 1.25 ? ink : accent;
+  return { accent, dataAccent, onAccent: dashboardAccentText(accent), ink, subtle: mix(surface, ink, 0.13) };
 }
 
 export function workspacePrimary(theme: DashboardTheme | undefined, fallback: string) {

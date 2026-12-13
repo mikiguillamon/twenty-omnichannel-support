@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import { makeWidget } from '../src/lib/dashboard-model.ts';
+import { makeWidget, normalizeWidget } from '../src/lib/dashboard-model.ts';
 import { defaultAnalysisQuery } from '../src/lib/dashboard-advanced-config.ts';
 import { withFrontComponentLocale } from './fixtures/front-component-locale.mjs';
 
@@ -400,6 +400,34 @@ test('dashboard colors are inherited and can be overridden by a widget',()=>{
   assert.match(renderChart({...input,widget:makeWidget('bar')}),/background:#A92C72/);
 });
 
+test('existing widgets follow the exact workspace accent when only the theme changes', () => {
+  const native = summary([{name:'2026-01-01',value:3},{name:'2026-01-02',value:6}]);
+  const theme = {accent:'#315EAF',palette:'custom',customColors:['#00E382','#00C682']};
+  for (const [kind, mark] of [['kpi','color:'],['area','stroke="'],['line','stroke="'],['bar','background:']]) {
+    const widget = normalizeWidget({...makeWidget(kind), appearance:kind==='line'?undefined:{valueSize:48}});
+    const before = {widget,native,period:{key:'all'},dark:false,theme};
+    const after = {...before,theme:{...theme,accent:'#00E382'}};
+    assert.equal(DashboardVisualization.compare(before,after),false);
+    assert.ok(renderChart(before).includes(mark+'#315EAF'),kind);
+    assert.ok(renderChart(after).includes(mark+'#00E382'),kind);
+    assert.ok(!widget.appearance?.accent);
+  }
+});
+
+test('advanced KPI values inherit the workspace color while local metrics and links keep their own ink', () => {
+  const theme = {accent:'#00E382'};
+  const metrics = [{field:'',aggregation:'count',label:'Total'},{field:'',aggregation:'count',label:'Local',color:'#114488'}];
+  const widget = {...makeWidget('analysis'),query:{...defaultAnalysisQuery(),visual:'kpis',metrics}};
+  const native = {kind:'analysis',analysis:{recordCount:9,overlap:false,columns:[{label:'Value',aggregation:'count'}],
+    rows:metrics.map(({label})=>({key:label,label,values:[9]}))}};
+  const props = {theme,period:{key:'all'},dark:false};
+  const html = renderChart({...props,widget,native});
+  assert.match(html,/color:#00E382/);
+  assert.match(html,/color:#114488/);
+  const link = renderChart({...props,widget:{...makeWidget('shortcut'),url:'https://example.com'}});
+  assert.match(link,/<a [^>]+color:#00884e/i);
+});
+
 test('uneven time series separate calendar labels without losing inspection points',()=>{
   const months=['2021-01','2021-02','2021-03','2021-04','2025-01'];
   const html=render(makeWidget('line','companies'),summary(months.map((name,index)=>({name,value:index+1}))));
@@ -434,6 +462,7 @@ test('inherited widget ink remains readable on dark and custom surfaces without 
   const valueColor = widget => renderChart({...input,widget}).match(/class="omni-chart-metric__value"[^>]*color:(#[0-9a-f]{6})/i)?.[1];
   assert.match(valueColor(metric), /^#[0-9a-f]{6}$/i);
   assert.notEqual(valueColor(metric).toLowerCase(), '#222b36');
+  assert.notEqual(valueColor({...metric,appearance:{background:'#232C37'}}).toLowerCase(), '#222b36');
   assert.equal(valueColor({...metric,appearance:{background:'#FFFFFF'}}), '#222B36');
   assert.equal(valueColor({...metric,appearance:{accent:'#CC5577'}}), '#CC5577');
 });
