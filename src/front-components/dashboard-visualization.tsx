@@ -14,7 +14,7 @@ import { AdvancedVisualization, ResolvedAdvancedVisualization, formattedValue } 
 import { color, normalizeAppearance, normalizeChartPresentation, safeDashboardUrl, type ChartPresentation, type WidgetAppearance } from '../lib/dashboard-advanced-config.ts';
 import { summarize, formatMetric, metricDelta, type Dataset, type Summary } from '../lib/dashboard-analytics.ts';
 import type { NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
-import { dashboardLinkUrl, type DashboardWidget, type Period } from '../lib/dashboard-model.ts';
+import { dashboardLinkUrl, isDataWidget, type DashboardWidget, type Period } from '../lib/dashboard-model.ts';
 
 // D3 computes the geometry in the worker. React renders the SVG through Twenty.
 type Props = {
@@ -191,8 +191,9 @@ export const DashboardVisualization=memo(function DashboardVisualization({widget
     const appearance=appearanceWithDashboardTheme(original,theme);
     if(appearance?.accent && !original.appearance?.accent && appearance.accent===theme?.accent){
       const surface=color(appearance.background)||(dark?'#222B36':'#FFFFFF');
-      const {ink}=workspaceAccentStyles(appearance.accent,surface);
-      if(ink!==appearance.accent.toLowerCase())return {...original,appearance:{...appearance,accent:ink}};
+      const {dataAccent,ink}=workspaceAccentStyles(appearance.accent,surface);
+      const accent=isDataWidget(original.kind)?dataAccent:ink;
+      if(accent!==appearance.accent)return {...original,appearance:{...appearance,accent}};
     }
     return appearance===original.appearance?original:{...original,appearance};
   },[original,theme,dark]);

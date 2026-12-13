@@ -22,7 +22,9 @@ En un lienzo más estrecho, pulsa el asa para **Subir** o **Bajar** la tarjeta. 
 
 La vista previa **Lienzo** utiliza el espacio disponible para mostrar el tamaño elegido. Usa **Compacto** y **Ancho** para comprobar cómo se adapta el contenido. **Vista cliente** permite revisar el conjunto antes de guardar.
 
-El panel usa la apariencia del espacio de trabajo desde la primera vista. Si Twenty aún no la ha enviado, verás un indicador de carga mientras llegan los datos. Cuando el color heredado se confunde con el fondo del widget, el visor ajusta su luminosidad. Los colores elegidos directamente en el widget tienen prioridad.
+El panel usa la apariencia del espacio de trabajo desde la primera vista. Si Twenty aún no la ha enviado, verás un indicador de carga mientras llegan los datos.
+
+Al cambiar el color principal del espacio de trabajo, los indicadores y gráficos de una sola serie lo heredan sin tener que volver a guardar los widgets. El visor solo ajusta ese color si apenas se distingue del fondo de la tarjeta. Los enlaces mantienen un contraste mayor para facilitar la lectura. Los gráficos con varias categorías o series usan la paleta y los colores elegidos directamente en el widget tienen prioridad.
 
 ## Lista de enlaces
 

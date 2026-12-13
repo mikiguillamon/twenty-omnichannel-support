@@ -1,3 +1,7 @@
+## 2.8.2 — Color principal en los widgets existentes
+
+- Los indicadores y gráficos de una sola serie conservan el color principal del espacio de trabajo al cambiar la apariencia. El visor solo ajusta el tono si apenas se distingue del fondo. Se respetan los colores propios de cada widget y las paletas de los gráficos con varias series.
+
 ## 2.8.1 — Acceso más rápido cuando la apariencia tarda en responder
 
 - Si Twenty ya ha identificado al usuario y el espacio no proporciona colores iniciales, los controles se muestran tras un máximo de 300 ms de espera por el tema. La consulta continúa en segundo plano y aplica los colores guardados si llegan después.
