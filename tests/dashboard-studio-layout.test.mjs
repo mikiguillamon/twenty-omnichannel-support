@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as canvas from '../src/lib/dashboard-canvas.ts';
 import * as model from '../src/lib/dashboard-model.ts';
 import { importDashboard, exportDashboard } from '../src/lib/dashboard-store.ts';
 import { readFileSync } from 'node:fs';
@@ -128,14 +129,106 @@ test('draft history records one change at a time, ignores no-ops, supports undo/
 });
 test('Studio integrates persistent coordinates, a reversible gesture preview and visible inspector controls',()=>{
   const ui=read('src/ui/dashboard-page.tsx');
-  assert.match(ui,/layoutDashboard\(/);
+  assert.match(ui,/replaceCanvasWidget\(d,placed\)/);
   assert.match(ui,/canvasActionAtCell\(/);
   assert.match(ui,/gesturePreview/);
   assert.match(ui,/t\('Apply to dashboard'\)/);
-  assert.match(ui,/pendingPositions\?\.get\(w.id\)/);
+  assert.match(ui,/gridArea\(dragBox\)/);
+  assert.doesNotMatch(ui,/pendingPositions/);
   assert.match(ui,/aria-label=\{t\('Undo'\)\}/);
   assert.match(ui,/aria-label=\{t\('Redo'\)\}/);
   assert.match(ui,/t\('Starting column'\)/);
   assert.match(ui,/t\('Starting row'\)/);
   assert.doesNotMatch(ui,/\(x-start\.startX\)\/72/);
+});
+
+test('partial overlaps are inert, exact drops swap only matching slots and undo as one edit', () => {
+  const d = model.layoutDashboard({...model.createDashboard(),widgets:[
+    ...Array.from({length:4},()=>model.makeWidget('kpi')), model.makeWidget('line'), model.makeWidget('donut'),
+  ]});
+  const [a,b] = d.widgets, before = structuredClone(d);
+  const drag = (dx,dy=0) => canvas.proposeCanvasDrag(d,a.id,'move',dx,dy,1188);
+  assert.equal(drag(2),undefined);
+  assert.equal(drag(100).blockedBy,b);
+  assert.equal(drag(100).layout,d);
+  assert.equal(canvas.proposeCanvasDrag(d,b.id,'move',-100,0,1188).layout,d);
+  assert.equal(canvas.proposeCanvasDrag(d,b.id,'move',-180,0,1188).swapWith,a);
+  const stack=model.layoutDashboard({...d,widgets:[model.makeWidget('line'),model.makeWidget('line'),model.makeWidget('line')]});
+  const lower=stack.widgets[2];
+  assert.equal(canvas.proposeCanvasDrag(stack,lower.id,'move',0,-72,1188).layout,stack);
+  assert.equal(canvas.proposeCanvasDrag(stack,lower.id,'move',0,-230,1188).swapWith,stack.widgets[0]);
+  assert.equal(drag(0,144).layout,d);
+  assert.equal(canvas.canvasActionAtCell(d,a.id,'resize',3,1),d);
+  const swap = drag(300);
+  assert.equal(swap.swapWith,b);
+  assert.deepEqual(drag(420,50).layout,swap.layout);
+  assert.equal(drag(1500),undefined);
+  assert.equal(drag(-200),undefined);
+  assert.deepEqual(swap.layout.widgets[0],{...a,position:b.position});
+  assert.deepEqual(swap.layout.widgets[1],{...b,position:a.position});
+  d.widgets.slice(2).forEach((w,i)=>assert.equal(swap.layout.widgets[i+2],w));
+  assert.deepEqual(d,before);
+  const initial = model.createDraftHistory(d);
+  assert.equal(model.applyDraftChange(initial,()=>drag(100).layout),initial);
+  const edited = model.applyDraftChange(initial,()=>swap.layout);
+  assert.equal(edited.past.length,1);
+  assert.deepEqual(model.undoDraft(edited).present,d);
+  assert.deepEqual(model.redoDraft(model.undoDraft(edited)).present,swap.layout);
+});
+
+test('swapping unequal slots is reversible without relocating any other widget or losing settings', () => {
+  const d=model.layoutDashboard(fixture());
+  const [a,b,c]=d.widgets;
+  const swapped=canvas.swapCanvasSlots(d,a.id,c.id);
+  assert.deepEqual(rect(swapped.widgets[0]),rect(c));
+  assert.deepEqual(rect(swapped.widgets[2]),rect(a));
+  assert.equal(swapped.widgets[1],b);
+  assert.deepEqual(canvas.swapCanvasSlots(swapped,c.id,a.id),d);
+  assert.deepEqual(canvas.stepCanvasWidget(canvas.stepCanvasWidget(d,a.id,1),a.id,-1),d);
+  assertLayout(swapped);
+  assert.deepEqual(importDashboard(exportDashboard(swapped)).widgets,swapped.widgets);
+});
+
+test('whole row moves keep staggered widgets together, preserve gaps and reverse exactly', () => {
+  const tile=(x,y,width,height)=>({...model.makeWidget('bar'),position:{x,y},width,height});
+  const d={...model.createDashboard(),widgets:[
+    tile(0,1,6,5),tile(6,1,6,2),tile(6,3,6,3),tile(0,8,12,2),tile(0,14,3,4),
+  ]};
+  const id=d.widgets[2].id;
+  assert.equal(canvas.moveCanvasRow(d,id,-1),d);
+  const moved=canvas.moveCanvasRow(d,id,1);
+  assert.deepEqual(moved.widgets.map(w=>w.position.y),[5,5,7,1,14]);
+  assertLayout(moved);
+  assert.equal(moved.widgets.at(-1),d.widgets.at(-1));
+  assert.deepEqual(canvas.moveCanvasRow(moved,id,-1),d);
+});
+
+test('overview targets never overlap and a completely full grid offers no relocation',()=>{
+  const d=model.layoutDashboard(fixture());
+  const [a]=d.widgets;
+  const slots=canvas.openCanvasSlots(d,a);
+  assert(slots.some(w=>w.position.y===9));
+  assertLayout({...d, widgets:[...d.widgets,...slots]});
+  for(const slot of slots)assertLayout(canvas.replaceCanvasWidget(d,slot));
+  const full=model.layoutDashboard({...d,widgets:Array.from({length:model.MAX_WIDGETS},
+    ()=>({...model.makeWidget('bar'),width:12,height:12}))});
+  assert.equal(canvas.openCanvasSlots(full,full.widgets[0]).length,0);
+  assert.equal(canvas.nearestCanvasSlot(full,{...full.widgets[0],id:'extra'}),undefined);
+});
+
+test('grid moves and resizes never displace unrelated cards across dense mixed layouts',()=>{
+  const kinds=['line','kpi','bar','text','donut','analysis','links'];
+  const d=model.layoutDashboard({...model.createDashboard(),widgets:Array.from({length:36},
+    (_,i)=>model.makeWidget(kinds[i%kinds.length]))});
+  for(const widget of d.widgets)for(const mode of ['move','resize'])for(const x of [-1,0,3,6,9,13]){
+    for(const y of [0,widget.position.y,widget.position.y+2,431]){
+      const plan=canvas.proposeCanvasCell(d,widget.id,mode,x,y);
+      if(!plan)continue;
+      assertLayout(plan.layout);
+      if(plan.blockedBy)assert.equal(plan.layout,d);
+      d.widgets.forEach((other,i)=>{
+        if(other!==widget&&other!==plan.swapWith)assert.equal(plan.layout.widgets[i],other);
+      });
+    }
+  }
 });

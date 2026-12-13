@@ -1,6 +1,6 @@
 import {
-  GRID_COLUMNS, MAX_LAYOUT_ROWS, isDataWidget, layoutDashboard, layoutWidgetRows,
-  moveDashboardWidgetTo, resizePositionedWidget, sizeWidgetDraft,
+  GRID_COLUMNS, MAX_LAYOUT_ROWS, isDataWidget, layoutWidgetRows,
+  overlaps, sizeWidgetDraft,
   type Dashboard, type DashboardWidget, type WidgetKind,
 } from './dashboard-model.ts';
 
@@ -63,48 +63,184 @@ export function canvasOrder(widgets: readonly DashboardWidget[]): DashboardWidge
   return [...widgets].sort((a,b)=>a.position!.y-b.position!.y||a.position!.x-b.position!.x);
 }
 
-// Repack only when the current coordinates already follow automatic rows.
-// In freeform layouts the original collision resolver honours manual offsets.
-export function resizeCanvasWidget(base: Dashboard, id: string, width: number, height: number): Dashboard {
-  const ordered = canvasOrder(layoutDashboard(base).widgets);
-  if (layoutWidgetRows(ordered, group).some((item, i) => item !== ordered[i])) {
-    return resizePositionedWidget(base, id, width, height);
+/** The editor always starts with a positioned draft. Never feed an overlapping
+ * proposal to the import/repair algorithm, which can move unrelated widgets. */
+const rectangle = (item: DashboardWidget) => ({ ...item.position!, width: item.width, height: item.height });
+
+export function canvasConflict(base: Dashboard, box: DashboardWidget) {
+  if (!box.position) return;
+  const rect = rectangle(box);
+  return base.widgets.find(other => other.id !== box.id && other.position &&
+    overlaps(rect, rectangle(other)));
+}
+
+export function replaceCanvasWidget(base: Dashboard, box: DashboardWidget): Dashboard {
+  if (!box.position || canvasConflict(base, box)) return base;
+  return { ...base, widgets: base.widgets.map(item => item.id === box.id ? box : item) };
+}
+
+// Find a nearby free slot, preferring the current column on ties. The user
+// explicitly accepts the proposed location before anything is moved.
+export function nearestCanvasSlot(base: Dashboard, box: DashboardWidget) {
+  if (!box.position) return;
+  const { x, y } = box.position;
+  const maxY = MAX_LAYOUT_ROWS - box.height;
+  for (let distance = 0; distance <= maxY + GRID_COLUMNS; distance++) {
+    for (let dx = 0; dx <= Math.min(distance, GRID_COLUMNS - box.width); dx++) {
+      const dy = distance - dx;
+      for (const row of dy ? [y + dy, y - dy] : [y]) {
+        if (row < 0 || row > maxY) continue;
+        for (const col of dx ? [x + dx, x - dx] : [x]) {
+          if (col < 0 || col + box.width > GRID_COLUMNS) continue;
+          const candidate = { ...box, position: { x: col, y: row } };
+          if (!canvasConflict(base, candidate)) return candidate;
+        }
+      }
+    }
   }
-  const resized = ordered.map(item => item.id === id ? sizeWidgetDraft(item, width, height) : item);
-  const byId = new Map(layoutWidgetRows(resized, group).map(item => [item.id, item]));
-  return { ...base, widgets: base.widgets.map(item => byId.get(item.id)!) };
+}
+
+export function resizeCanvasWidget(base: Dashboard, id: string, width: number, height: number) {
+  const widget = base.widgets.find(item => item.id === id);
+  if (!widget) return base;
+  const sized = sizeWidgetDraft(widget, width, height);
+  return sized === widget ? base : replaceCanvasWidget(base, sized);
+}
+
+/** Exchange two complete slots. Each footprint stays occupied, even in a
+ * tightly packed grid with mixed sizes. Only explicit controls can swap sizes. */
+export function swapCanvasSlots(base: Dashboard, id: string, otherId: string): Dashboard {
+  const a = base.widgets.find(item => item.id === id);
+  const b = base.widgets.find(item => item.id === otherId);
+  if (!a?.position || !b?.position || a === b) return base;
+  const inSlot = (item: DashboardWidget, slot: DashboardWidget) =>
+    ({ ...item, position: slot.position, width: slot.width, height: slot.height });
+  return { ...base, widgets: base.widgets.map(item =>
+    item === a ? inSlot(a, b) : item === b ? inSlot(b, a) : item) };
 }
 
 export function stepCanvasWidget(base: Dashboard, id: string, direction: -1 | 1): Dashboard {
-  const sorted=canvasOrder(layoutDashboard(base).widgets);
-  const index=sorted.findIndex(w=>w.id===id), next=index+direction;
-  if(index<0||next<0||next>=sorted.length)return base;
-  const current=sorted[index],target=sorted[next];
-  sorted[index]={...target,position:current.position};
-  sorted[next]={...current,position:target.position};
-  const swapped=layoutDashboard({...base,widgets:sorted},id);
-  if(canvasOrder(swapped.widgets).every((w,i)=>w.id===sorted[i].id))return swapped;
-  // Unequal footprints can displace a third widget ahead of the moved pair.
-  // Reflow in the requested reading order when the original slots cannot fit them.
-  return layoutDashboard({...base,widgets:sorted.map(w=>({...w,position:undefined}))});
+  const sorted = canvasOrder(base.widgets);
+  const index = sorted.findIndex(w => w.id === id);
+  const target = sorted[index + direction];
+  return index < 0 || !target ? base : swapCanvasSlots(base, id, target.id);
 }
 
-/** Target the upper-left cell to place a widget, or its inclusive lower-right cell to resize it. */
+/** Global reflow is available only as an explicit preview in the overview. */
+export function arrangeCanvasRows(base: Dashboard): Dashboard {
+  const rows = layoutWidgetRows(canvasOrder(base.widgets), group);
+  const byId = new Map(rows.map(item => [item.id, item]));
+  const widgets = base.widgets.map(item => byId.get(item.id)!);
+  return widgets.every((item, i) => item === base.widgets[i]) ? base : { ...base, widgets };
+}
+
+export type CanvasProposal = {
+  box: DashboardWidget;
+  layout: Dashboard;
+  blockedBy?: DashboardWidget;
+  swapWith?: DashboardWidget;
+};
+
+export function proposeCanvasCell(base: Dashboard, id: string, action: CanvasAction,
+  column: number, row: number): CanvasProposal | undefined {
+  const item = base.widgets.find(w => w.id === id);
+  if (!item?.position || !Number.isFinite(column) || !Number.isFinite(row)) return;
+  const { x, y } = item.position;
+  const position = {
+    x: Math.max(0, Math.min(Math.round(column), GRID_COLUMNS - item.width)),
+    y: Math.max(0, Math.min(Math.round(row), MAX_LAYOUT_ROWS - item.height)),
+  };
+  const box = action === 'move' ? { ...item, position } : sizeWidgetDraft(item,
+    Math.min(column, GRID_COLUMNS - 1) - x + 1, Math.min(row, MAX_LAYOUT_ROWS - 1) - y + 1);
+  if (box.position!.x === x && box.position!.y === y && box.width === item.width && box.height === item.height) return;
+  const conflict = canvasConflict(base, box);
+  if (!conflict) return { box, layout: replaceCanvasWidget(base, box) };
+  if (action === 'move' && conflict.width === item.width && conflict.height === item.height &&
+      conflict.position!.x === position.x && conflict.position!.y === position.y) {
+    return { box, layout: swapCanvasSlots(base, id, conflict.id), swapWith: conflict };
+  }
+  return { box, layout: base, blockedBy: conflict };
+}
+
 export function canvasActionAtCell(base: Dashboard, id: string, action: CanvasAction, column: number, row: number): Dashboard {
-  const widget = base.widgets.find(item => item.id === id);
-  if (!widget?.position) return base;
-  if (action === 'move') return moveDashboardWidgetTo(base, id, column, row);
-  return resizePositionedWidget(base, id, Math.min(column, GRID_COLUMNS-1) - widget.position.x + 1,
-    Math.min(row, MAX_LAYOUT_ROWS-1) - widget.position.y + 1);
+  return proposeCanvasCell(base, id, action, column, row)?.layout ?? base;
 }
 
-export function previewCanvasDrag(base: Dashboard, id: string, action: CanvasAction, dx: number, dy: number, width: number): Dashboard {
+export function proposeCanvasDrag(base: Dashboard, id: string, action: CanvasAction,
+  dx: number, dy: number, width: number): CanvasProposal | undefined {
   const widget = base.widgets.find(item => item.id === id);
   if (!widget?.position || !Number.isFinite(width) || width <= 0 ||
-      !Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) < 4) return base;
-  const columns = Math.round(dx / ((width + GRID_GAP) / GRID_COLUMNS));
-  const rows = Math.round(dy / (GRID_ROW_HEIGHT + GRID_GAP));
-  const x = widget.position.x + columns, y = widget.position.y + rows;
-  return action === 'move' ? canvasActionAtCell(base, id, action, x, y)
-    : canvasActionAtCell(base, id, action, x + widget.width - 1, y + widget.height - 1);
+      !Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) < 4) return;
+  const column = widget.position.x + dx / ((width + GRID_GAP) / GRID_COLUMNS);
+  const row = widget.position.y + dy / (GRID_ROW_HEIGHT + GRID_GAP);
+  const x = Math.round(column), y = Math.round(row);
+  if (action === 'move') {
+    // The grip is at the top left. Dropping it over the centre of a matching
+    // tile should work just like aligning both grips. A grazing edge cannot swap.
+    // Travelling left or up, the grip can cross the adjacent edge long before
+    // the widget does. Require at least half a tile of deliberate travel.
+    const travelled = Math.abs(column - widget.position.x) >= widget.width / 2 ||
+      Math.abs(row - widget.position.y) >= widget.height / 2;
+    const target = travelled && base.widgets.find(other => other !== widget && other.position &&
+      other.width === widget.width && other.height === widget.height &&
+      column >= other.position.x && column < other.position.x + other.width - 0.5 &&
+      row >= other.position.y && row < other.position.y + other.height - 0.5);
+    if (target && target.position) return proposeCanvasCell(base, id, action, target.position.x, target.position.y);
+    // Avoid clamping an off-canvas drop onto a tile in the first or last column.
+    if (x < 0 || column >= GRID_COLUMNS || y < 0 || row >= MAX_LAYOUT_ROWS) return;
+  }
+  return action === 'move' ? proposeCanvasCell(base, id, action, x, y)
+    : proposeCanvasCell(base, id, action, x + widget.width - 1, y + widget.height - 1);
+}
+
+export function previewCanvasDrag(...args: Parameters<typeof proposeCanvasDrag>): Dashboard {
+  return proposeCanvasDrag(...args)?.layout ?? args[0];
+}
+
+// Show a few useful drop targets without rendering a button for every grid cell.
+// The first open row below the last tile is always reachable, even on mobile.
+export function openCanvasSlots(base: Dashboard, item: DashboardWidget, firstOnly = false) {
+  const anchors = new Set([0, ...base.widgets.map(w => w.position!.y + w.height)]);
+  const slots: DashboardWidget[] = [];
+  const occupied = base.widgets.map(rectangle);
+  for (const y of [...anchors].sort((a, b) => a - b)) {
+    if (y + item.height > MAX_LAYOUT_ROWS) continue;
+    for (let x = 0; x + item.width <= GRID_COLUMNS; x++) {
+      const candidate = { ...item, position: { x, y } };
+      const rect = rectangle(candidate);
+      if (!occupied.some(other => overlaps(rect, other))) {
+        slots.push(candidate);
+        if (firstOnly) return slots;
+        occupied.push(rect);
+        x += item.width - 1;
+      }
+    }
+  }
+  return slots;
+}
+
+// A horizontal cut must never split a tall widget. Keep staggered neighbours
+// together and preserve the gap between the two bands, even for unequal heights.
+export function moveCanvasRow(base: Dashboard, id: string, direction: -1 | 1): Dashboard {
+  const bands: { top: number; bottom: number; members: DashboardWidget[] }[] = [];
+  for (const widget of canvasOrder(base.widgets)) {
+    const top = widget.position!.y;
+    const bottom = top + widget.height;
+    const last = bands.at(-1);
+    if (!last || top >= last.bottom) bands.push({ top, bottom, members: [widget] });
+    else {
+      last.bottom = Math.max(last.bottom, bottom);
+      last.members.push(widget);
+    }
+  }
+  const index = bands.findIndex(b => b.members.some(w => w.id === id));
+  if (index < 0 || !bands[index + direction]) return base;
+  const first = Math.min(index, index + direction);
+  const a = bands[first], b = bands[first + 1];
+  return { ...base, widgets: base.widgets.map(widget => {
+    const offset = a.members.includes(widget) ? b.bottom - a.bottom
+      : b.members.includes(widget) ? a.top - b.top : 0;
+    const { x, y } = widget.position!;
+    return offset ? { ...widget, position: { x, y: y + offset } } : widget;
+  }) };
 }
