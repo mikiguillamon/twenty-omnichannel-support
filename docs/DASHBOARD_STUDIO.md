@@ -16,9 +16,16 @@ En **Opciones** puedes crear, duplicar, archivar o publicar un dashboard, copiar
 
 Pulsa la esquina inferior de una tarjeta o abre **Tamaño y posición**. Cada tipo ofrece **Compacto**, **Medio**, **Ancho** y **Completo**. Las cifras indican columnas de escritorio por filas. Por ejemplo, **Compacto** reserva 3 × 2 para una métrica y 4 × 5 para una serie temporal. **Ajuste preciso** permite elegir medidas intermedias. Cuando las medidas son personalizadas, ninguna opción queda marcada.
 
-Con 960 px de ancho útil o más, el lienzo usa doce columnas. Arrastra el asa hasta un hueco libre o hasta otra tarjeta del mismo tamaño para intercambiarlas. El contorno marca el destino y muestra la columna, la fila y el tamaño. Si aparece un borde discontinuo con el nombre de otra tarjeta, soltar conserva el diseño. Pulsa **Esc** para cancelar.
+Para cambiar solo la altura, arrastra la barra del borde inferior o enfócala y pulsa ↑ o ↓. Las tarjetas inferiores que necesiten espacio se desplazan durante la vista previa. Al reducir la altura, las tarjetas contiguas suben hasta encontrar otra tarjeta. También puedes usar los botones de altura o el selector de **Tamaño y posición**. La esquina permite ajustar ancho y alto a la vez. Si el nuevo ancho invade otra tarjeta, **Usar hueco libre** propone otra ubicación.
 
-Arrastra la esquina inferior para cambiar el tamaño. También puedes enfocar el asa o la esquina y usar las flechas. Si un tamaño invade otra tarjeta, pulsa la esquina y elige una medida. **Usar hueco libre** muestra las coordenadas del hueco más cercano y solo mueve la tarjeta al pulsarlo. En **Tamaño y posición**, resuelve el solapamiento antes de aplicar los cambios.
+### Mover e insertar
+
+- Arrastra el asa sobre otro widget para intercambiar posiciones. Con el ratón también puedes arrastrar el título. Cada hueco conserva su tamaño, incluso si las dos tarjetas tienen medidas distintas. Antes de soltar verás el destino y sus dimensiones.
+- Para llegar a una tarjeta fuera de la vista, mantén el puntero cerca del borde superior o inferior. Vuelve hacia el centro para detener el desplazamiento. Pulsa **Esc** para cancelar.
+- Para insertar un widget sin arrastrar, pulsa su asa y elige su puesto en **Posición**. Los demás avanzan o retroceden un puesto entre el origen y el destino. También puedes pulsar dos asas para intercambiar solo esas dos tarjetas.
+- Con 960 px de ancho útil o más, el lienzo usa doce columnas. Suelta el widget en un hueco libre para moverlo sin cambiar sus medidas. Si aparece el nombre de una tarjeta que ocupa parte del hueco, soltar conserva el diseño.
+
+Cada operación se deshace en un solo paso.
 
 ### Organizar widgets
 

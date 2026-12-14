@@ -14,13 +14,35 @@ El acceso publicado **FAQs**, o la sección FAQs de Administración Omnichannel,
 
 El frontend usa el SDK de Twenty 2.50: una página \`STANDALONE_PAGE\`, un widget \`FRONT_COMPONENT\` y \`RestApiClient()\` con la sesión del usuario. Nunca usa \`runAs: 'application'\` para administración. Los permisos de lectura y escritura se comprueban en Twenty. No almacena tokens ni reproduce registros en otra base de datos.
 
-Las categorías son los registros existentes \`supportCategories\`. La columna de relación se consulta con \`depth: 0\`, que devuelve \`categoryId\` en Twenty 2.50. Se cargan todos los registros mediante cursores opacos de REST (hasta 3000 FAQs o categorías por recurso) para aplicar filtros completos en el navegador; el botón **Mostrar más FAQs** solo controla la presentación. Si la carga falla o excede el límite, se muestra error, sin insinuar que la lista esté completa.
+### Asignar varias categorías
 
-Los cambios afectan a \`supportFaqs\` mediante REST. No se modifica la búsqueda \`POST /s/omnichannel/v1/faqs/search\`: esta sigue ofreciendo únicamente respuestas publicadas y dentro del alcance solicitado. Las FAQs sin alcance no se ofrecen a los bots. Para la publicación desde este editor conviene seleccionar \`GENERAL\` u otro alcance apropiado; no se asigna \`GENERAL\` automáticamente a registros existentes.
+En el editor de una FAQ, en una pregunta pendiente o en **Conversaciones → Categorías**, escribe un nombre y pulsa Intro o **Añadir**. Puedes elegir una coincidencia o abrir **Todas las categorías**. Al guardar se crean los nombres nuevos y se reutilizan los existentes. La primera categoría es la principal. Usa la flecha ↑ para cambiarla o × para quitar un vínculo. Quitar una categoría de una ficha conserva la categoría en el catálogo.
+
+El filtro de categoría encuentra tanto la principal como las secundarias. Las FAQ se agrupan por la principal para que aparezcan una sola vez. Las fichas anteriores conservan la relación `categoryId` y los mismos registros de `supportCategories`. Las secundarias se guardan en `additionalCategoryIds`. La actualización añade el campo vacío, sin copiar, renombrar ni borrar categorías. La tabla nativa de Twenty mantiene la relación principal.
+
+### Importar desde Excel, CSV o una hoja de cálculo
+
+1. Pulsa **Importar FAQ**. Selecciona un archivo `.xlsx`, `.csv`, `.tsv` o `.txt`, o pega celdas y pulsa **Revisar celdas pegadas**. Para libros antiguos `.xls`, guarda como `.xlsx` o pega las celdas.
+2. Elige la hoja y comprueba si la primera fila contiene encabezados. Revisa las columnas detectadas. Solo se exige la pregunta. Puedes asignar respuesta, categorías, alcances, idioma, variantes, etiquetas propias, URL de referencia HTTPS y responsable de revisión.
+3. En una celda puedes separar categorías o alcances con una coma o `|`. La primera categoría será la principal. Puedes dar categorías a las filas sin valor y elegir el idioma predeterminado. Sin columna de alcances se aplica el valor elegido, inicialmente `GENERAL`. Si asignas una columna, las celdas vacías mantienen la FAQ sin alcance y los bots no la encontrarán.
+4. Revisa los totales y las filas omitidas antes de confirmar. Las preguntas con respuesta quedan en borrador salvo que marques **Publicar ahora las FAQ con respuesta**. Las que no tengan respuesta aparecen en **Preguntas sin respuesta**. Al responderlas se conservan los alcances y demás datos importados.
+5. Pulsa **Importar**. El gestor guarda una fila cada vez. Si detienes el proceso o se produce un error, las filas ya confirmadas se conservan. Vuelve al gestor y actualiza antes de repetir la importación.
+
+Ejemplo CSV con separador de punto y coma
+
+```csv
+Pregunta;Respuesta;Categorías;Alcances;Idioma
+¿Cómo devuelvo un pedido?;Trae el pedido a la tienda.;Pedidos|Cambios;GENERAL;ES
+¿Cuánto tarda el reembolso?;;Cambios|Pagos;GENERAL;ES
+```
+
+La vista previa omite filas incorrectas y preguntas repetidas por texto normalizado, idioma y conjunto de alcances, incluidas las ya cargadas en el gestor. El proceso no sobrescribe las FAQ existentes. El archivo se lee localmente. El límite es de 4 MB, 100 columnas y 1000 filas de datos. El gestor carga mediante cursores hasta 3000 FAQ y 3000 categorías. Si se supera el límite de lectura se indica en pantalla.
+
+La búsqueda `POST /s/omnichannel/v1/faqs/search` permite filtrar con `categoryIds` y sigue ofreciendo únicamente respuestas publicadas dentro del alcance solicitado.
 
 ## Limitaciones de Twenty 2.50
 
-La aplicación no renderiza diálogos propios: los formularios de creación y edición se abren en el **panel lateral nativo de Twenty**, mediante `openSidePanelPage` y `SidePanelPages.ViewFrontComponent`. La confirmación de archivo sigue utilizando el modal gestionado por el host. La tabla nativa sigue siendo la opción para operaciones masivas y ajustes de columnas. No se elimina ningún registro desde el gestor. Las nuevas FAQs se crean como borrador en catalán por defecto, con alcance GENERAL modificable; al editar, todos los valores se toman del registro existente.
+Los formularios de creación y edición de FAQ se abren en el **panel lateral nativo de Twenty**, mediante `openSidePanelPage` y `SidePanelPages.ViewFrontComponent`. La confirmación de archivo sigue utilizando el modal gestionado por el host. La tabla nativa sigue siendo la opción para operaciones masivas y ajustes de columnas. Las FAQ nuevas del editor se crean como borrador con el idioma de la interfaz y el alcance GENERAL modificable.
 
 ## Actualización
 

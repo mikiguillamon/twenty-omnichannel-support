@@ -23,6 +23,7 @@ class MemoryStore {
     }]);
     this.writes = [];
   }
+  async listCategories() { return this.rowsFor("supportCategories").slice(); }
   rowsFor(type) { return this.rows.get(type) ?? []; }
   async list(type, filter, limit = 20) {
     return this.rowsFor(type).filter(row =>
@@ -1492,4 +1493,20 @@ test('disabled catalog entries are not reactivated, and unknown IDs are never cr
   assert.equal(store.rowsFor('supportTypes').length,1);
   assert.equal(store.rowsFor('supportMessages').length,0);
   assert.equal(store.rowsFor('supportCategories')[0].name,'Curated');
+});
+
+test('named conversation categories are additive when the thread already has a primary', async () => {
+  const store = new MemoryStore();
+  await ingest(email({conversation:{category:'Atención al cliente'}}),store);
+  const row=store.rowsFor('supportCases')[0];
+  const principal=row.categoryId;
+  assert.ok(principal);
+  await ingest(email({conversation:{categories:['Envíos','atencion al cliente']},
+    message:{externalId:'another',threadId:'thread-1',body:'Segunda'}}),store);
+  assert.equal(row.categoryId,principal);
+  const categories=await store.listCategories();
+  assert.equal(categories.length,2);
+  assert.deepEqual(row.additionalCategoryIds,[categories[1].id]);
+  assert.throws(()=>email({conversation:{categoryCode:'OLD',categories:['New']}}));
+  assert.throws(()=>email({conversation:{categories:[' ']}}));
 });

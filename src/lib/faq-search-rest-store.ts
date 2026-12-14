@@ -17,7 +17,7 @@ export class TwentyFaqSearchStore implements FaqSearchStore {
   async searchCandidates(filter:string,limit:number,cursor:string|null)
   :Promise<{records:FaqRecord[];nextCursor:string|null}> {
     const query:Record<string,string|number>={
-      filter,fields:'id,question,answer,variants,language,status,scopeTags',
+      filter,fields:'id,question,answer,variants,language,status,scopeTags,category,additionalCategoryIds',
       limit,depth:0,order_by:'id[AscNullsLast]',
     };
     if(cursor)query.starting_after=cursor;

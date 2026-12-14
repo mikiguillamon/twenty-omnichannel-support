@@ -1,3 +1,6 @@
+import { FaqImportPanel } from './faq-import-panel.tsx';
+import { CategoryPicker } from './category-picker.tsx';
+import { categoryIds, categoryFields, resolveCategories, restCategoryStore } from '../lib/categories.ts';
 import { useWorkspaceAppearance, WorkspaceAppearanceBoundary } from './workspace-appearance-context.tsx';
 import { faqColors, faqStyles } from './faq-styles.ts';
 import { faqErrorMessage } from './faq-error-message.ts';
@@ -31,6 +34,7 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
   const faqLanguage = faqLanguageForLocale(useLocale());
   const dark = useColorScheme() === 'dark';
   const theme = useWorkspaceAppearance()?.theme;
+  const [choices,setChoices]=useState<string[]>([]);
   const [editor, setEditor] = useState<FaqEditor | null>(null);
   const [previousFaq, setPreviousFaq] = useState<SupportFaq | undefined>(undefined);
   const [categories, setCategories] = useState<SupportFaqCategory[]>([]);
@@ -57,6 +61,7 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
       const existing = recordId ? faqFromRestResponse(faqResponse, recordId) : undefined;
       setCategories(nextCategories);
       setPreviousFaq(existing);
+      setChoices(categoryIds(existing??{}));
       setEditor(existing ? editorFromFaq(existing, faqLanguage) : blankFaqEditor(faqLanguage));
     }).catch(reason => {
       if (live) setError(reason instanceof Error && reason.message === 'FAQ_NOT_FOUND'
@@ -74,6 +79,9 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
     try {
       const payload = faqEditorPayload(editor, previousFaq);
       const api = new RestApiClient();
+      const catalog=categories.slice();
+      const ids=await resolveCategories(restCategoryStore(api),catalog,choices,categoryIds(previousFaq??{}));
+      Object.assign(payload,categoryFields(ids));
       if (recordId) await api.patch('/rest/supportFaqs/' + encodeURIComponent(recordId), payload);
       else await api.post('/rest/supportFaqs', payload);
       await enqueueSnackbar({
@@ -102,14 +110,7 @@ function FaqEditorSidePanel({ recordId }: FaqSidePanelProps) {
     {loading && <p role="status">{t('Loading form…')}</p>}
     {error && <p role="alert">{error}</p>}
     {editor && <form className="omni-faq__form" onSubmit={event => { event.preventDefault(); void save(); }}>
-      <label>{t('Category')}<select value={editor.categoryId}
-          onChange={e => updateEditor('categoryId', e.target.value)}>
-          <option value="">{t('No category')}</option>
-          {categories.map(category => <option key={category.id} value={category.id}>
-            {category.name?.trim() || category.code || t('Unnamed')}{category.enabled === false ? ' (inactiva)' : ''}
-          </option>)}
-        </select>
-      </label>
+      <CategoryPicker catalog={categories} values={choices} onChange={setChoices} disabled={saving}/>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 132px), 1fr))', gap: 12 }}>
         <label>{t('Language')}<select value={editor.language}
             onChange={e => updateEditor('language', e.target.value as FaqEditor['language'])}>
@@ -198,6 +199,7 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [importing,setImporting]=useState(false);
   const [pendingBusy, setPendingBusy] = useState(false);
   const [tab, setTab] = useState<'faqs' | 'unanswered'>('faqs');
   const [query, setQuery] = useState('');
@@ -244,7 +246,7 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
   const filtered = useMemo(() => filterFaqs(editorialFaqs, { query, status, language, scope, tag, customTag,category }),
     [editorialFaqs, query, status, language, scope, tag, customTag,category]);
   const groups=useMemo(()=>groupFaqsByCategory(filtered, categoryLabels, locale),[filtered,categoryLabels,locale]);
-  const categoryOptions=[...new Set([...categoryLabels.keys(),...editorialFaqs.flatMap(row=>row.categoryId?[row.categoryId]:[])])].sort((a,b)=>(categoryLabels.get(a)||a).localeCompare(categoryLabels.get(b)||b,locale));
+  const categoryOptions=[...new Set([...categoryLabels.keys(),...editorialFaqs.flatMap(categoryIds)])].sort((a,b)=>(categoryLabels.get(a)||a).localeCompare(categoryLabels.get(b)||b,locale));
   const hasFilters=Boolean(query||status!=='active'||language!=='all'||scope!=='all'||category!=='all'||tag||customTag);
   function resetFilters(){
     setQuery('');setStatus('active');setLanguage('all');setScope('all');setCategory('all');setTag('');setCustomTag('');setVisibleCount(INITIAL_VISIBLE);
@@ -317,6 +319,10 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
 
   return <div className="omni-faq omni-faq__manager" style={faqColors(dark, theme?.accent)}>
     <style>{faqStyles}</style>
+    {importing?<FaqImportPanel faqs={faqs} categories={categories} onClose={(changed,pending)=>{
+      setImporting(false);
+      if(changed){resetFilters();setTab(pending?'unanswered':'faqs');setRefresh(n=>n+1);}
+    }}/>:<>
     <header className="omni-faq__row">
       <div>
         <h2>{t('Frequently asked questions')}</h2>
@@ -330,6 +336,7 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
       </div>
       <div className="omni-faq__actions">
         <button type="button" disabled={loading || busyIds.size > 0 || pendingBusy} onClick={() => setRefresh(n => n + 1)}>{t('Refresh')}</button>
+        <button type="button" disabled={loading||!!loadError||busyIds.size>0||pendingBusy} onClick={()=>setImporting(true)}>{t('Import FAQs')}</button>
         {tab === 'faqs' && <button type="button" className="omni-faq__primary" disabled={loading || busyIds.size > 0} onClick={() => void openEditor()}>{t('+ New FAQ')}</button>}
       </div>
     </header>
@@ -343,7 +350,7 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
     </div>
     {(loadError || error) && <div role="alert" className="omni-faq__panel">{loadError || error}</div>}
     {tab === 'unanswered' ? <UnansweredFaqList
-      faqs={faqs} categories={categories} loading={loading} loadFailed={Boolean(loadError)} onBusyChange={setPendingBusy}
+      faqs={faqs} categories={categories} onCategories={setCategories} loading={loading} loadFailed={Boolean(loadError)} onBusyChange={setPendingBusy}
       onChange={(id, faq) => setFaqs(current => faq === null ? current.filter(row => row.id !== id)
         : current.some(row => row.id === id) ? current.map(row => row.id === id ? faq : row) : [...current, faq])}
     /> : <>
@@ -426,6 +433,8 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
                   <span>{t(STATUS[faq.status || 'DRAFT'] || faq.status || 'Draft')}</span>
                   <span>· {LANGUAGES[faq.language || 'CA'] || t('Language not set')}</span>
                   {faq.scopeTags?.length ? <span>· {faq.scopeTags.join(', ')}</span> : <span>{t('· No scope')}</span>}
+                  {categoryIds(faq).map(id=><button type="button" key={'category-'+id}
+                    onClick={()=>{setCategory(id);setVisibleCount(INITIAL_VISIBLE);}}>{categoryLabels.get(id)||t('Category unavailable')}</button>)}
                   {stringTags(faq.tags).map(value => <button type="button" key={'tag-' + value}
                     aria-label={t('Filter by tag {tag}', { tag: t(TAG_LABELS[value] ?? value) })}
                     onClick={() => { setTag(value); setVisibleCount(INITIAL_VISIBLE); }}>{t(TAG_LABELS[value] ?? value)}</button>)}
@@ -462,6 +471,7 @@ function FaqManager({ frontComponentId }: { frontComponentId: string }) {
       </section>)}
       {!loading && filtered.length > visibleCount && <button type="button" style={{ alignSelf: 'center' }}
         onClick={() => setVisibleCount(value => value + INITIAL_VISIBLE)}>{t('Show more FAQs ({count} more)', { count: Math.min(INITIAL_VISIBLE, filtered.length - visibleCount) })}</button>}
+    </>}
     </>}
   </div>;
 }

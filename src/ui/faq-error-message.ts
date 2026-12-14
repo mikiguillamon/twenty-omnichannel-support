@@ -4,6 +4,10 @@ export function faqErrorMessage(error: unknown): string {
     ? (error as { status?: unknown }).status : null;
   if (status === 401 || status === 403) return t('You don’t have permission to perform this operation in Twenty.');
   if (error instanceof Error) {
+    if (error.message === 'DISABLED_CATEGORY') return t('This category is inactive.');
+    if (error.message === 'AMBIGUOUS_CATEGORY') return t('Several categories match. Select one from the list.');
+    if (error.message === 'UNKNOWN_CATEGORY') return t('Category unavailable');
+    if (['INVALID_CATEGORY','TOO_MANY_CATEGORIES'].includes(error.message)) return t('Use up to 30 categories with 1 to 120 characters each.');
     if (error.message === 'FAQ_ALREADY_RESOLVED') return t('This question has already been handled.');
     if (error.message === 'QUESTION_ANSWER_REQUIRED') return t('Both the question and answer are required.');
     if (error.message === 'FAQ_TOO_LONG') return t('The content exceeds the character limit.');

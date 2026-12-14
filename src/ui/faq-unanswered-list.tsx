@@ -1,3 +1,5 @@
+import { CategoryPicker } from './category-picker.tsx';
+import { categoryIds, categoryFields, resolveCategories, restCategoryStore, categoryLabel } from '../lib/categories.ts';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { t, openCommandConfirmationModal, useLocale } from 'twenty-sdk/front-component';
@@ -11,6 +13,7 @@ import { faqErrorMessage } from './faq-error-message.ts';
 type Props = {
   faqs: SupportFaq[];
   categories: SupportFaqCategory[];
+  onCategories: (rows:SupportFaqCategory[])=>void;
   loading: boolean;
   loadFailed: boolean;
   onBusyChange: (busy: boolean) => void;
@@ -19,7 +22,7 @@ type Props = {
 
 const PAGE_SIZE = 40;
 
-export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBusyChange, onChange }: Props) {
+export function UnansweredFaqList({ faqs, categories, onCategories, loading, loadFailed, onBusyChange, onChange }: Props) {
   const locale = useLocale();
   const faqLanguage = faqLanguageForLocale(locale);
   const numberFormat = useMemo(() => new Intl.NumberFormat(locale), [locale]);
@@ -32,7 +35,10 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
   const request = useRef(false);
   const sortControl = useRef<HTMLSelectElement>(null);
   const returnFocus = useRef<HTMLButtonElement | HTMLSelectElement | null>(null);
-  const rows = useMemo(() => unansweredFaqs(faqs, order), [faqs, order]);
+  const categoryLabels=useMemo(()=>new Map(categories.map(item=>[item.id,categoryLabel(item)])),[categories]);
+  const [category,setCategory]=useState('all');
+  const rows = useMemo(() => unansweredFaqs(faqs, order).filter(row=>category==='all'||
+    (category==='none'?!categoryIds(row).length:categoryIds(row).includes(category))), [faqs, order, category]);
 
   function open(eventTarget: HTMLButtonElement, item: SupportFaq | 'new') {
     returnFocus.current = eventTarget;
@@ -83,10 +89,16 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
     if (dialog === null) return;
     await mutate(async () => {
       const api = new RestApiClient();
+      const catalog=categories.slice();
+      const resolve=async()=> {
+        const ids=await resolveCategories(restCategoryStore(api),catalog,values.choices,dialog==='new'?[]:categoryIds(dialog));
+        onCategories(catalog);
+        return categoryFields(ids);
+      };
       if (dialog === 'new') {
         const payload = {
           ...blankFaqEditor(faqLanguage),
-          question: values.question.trim(), categoryId: values.categoryId || null,
+          question: values.question.trim(), ...await resolve(),
           scopeTags: ['GENERAL'], customTags: [],
           status: 'UNANSWERED' as const, preguntado: 1, ultima: new Date().toISOString(),
         };
@@ -99,9 +111,9 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
       const path = '/rest/supportFaqs/' + encodeURIComponent(dialog.id);
       const current = await readPending(api, path, dialog.id);
       const editor = { ...blankFaqEditor(current.language ?? faqLanguage), ...values, status: 'PUBLISHED' as const };
-      const { question, answer, categoryId, language, status, publishedAt } = faqEditorPayload(editor, current);
+      const { question, answer, language, status, publishedAt } = faqEditorPayload(editor, current);
       const response = await api.patch<{ data?: { updateSupportFaqs?: SupportFaq[] } }>('/rest/supportFaqs',
-        { question, answer, categoryId, language, status, ...(publishedAt ? { publishedAt } : {}) },
+        { question, answer, ...await resolve(), language, status, ...(publishedAt ? { publishedAt } : {}) },
         { query: { filter: unansweredFaqFilter(current.id), fields: FAQ_FIELDS, depth: 0 } },
       );
       const saved = response.data?.updateSupportFaqs?.find(row => row.id === current.id);
@@ -138,6 +150,10 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
 
   return <>
     <div className="omni-faq__row" style={{ alignItems: 'end' }}>
+      <label className="omni-faq__sort">{t('Category')}<select value={category} onChange={e=>{setCategory(e.target.value);setLimit(PAGE_SIZE);}}>
+        <option value="all">{t('All categories')}</option><option value="none">{t('No category')}</option>
+        {categories.map(c=><option key={c.id} value={c.id}>{categoryLabel(c)}</option>)}
+      </select></label>
       <label className="omni-faq__sort">{t('Sort by')}<select ref={sortControl} value={order}
           onChange={event => { setOrder(event.target.value as UnansweredFaqOrder); setLimit(PAGE_SIZE); }}>
           <option value="recent">{t('Last asked')}</option>
@@ -162,6 +178,7 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
           </div>
           <div>
             <strong>{faq.question || t('Untitled question')}</strong>
+            <p>{categoryIds(faq).map(id=>categoryLabels.get(id)||t('Category unavailable')).join(' · ')}</p>
             <p>
               {Number.isFinite(date) ? <>{t('Last asked') + ' '}<time dateTime={faq.ultima ?? undefined}>{dateFormat.format(date)}</time></> : t('Unknown date')}
             </p>
@@ -185,7 +202,7 @@ export function UnansweredFaqList({ faqs, categories, loading, loadFailed, onBus
   </>;
 }
 
-type ResolutionValues = { question: string; answer: string; categoryId: string };
+type ResolutionValues = { question: string; answer: string; choices: string[] };
 
 function ResolutionDialog({ faq, categories, saving, error, onSave, onClose }: {
   faq: SupportFaq | null;
@@ -198,17 +215,11 @@ function ResolutionDialog({ faq, categories, saving, error, onSave, onClose }: {
   const locale = useLocale();
   const titleId = useId();
   const descriptionId = useId();
-  const categoryControl = useRef<HTMLSelectElement>(null);
-  const questionControl = useRef<HTMLTextAreaElement>(null);
-  const answerControl = useRef<HTMLTextAreaElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const submit = useRef<HTMLButtonElement>(null);
-  const [categoryId, setCategoryId] = useState(faq?.categoryId ?? '');
+  const categoryControl = useRef<HTMLInputElement>(null);
+  const [choices,setChoices]=useState(()=>categoryIds(faq??{}));
   const [question, setQuestion] = useState(faq?.question ?? '');
   const [answer, setAnswer] = useState('');
   const canSave = !saving && Boolean(question.trim() && (!faq || answer.trim()));
-  const availableCategories = categories.filter(category => category.enabled !== false || category.id === categoryId)
-    .sort((first, second) => (first.name ?? '').localeCompare(second.name ?? '', locale));
   useEffect(() => { categoryControl.current?.focus?.(); }, []);
 
   return <div className="omni-faq__overlay">
@@ -221,8 +232,8 @@ function ResolutionDialog({ faq, categories, saving, error, onSave, onClose }: {
         }
         if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
         // WebKit can skip buttons when tabbing. Keep both actions in the modal's focus order.
-        const controls = [categoryControl.current, questionControl.current, answerControl.current,
-          cancel.current, canSave ? submit.current : null].filter(Boolean);
+        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input,button,textarea'))
+          .filter(control=>!control.hasAttribute('disabled'));
         const index = controls.findIndex(control => control === event.target);
         if (index < 0) return;
         event.preventDefault();
@@ -235,26 +246,18 @@ function ResolutionDialog({ faq, categories, saving, error, onSave, onClose }: {
       {error && <p role="alert">{error}</p>}
       <form className="omni-faq__form" onSubmit={event => {
         event.preventDefault();
-        if (canSave) onSave({ categoryId, question, answer });
+        if (canSave) onSave({ choices, question, answer });
       }}>
-        <label>{t('Category')}<select ref={categoryControl} value={categoryId} onChange={event => setCategoryId(event.target.value)}>
-            <option value="">{t('No category')}</option>
-            {categoryId && !availableCategories.some(category => category.id === categoryId) &&
-              <option value={categoryId}>{t('Category unavailable')}</option>}
-            {availableCategories.map(category => <option key={category.id} value={category.id}>
-              {category.name || category.code || t('Unnamed')}
-            </option>)}
-          </select>
-        </label>
-        <label>{t('Question *')}<textarea ref={questionControl} required value={question} maxLength={2000} rows={3}
+        <CategoryPicker catalog={categories} values={choices} onChange={setChoices} inputRef={categoryControl} disabled={saving}/>
+        <label>{t('Question *')}<textarea required value={question} maxLength={2000} rows={3}
             onChange={event => setQuestion(event.target.value)} />
         </label>
-        {faq && <label>{t('Answer *')}<textarea ref={answerControl} required value={answer} maxLength={25000} rows={5}
+        {faq && <label>{t('Answer *')}<textarea required value={answer} maxLength={25000} rows={5}
             onChange={event => setAnswer(event.target.value)} />
         </label>}
         <div className="omni-faq__actions">
-          <button ref={cancel} type="button" aria-disabled={saving} onClick={() => { if (!saving) onClose(); }}>{t('Cancel')}</button>
-          <button ref={submit} type="submit" disabled={!canSave} className="omni-faq__primary">
+          <button type="button" aria-disabled={saving} onClick={() => { if (!saving) onClose(); }}>{t('Cancel')}</button>
+          <button type="submit" disabled={!canSave} className="omni-faq__primary">
             {saving ? t('Saving…') : faq ? t('Publish answer') : t('Save question')}
           </button>
         </div>

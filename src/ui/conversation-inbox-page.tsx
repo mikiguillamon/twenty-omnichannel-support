@@ -90,7 +90,7 @@ function ConversationInboxContent() {
   const page = !loading && result && 'data' in result ? result.data : null;
   const error = !loading && result && 'error' in result ? result.error : '';
   const currentView = views?.find(item => item.id === viewId);
-  const hasTagFilters = Boolean(filters.tag || filters.customTag);
+  const hasTagFilters = Boolean(filters.tag || filters.customTag || filters.categoryId);
   const activeKeys=activeConversationFilterKeys({...filters,search,customTag:customTagText});
   const hasFilters=activeKeys.length>0;
   const filterLabels:Record<string,string>={search:t('Search'),channel:t('Channel'),status:t('Status'),channelInstanceId:t('Account'),caseTypeId:t('Type'),categoryId:t('Category'),followUp:t('Follow-up'),tag:t('Tag'),customTag:t('Custom tag')};
@@ -440,6 +440,11 @@ function ConversationInboxContent() {
       </section>
     </fieldset>
     {selected && <ConversationPanel key={selected.id} row={selected} catalogs={catalogs} onClose={() => setSelected(null)}
+      onCategories={(patch,categories)=>{
+        setCatalogs(previous=>({...previous,categories}));
+        setSelected(current=>current?.id===selected.id?{...current,...patch}:current);
+        setListVersion(n=>n+1);
+      }}
       onStatusChange={status => {
         setSelected(current => current?.id === selected.id ? { ...current, status } : current);
         setListVersion(n => n + 1);

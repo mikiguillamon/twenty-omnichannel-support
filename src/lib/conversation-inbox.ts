@@ -1,6 +1,7 @@
 import type { RestApiClient } from 'twenty-client-sdk/rest';
 import type { ReplyCase } from './reply-link.ts';
 import { fetchAllRestRecords } from './rest-collections.ts';
+import { categoryIds } from './categories.ts';
 import { hasTag, readTag } from './tag-values.ts';
 
 export const conversationChannels = {
@@ -61,6 +62,7 @@ export type ConversationRow = {
   followUp?: ConversationFollowUp | null;
   channelInstanceId?: string | null;
   categoryId?: string | null;
+  additionalCategoryIds?: string[] | null;
   caseTypeId?: string | null;
   assignedTo?: string | null;
   lastMessageAt?: string | null;
@@ -82,6 +84,7 @@ export type ConversationCatalogItem = {
   name?: string | null;
   code?: string | null;
   channelType?: ConversationChannel | null;
+  enabled?: boolean | null;
 };
 
 export type ConversationView = { id: string; name: string; filters: ConversationFilters };
@@ -165,7 +168,7 @@ async function loadRawConversationPage(
   const result = await client.get<RestEnvelope>('/rest/supportCases', {
     signal,
     query: {
-      fields: 'id,subject,channel,status,followUp,channelInstance,caseType,category,assignedTo,lastMessageAt,createdAt,originEmail,originPhone,tags,customTags',
+      fields: 'id,subject,channel,status,followUp,channelInstance,caseType,category,additionalCategoryIds,assignedTo,lastMessageAt,createdAt,originEmail,originPhone,tags,customTags',
       depth: 0,
       order_by: `lastMessageAt[${direction}],id[AscNullsLast]`,
       limit,
@@ -202,8 +205,8 @@ function readTagCursor(cursor: string | undefined): [string | undefined, number]
 
 export async function loadConversationPage(client: RestApiClient, filters: ConversationFilters, cursor?: string, signal?: AbortSignal): Promise<ConversationPage> {
   const normalized = normalizeConversationFilters(filters);
-  const { tag, customTag } = normalized;
-  if (!customTag && (!tag || Object.hasOwn(conversationTagLabels, tag))) {
+  const { tag, customTag, categoryId } = normalized;
+  if (!categoryId && !customTag && (!tag || Object.hasOwn(conversationTagLabels, tag))) {
     return loadRawConversationPage(client, normalized, cursor, CONVERSATION_PAGE_SIZE, signal);
   }
 
@@ -215,10 +218,11 @@ export async function loadConversationPage(client: RestApiClient, filters: Conve
   for (let scanned = 0; scanned < MAX_TAG_SCAN_PAGES; scanned++) {
     if (sourceCursor && seen.has(sourceCursor)) throw new Error('CONVERSATION_CURSOR_INVALID');
     if (sourceCursor) seen.add(sourceCursor);
-    const page = await loadRawConversationPage(client, normalized, sourceCursor, TAG_BATCH_SIZE, signal);
+    const page = await loadRawConversationPage(client, {...normalized,categoryId:undefined}, sourceCursor, TAG_BATCH_SIZE, signal);
     if (page.nextCursor && seen.has(page.nextCursor)) throw new Error('CONVERSATION_CURSOR_INVALID');
     for (let index = offset; index < page.rows.length; index++) {
       const row = page.rows[index];
+      if (categoryId&&!categoryIds(row).includes(categoryId)) continue;
       if ((tag && !hasTag(row.tags, tag)) || (customTag && !hasTag(row.customTags, customTag))) continue;
       if (rows.length === CONVERSATION_PAGE_SIZE) return { rows, totalCount: null, nextCursor: tagCursor(sourceCursor, index) };
       rows.push(row);
@@ -232,7 +236,7 @@ export async function loadConversationPage(client: RestApiClient, filters: Conve
 }
 
 export function loadConversationCatalog(client: RestApiClient, resource: 'supportChannels' | 'supportTypes' | 'supportCategories', signal?: AbortSignal) {
-  const fields = resource === 'supportChannels' ? 'id,name,code,channelType' : 'id,name,code';
+  const fields = resource === 'supportChannels' ? 'id,name,code,channelType' : resource === 'supportCategories' ? 'id,name,code,enabled' : 'id,name,code';
   return fetchAllRestRecords<ConversationCatalogItem>(client, resource, fields, undefined, signal);
 }
 

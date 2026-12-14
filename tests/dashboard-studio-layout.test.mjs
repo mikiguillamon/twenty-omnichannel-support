@@ -227,8 +227,84 @@ test('grid moves and resizes never displace unrelated cards across dense mixed l
       assertLayout(plan.layout);
       if(plan.blockedBy)assert.equal(plan.layout,d);
       d.widgets.forEach((other,i)=>{
-        if(other!==widget&&other!==plan.swapWith)assert.equal(plan.layout.widgets[i],other);
+        if(other===widget||other===plan.swapWith||other===plan.layout.widgets[i])return;
+        assert.equal(mode,'resize');
+        assert.equal(plan.box.width,widget.width);
+        assert(other.position.y>=widget.position.y+widget.height);
+        const delta=plan.layout.widgets[i].position.y-other.position.y;
+        assert.equal(Math.sign(delta),Math.sign(plan.box.height-widget.height));
+        assert(Math.abs(delta)<=Math.abs(plan.box.height-widget.height));
+        assert.deepEqual(plan.layout.widgets[i],{...other,position:{...other.position,y:other.position.y+delta}});
       });
     }
   }
+});
+
+test('height changes push only the stack below and pull touching tiles back as one edit', () => {
+  const tile=(x,y,width,height)=>({...model.makeWidget('line'),position:{x,y},width,height});
+  const d={...model.createDashboard(),widgets:[
+    tile(0,0,6,3),tile(6,0,6,3),tile(0,3,6,4),tile(6,3,6,4),tile(0,7,12,3),tile(0,15,12,3),
+  ]};
+  const [a]=d.widgets;
+  const plan=canvas.proposeCanvasDrag(d,a.id,'resize',0,144,1188);
+  assert.equal(plan.blockedBy,undefined);
+  assert.deepEqual(plan.layout.widgets.map(w=>w.position.y),[0,0,5,3,9,15]);
+  assert.deepEqual(plan.layout,canvas.resizeCanvasWidget(d,a.id,6,5));
+  assert.deepEqual(plan.layout,canvas.replaceCanvasWidget(d,{...a,height:5}));
+  assert.deepEqual(canvas.resizeCanvasWidget(plan.layout,a.id,6,3),d);
+  assert.deepEqual(importDashboard(exportDashboard(plan.layout)).widgets,plan.layout.widgets);
+  assertLayout(plan.layout);
+  const history=model.applyDraftChange(model.createDraftHistory(d),()=>plan.layout);
+  assert.deepEqual(model.undoDraft(history).present,d);
+  assert.deepEqual(model.redoDraft(model.undoDraft(history)).present,plan.layout);
+  const end={...d,widgets:[tile(0,425,6,3),tile(0,428,6,4)]};
+  assert.equal(canvas.resizeCanvasWidget(end,end.widgets[0].id,6,4),end);
+});
+
+test('direct drops use the pointed slot even for different sizes, leaving all other cards in place',()=>{
+  const d=model.layoutDashboard(fixture());
+  const [a,b,c]=d.widgets;
+  const plan=canvas.proposeCanvasSwap(d,a.id,b.id);
+  assert.equal(plan.swapWith,b);
+  assert.deepEqual(rect(plan.box),rect(b));
+  assert.deepEqual(rect(plan.layout.widgets[1]),rect(a));
+  assert.equal(plan.layout.widgets[2],c);
+  assert.equal(canvas.proposeCanvasSwap(d,a.id,a.id),undefined);
+  assertLayout(plan.layout);
+});
+
+test('inserting by reading position keeps the other cards in order and the grid intact',()=>{
+  const d=model.layoutDashboard(fixture());
+  const [a,b,c]=d.widgets;
+  const inserted=canvas.insertCanvasWidget(d,a.id,2);
+  assert.deepEqual(canvas.canvasOrder(inserted.widgets).map(w=>w.id),[b.id,c.id,a.id]);
+  assert.deepEqual(canvas.canvasOrder(inserted.widgets).map(rect),d.widgets.map(rect));
+  assert.deepEqual(inserted,canvas.stepCanvasWidget(canvas.stepCanvasWidget(d,a.id,1),a.id,1));
+  assert.deepEqual(canvas.insertCanvasWidget(inserted,a.id,0),d);
+  for (const index of [-1,0,1.5,3])assert.equal(canvas.insertCanvasWidget(d,a.id,index),d);
+  assert.equal(canvas.insertCanvasWidget(d,'missing',0),d);
+});
+
+test('edge scrolling follows the visible panel, speeds up at the edge and stops in the middle',async()=>{
+  const {canvasEdgeSpeed}=await import('../src/ui/dashboard-drag-scroll.ts');
+  const speed=y=>canvasEdgeSpeed(y,150,650);
+  assert(speed(165)<0);
+  assert(speed(635)>speed(600));
+  assert(speed(600)>0);
+  assert.equal(speed(400),0);
+  assert.equal(speed(165),-speed(635));
+  assert.equal(speed(660),speed(650));
+  assert.equal(canvasEdgeSpeed(0,0,0),0);
+});
+
+test('desktop hit testing follows the pointer, while empty rows retain the grab offset and stop at the tail',()=>{
+  const d=model.layoutDashboard(fixture());
+  const [a,b,c]=d.widgets;
+  const drag=(x,y)=>canvas.proposeCanvasDrag(d,a.id,'move',x-300,y-25,1188,{x,y,bottom:9});
+  assert.equal(drag(610,60).swapWith,b);
+  assert.equal(drag(300,375).swapWith,c);
+  assert.equal(drag(-20,60),undefined);
+  assert.equal(drag(1300,60),undefined);
+  assert.deepEqual(drag(900,2000).box.position,{x:6,y:9});
+  assert.deepEqual(drag(750,500).box.position,{x:5,y:7});
 });

@@ -10,6 +10,7 @@ export default defineObject({
   description: 'Multichannel cases and conversations linked to people.',
   icon: 'IconInbox',
   fields: [
+    { universalIdentifier: IDS.CASE_ADDITIONAL_CATEGORIES, name: 'additionalCategoryIds', label: 'Additional category IDs', type: FieldType.ARRAY, icon: 'IconCategory', description: 'Secondary categories managed in Omnichannel.' },
     { universalIdentifier: IDS.CASE_SUBJECT, name: "subject", label: 'Subject', type: FieldType.TEXT, icon: "IconFileText" },
     { universalIdentifier: IDS.CASE_EXTERNALKEY, name: "externalKey", label: 'External key', type: FieldType.TEXT, icon: "IconHash", description: 'Stable conversation key in the format canal:proveedor:threadId. It must be unique.' },
     { universalIdentifier: IDS.CASE_CHANNEL, name: "channel", label: 'Channel', type: FieldType.SELECT, icon: "IconMessages", options: [{ value: "EMAIL", label: "Email", position: 0, color: "gray" }, { value: "WHATSAPP", label: "WhatsApp", position: 1, color: "blue" }, { value: "INSTAGRAM", label: "Instagram", position: 2, color: "purple" }, { value: "TELEGRAM", label: "Telegram", position: 3, color: "blue" }, { value: "PHONE", label: 'Trucada', position: 4, color: "green" }] },

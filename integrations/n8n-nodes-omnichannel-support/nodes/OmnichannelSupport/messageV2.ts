@@ -179,6 +179,11 @@ const conversationFields: INodeProperties[] = [
 	),
 	text('Assigned To', 'assignedTo'),
 	loaded('Automation Name or ID', 'automation', 'getAutomations'),
+	multiline(
+		'Categories',
+		'categories',
+		'Comma- or newline-separated names, or an array. Creates missing categories and keeps the current primary category.',
+	),
 	text(
 		'Category Code',
 		'categoryCode',
@@ -219,6 +224,7 @@ const searchFields: INodeProperties[] = [
 		'additionalScopeTags',
 		'Comma- or newline-separated scopes, or a string array from an expression',
 	),
+	loaded('Category Names or IDs', 'categoryIds', 'getCategories', true),
 	{
 		displayName: 'Language',
 		name: 'language',
@@ -419,6 +425,11 @@ function conversationPatch(patch: IDataObject): IDataObject {
 		if (Object.hasOwn(patch, name))
 			throw new UserError('Choose either a value or Clear Fields for the same conversation field');
 		patch[name] = name === 'tags' || name === 'customTags' ? [] : null;
+	}
+	if (Object.hasOwn(patch, 'categories')) {
+		if (Object.hasOwn(patch, 'categoryId') || Object.hasOwn(patch, 'categoryCode'))
+			throw new UserError('Use Categories, Category ID or Category Code separately');
+		patch.categories = list(patch.categories);
 	}
 	for (const field of ['category', 'type']) {
 		if (Object.hasOwn(patch, field + 'Id') && Object.hasOwn(patch, field + 'Code')) {
