@@ -1,8 +1,10 @@
+import { categoryIds, CATEGORY_LIMIT, type Categorized } from './categories.ts';
+import { isRecordId } from './ingestion/contract.ts';
 import { normalizeFaqScopes, normalizeFaqScope, publishedFaqScopeFilter } from './faq-scopes.ts';
 
 export type FaqLanguage = 'ES' | 'CA' | 'EN' | 'auto';
-export type FaqSearchRequest = { query: string; scopeTags: string[]; language: FaqLanguage; limit: number };
-export type FaqRecord = { id: string; question?: string; answer?: string; variants?: string; language?: string;
+export type FaqSearchRequest = { categoryIds?: string[]; query: string; scopeTags: string[]; language: FaqLanguage; limit: number };
+export type FaqRecord = Categorized & { id: string; question?: string; answer?: string; variants?: string; language?: string;
   status?: string; scopeTags?: string[] | null };
 export type FaqResult = { id: string; question: string; answer: string; language: string;
   score: number; matchedFields: string[] };
@@ -65,7 +67,7 @@ export function parseFaqSearchRequest(raw: unknown): FaqSearchRequest {
   if (!raw || Array.isArray(raw) || typeof raw !== 'object')
     throw new FaqSearchError('INVALID_REQUEST', 'Expected a JSON object.');
   const r = raw as Record<string, unknown>;
-  if (Object.keys(r).some(k => !['query','scopeTags','language','limit'].includes(k)))
+  if (Object.keys(r).some(k => !['query','scopeTags','language','limit','categoryIds'].includes(k)))
     throw new FaqSearchError('INVALID_REQUEST', 'Unsupported search parameter.');
   if (typeof r.query !== 'string' || !r.query.trim() || r.query.length > MAX_QUERY_LENGTH || /[\u0000-\u001f]/.test(r.query))
     throw new FaqSearchError('INVALID_QUERY', 'Query must contain 1 to 320 characters.');
@@ -81,13 +83,16 @@ export function parseFaqSearchRequest(raw: unknown): FaqSearchRequest {
     try { scopeTags = normalizeFaqScopes(r.scopeTags); }
     catch { throw new FaqSearchError('INVALID_SCOPE', 'Invalid scopeTags values.'); }
   }
+  const categories = r.categoryIds === undefined ? [] : r.categoryIds;
+  if (!Array.isArray(categories) || categories.length > CATEGORY_LIMIT || !categories.every(isRecordId))
+    throw new FaqSearchError('INVALID_CATEGORY', 'Use up to 30 category IDs.');
   const language = r.language ?? 'auto';
   if (!['auto','ES','CA','EN'].includes(String(language)))
     throw new FaqSearchError('INVALID_LANGUAGE', 'Expected auto, ES, CA or EN.');
   const limit = r.limit ?? 5;
   if (!Number.isInteger(limit) || Number(limit) < 1 || Number(limit) > 10)
     throw new FaqSearchError('INVALID_LIMIT', 'Limit must be between 1 and 10.');
-  return {query:r.query.trim(),scopeTags,language:language as FaqLanguage,limit:Number(limit)};
+  return {query:r.query.trim(),scopeTags,...(categories.length ? {categoryIds:[...new Set(categories)]} : {}),language:language as FaqLanguage,limit:Number(limit)};
 }
 
 function relatedTerms(token: string): string[] {
@@ -188,6 +193,7 @@ export interface FaqSearchStore {
 export async function searchFaqs(request: FaqSearchRequest, store: FaqSearchStore)
 : Promise<SearchResponse> {
   const scopes=normalizeFaqScopes(['GENERAL', ...request.scopeTags]);
+  const selected=new Set(request.categoryIds);
   const concepts=conceptsFor(request.query);
   const filter=candidateFilter(request.query,scopes);
   const seen=new Set<string>(), candidates: FaqRecord[]=[];
@@ -203,7 +209,10 @@ export async function searchFaqs(request: FaqSearchRequest, store: FaqSearchStor
       cursor=null; break;
     }
     for(const faq of result.records){
-      if(faq.id && !seen.has(faq.id) && isAllowedFaq(faq,scopes)){seen.add(faq.id);candidates.push(faq);}
+      if(!faq.id || seen.has(faq.id) || !isAllowedFaq(faq,scopes))continue;
+      if(selected.size && !categoryIds(faq).some(id=>selected.has(id)))continue;
+      seen.add(faq.id);
+      candidates.push(faq);
     }
     if(!result.nextCursor){cursor=null;break;}
     if(result.nextCursor===cursor)throw new FaqSearchError('SEARCH_UNAVAILABLE','Invalid pagination cursor.',502);

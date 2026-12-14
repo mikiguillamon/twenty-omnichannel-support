@@ -1,5 +1,6 @@
 import { t } from 'twenty-sdk/front-component';
 import { isRecordUuid } from './conversation-inbox.ts';
+import { categoryIds, type Category } from './categories.ts';
 import { hasTag, stringTags } from './tag-values.ts';
 
 export type FaqStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
@@ -15,6 +16,7 @@ export type SupportFaq = {
   preguntado?: number | null;
   ultima?: string | null;
   categoryId?: string | null;
+  additionalCategoryIds?: string[] | null;
   scopeTags?: string[] | null;
   tags?: string[] | null;
   customTags?: string[] | null;
@@ -25,12 +27,7 @@ export type SupportFaq = {
   lastSyncedAt?: string | null;
 };
 
-export type SupportFaqCategory = {
-  id: string;
-  name?: string | null;
-  code?: string | null;
-  enabled?: boolean | null;
-};
+export type SupportFaqCategory = Category;
 
 export type FaqEditor = {
   question: string;
@@ -47,7 +44,7 @@ export type FaqEditor = {
 };
 
 export const FAQ_FIELDS = [
-  'id', 'question', 'answer', 'category', 'status', 'language', 'scopeTags',
+  'id', 'question', 'answer', 'category', 'additionalCategoryIds', 'status', 'language', 'scopeTags',
   'variants', 'tags', 'customTags', 'sourceUrl', 'updatedByReference',
   'revision', 'publishedAt', 'lastSyncedAt', 'preguntado', 'ultima',
 ].join(',');
@@ -63,8 +60,8 @@ export function filterFaqs(
 ): SupportFaq[] {
   const query = normalizeFaqText(options.query);
   return faqs.filter(faq => {
-    if(options.category==='none'&&faq.categoryId)return false;
-    if(options.category&&options.category!=='all'&&options.category!=='none'&&faq.categoryId!==options.category)return false;
+    if(options.category==='none'&&categoryIds(faq).length)return false;
+    if(options.category&&options.category!=='all'&&options.category!=='none'&&!categoryIds(faq).includes(options.category))return false;
     if (faq.status === 'UNANSWERED') return false;
     if (options.status === 'active' && faq.status === 'ARCHIVED') return false;
     if (options.status !== 'active' && options.status !== 'all' && faq.status !== options.status) return false;
@@ -120,13 +117,13 @@ export function editorFromFaq(faq: SupportFaq, language: FaqLanguage = 'CA'): Fa
   };
 }
 
-export function faqEditorPayload(editor: FaqEditor, previous?: SupportFaq): Record<string, unknown> {
+export function faqEditorPayload(editor: Omit<FaqEditor, 'status'> & { status: FaqStatus | 'UNANSWERED' }, previous?: SupportFaq): Record<string, unknown> {
   const question = editor.question.trim();
   const answer = editor.answer.trim();
-  if (!question || !answer) throw new Error('QUESTION_ANSWER_REQUIRED');
+  if (!question || (editor.status === 'UNANSWERED' ? !!answer : !answer)) throw new Error('QUESTION_ANSWER_REQUIRED');
   if (question.length > 2000 || answer.length > 25000 || editor.variants.length > 12000)
     throw new Error('FAQ_TOO_LONG');
-  if (!['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(editor.status) ||
+  if (!['DRAFT', 'PUBLISHED', 'ARCHIVED', 'UNANSWERED'].includes(editor.status) ||
       !['ES', 'CA', 'EN'].includes(editor.language)) throw new Error('FAQ_INVALID_SELECTION');
   const scopes = parseFaqList(editor.scopeTags);
   const customTags = parseFaqList(editor.customTags);

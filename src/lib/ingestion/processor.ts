@@ -1,13 +1,16 @@
+import { categoryFields, categoryIds, checkCategories, resolveCategories, type Category, type Categorized } from '../categories.ts';
+import { categoryFailure } from '../category-api.ts';
 import { createHash } from 'node:crypto';
 import { type IngestEvent, IngestError, isRecordId, keys, normalizeEvent, type GroupingMode, type ConversationPatch, type DeliveryStatus } from './contract.ts';
 import { createProposal, type PrivateProposalStorage, type ProposalReceipt } from '../proposals/create.ts';
 import { n8nWaitUrl } from '../proposals/n8n-wait.ts';
 
 /** One repository per workspace. Implemented by Twenty's authenticated REST client. */
-export type DbRecord = { id: string; [key: string]: unknown };
+export type DbRecord = Categorized & { id: string; [key: string]: unknown };
 export type Filter = Record<string, string | readonly string[]>;
 export type DeliveryUpdate = { deliveryStatus: DeliveryStatus; sentAt?: string; deliveredAt?: string };
 export interface IngestionStore {
+  listCategories(): Promise<Category[]>;
   list(resource: string, filter: Filter, limit?: number): Promise<DbRecord[]>;
   get(resource: string, id: string): Promise<DbRecord | null>;
   create(resource: string, data: Record<string, unknown>): Promise<DbRecord>;
@@ -346,6 +349,7 @@ async function validateChatReferences(event: IngestEvent, store: IngestionStore)
   const [person] = await Promise.all([
     verifiedPerson ? store.get('people', verifiedPerson) : null,
     categoryId || categoryCode ? catalogByIdOrCode(store, 'supportCategories', categoryId, categoryCode, 'CATEGORY', true) : null,
+    event.conversation.categories ? store.listCategories().then(rows=>checkCategories(rows,event.conversation.categories!)).catch(categoryFailure) : null,
     typeId || typeCode ? catalogByIdOrCode(store, 'supportTypes', typeId, typeCode, 'TYPE', true) : null,
   ]);
   if (verifiedPerson && !person) throw new IngestError('UNKNOWN_PERSON', 'The supplied verified personId was not found', 409);
@@ -364,6 +368,13 @@ async function conversationUpdates(
     data.recording = patch.recordingUrl
       ? { primaryLinkUrl: patch.recordingUrl, primaryLinkLabel: 'Grabación de la conversación' }
       : null;
+  }
+  if (patch.categories) {
+    const ids = await resolveCategories({
+      listCategories:()=>store.listCategories(),
+      createCategory:data=>store.create('supportCategories',data),
+    },await store.listCategories(),patch.categories).catch(categoryFailure);
+    Object.assign(data,categoryFields(ids));
   }
   if (Object.hasOwn(patch, 'categoryId') || Object.hasOwn(patch, 'categoryCode')) {
     const category = await catalogByIdOrCode(store, 'supportCategories',
@@ -588,6 +599,10 @@ async function caseFor(
   }
   if (reused) {
     const updates: Record<string, unknown> = { ...metadata };
+    if (event.conversation.categories) {
+      try { Object.assign(updates,categoryFields([...categoryIds(candidate),...categoryIds(metadata)])); }
+      catch (error) { categoryFailure(error); }
+    }
     if (safePerson && !candidate.personId) {
       if (chat) {
         await store.linkPersonIfMissing('supportCases', candidate.id, safePerson);

@@ -1,3 +1,9 @@
+## 2.10.0 — Categorías múltiples, importación de FAQ y edición de dashboards
+
+- Las FAQ y conversaciones admiten varias categorías. Se pueden crear por nombre, consultar y filtrar desde la interfaz, la API y el nodo de n8n 0.3.0. La categoría actual sigue siendo la principal.
+- El gestor importa archivos .xlsx, CSV y TSV o celdas pegadas. Permite asignar columnas y revisar duplicados. Las preguntas sin respuesta quedan pendientes y las respondidas se guardan en borrador por defecto.
+- Dashboard Studio permite ajustar la altura desde el borde inferior, desplazarse al arrastrar, intercambiar widgets de tamaños distintos y elegir una posición de destino.
+
 ## 2.9.1 — Comparaciones más rápidas en los gráficos
 
 - El visor consulta en paralelo el periodo actual y el anterior. Los gráficos comparten un máximo de seis lecturas simultáneas por tanda.

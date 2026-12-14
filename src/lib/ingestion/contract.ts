@@ -1,3 +1,4 @@
+import { categoryNames } from '../categories.ts';
 import { randomUUID } from 'node:crypto';
 import { messageText } from '../message-text.ts';
 import { PROPOSAL_BODY_LIMIT } from '../proposal-constants.ts';
@@ -42,6 +43,7 @@ export type ConversationPatch = {
   typeId?: string | null;
   typeCode?: string | null;
   categoryCode?: string | null;
+  categories?: string[];
   followUp?: FollowUpStatus | null;
   followUpAt?: string | null;
   summary?: string | null;
@@ -180,15 +182,21 @@ export function normalizeConversation(raw: unknown): ConversationPatch {
     throw new IngestError('INVALID_CONVERSATION', 'conversation must be an object');
   const input = raw as Dict;
   const allowed = ['status', 'subject', 'tags', 'customTags', 'resolution', 'automation', 'technicalStatus',
-    'assignedTo', 'categoryId', 'categoryCode', 'typeId', 'typeCode', 'followUp', 'followUpAt',
+    'assignedTo', 'categoryId', 'categoryCode', 'category', 'categories', 'typeId', 'typeCode', 'followUp', 'followUpAt',
     'summary', 'comments', 'language', 'transcription', 'recordingUrl'];
   const unknown = Object.keys(input).filter(k => !allowed.includes(k));
   if (unknown.length) throw new IngestError('UNKNOWN_CONVERSATION_FIELD', 'Unsupported conversation field');
-  if (Object.hasOwn(input, 'categoryId') && Object.hasOwn(input, 'categoryCode'))
-    throw new IngestError('CONFLICTING_CATEGORY', 'Pass categoryId or categoryCode, not both');
+  if (['category','categories','categoryId','categoryCode'].filter(key=>Object.hasOwn(input,key)).length>1)
+    throw new IngestError('CONFLICTING_CATEGORY', 'Use a single category parameter');
   if (Object.hasOwn(input, 'typeId') && Object.hasOwn(input, 'typeCode'))
     throw new IngestError('CONFLICTING_TYPE', 'Pass typeId or typeCode, not both');
   const patch: ConversationPatch = {};
+  if (Object.hasOwn(input,'categories') || Object.hasOwn(input,'category')) {
+    try {
+      patch.categories = categoryNames(input.categories ?? input.category);
+      if (!patch.categories.length) throw Error('INVALID_CATEGORY');
+    } catch { throw new IngestError('INVALID_CATEGORY','Provide up to 30 nonempty category names or IDs'); }
+  }
   if (Object.hasOwn(input, 'subject')) patch.subject = nullableText(input.subject, 'subject', 500);
   if (Object.hasOwn(input, 'assignedTo')) patch.assignedTo = nullableText(input.assignedTo, 'assignedTo', 255);
   if (Object.hasOwn(input, 'tags')) {

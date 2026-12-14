@@ -779,6 +779,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/papaparse@npm:5.3.15":
+  version: 5.3.15
+  resolution: "@types/papaparse@npm:5.3.15"
+  dependencies:
+    "@types/node": "npm:*"
+  checksum: 10c0/9333e980b9ed4102f80b1791b6dfefb23fb4d27252b2b6ee6084b2cd847cbe802cfb838d46b4f6b4cb035f9225e0323034c956ee21bbcbcb4cbdb663302d5eeb
+  languageName: node
+  linkType: hard
+
 "@types/qs@npm:^6.9.0":
   version: 6.15.1
   resolution: "@types/qs@npm:6.15.1"
@@ -1328,6 +1337,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"fflate@npm:^0.8.2":
+  version: 0.8.4
+  resolution: "fflate@npm:0.8.4"
+  checksum: 10c0/3153e13bf21afc3456eead0e895d12d964bfd89e36e67e2be1fb4197835b0618ef4f606049b4b712cc88aaada1175806d9821d7853adfc9cc8e7bc5e6a24e815
+  languageName: node
+  linkType: hard
+
 "follow-redirects@npm:^1.16.0":
   version: 1.16.2
   resolution: "follow-redirects@npm:1.16.2"
@@ -1700,6 +1716,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"papaparse@npm:5.5.3":
+  version: 5.5.3
+  resolution: "papaparse@npm:5.5.3"
+  checksum: 10c0/623aae6a35703308fd5a39d616fb3837231ebc70697346355ea508154d3f24df75b6554b736afc1924192205518a5db14e75f5e1cf35d154326050a37cdd9447
+  languageName: node
+  linkType: hard
+
 "parseley@npm:~0.13.1":
   version: 0.13.1
   resolution: "parseley@npm:0.13.1"
@@ -1816,6 +1839,15 @@ __metadata:
   version: 2.1.2
   resolution: "safer-buffer@npm:2.1.2"
   checksum: 10c0/7e3c8b2e88a1841c9671094bbaeebd94448111dd90a81a1f606f3f67708a6ec57763b3b47f06da09fc6054193e0e6709e77325415dc8422b04497a8070fa02d4
+  languageName: node
+  linkType: hard
+
+"saxes@npm:6.0.0":
+  version: 6.0.0
+  resolution: "saxes@npm:6.0.0"
+  dependencies:
+    xmlchars: "npm:^2.2.0"
+  checksum: 10c0/3847b839f060ef3476eb8623d099aa502ad658f5c40fd60c105ebce86d244389b0d76fcae30f4d0c728d7705ceb2f7e9b34bb54717b6a7dbedaf5dad2d9a4b74
   languageName: node
   linkType: hard
 
@@ -2101,13 +2133,17 @@ __metadata:
     "@types/d3-shape": "npm:^3"
     "@types/html-to-text": "npm:9.0.4"
     "@types/node": "npm:^24.7.2"
+    "@types/papaparse": "npm:5.3.15"
     "@types/react": "npm:^19.0.0"
     "@types/react-dom": "npm:^19.0.0"
     d3-array: "npm:3.2.4"
     d3-shape: "npm:3.2.0"
+    fflate: "npm:^0.8.2"
     html-to-text: "npm:10.0.1"
+    papaparse: "npm:5.5.3"
     react: "npm:^19.2.0"
     react-dom: "npm:^19.2.0"
+    saxes: "npm:6.0.0"
     twenty-client-sdk: "npm:2.50.0"
     twenty-sdk: "npm:2.50.0"
     typescript: "npm:^5.9.3"
@@ -2283,6 +2319,13 @@ __metadata:
     utf-8-validate:
       optional: true
   checksum: 10c0/858ccc31e56a7549c25d0bfd522b65c64f7bffdc5460eeb4c29517d34728d34de102d2ebf8296160c8b4594fd45ead6a324acd9a1ea0b0b8742bbed4d52d9a51
+  languageName: node
+  linkType: hard
+
+"xmlchars@npm:^2.2.0":
+  version: 2.2.0
+  resolution: "xmlchars@npm:2.2.0"
+  checksum: 10c0/b64b535861a6f310c5d9bfa10834cf49127c71922c297da9d4d1b45eeaae40bf9b4363275876088fbe2667e5db028d2cd4f8ee72eed9bede840a67d57dab7593
   languageName: node
   linkType: hard
 

@@ -345,3 +345,24 @@ test('private Telegram chats scope numeric message IDs and references to the cha
 		assert.equal(body.telegramChatId, undefined);
 	}
 });
+
+test('conversation category names and FAQ category search survive mapping', () => {
+	const categoryIds = ['3fa85f64-5717-4562-b3fc-2c963f66afa6'];
+	assert.deepEqual(
+		request('searchFaq', undefined, { query: 'Horario', searchFields: { categoryIds } }).body
+			.categoryIds,
+		categoryIds,
+	);
+	assert.deepEqual(
+		request('receive', 'TELEGRAM', { conversationFields: { categories: 'Envíos, Atención' } }).body
+			.conversation.categories,
+		['Envíos', 'Atención'],
+	);
+	assert.throws(
+		() =>
+			request('receive', 'TELEGRAM', {
+				conversationFields: { categories: 'Envíos', categoryCode: 'OLD' },
+			}),
+		/separately/,
+	);
+});

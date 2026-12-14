@@ -18,7 +18,7 @@ import {
 	type RecordObject,
 	type WorkspaceField,
 } from './metadataV2';
-import { twentyRequest } from './transportV2';
+import { twentyRequest, discoverFunctionsBase, functionRequest } from './transportV2';
 
 export const recordResources = recordObjects.map(({ name, value }) => ({ name, value }));
 const resourceNames = recordResources.map((resource) => resource.value);
@@ -43,6 +43,12 @@ const optionsFor = (object: RecordObject): INodePropertyOptions[] => {
 			{ name: 'Update', value: 'update', action: `Update a ${name}` },
 		);
 	}
+	if (object.value === 'faq' || object.value === 'case')
+		options.push(
+			{ name: 'Add Categories', value: 'addCategories', action: 'Add categories to a ' + name },
+			{ name: 'Get Categories', value: 'getCategories', action: 'Get categories of a ' + name },
+			{ name: 'Set Categories', value: 'setCategories', action: 'Set categories of a ' + name },
+		);
 	if (object.value === 'faq')
 		options.push({
 			name: 'Search Published FAQs',
@@ -109,8 +115,43 @@ export const recordProperties: INodeProperties[] = [
 		required: true,
 		placeholder: 'e.g. 08dee4d0-17fa-4526-9184-e29cbd81fa36',
 		displayOptions: {
-			show: { resource: resourceNames, operation: ['get', 'update', 'updateDetails', 'delete'] },
+			show: {
+				resource: resourceNames,
+				operation: [
+					'get',
+					'update',
+					'updateDetails',
+					'delete',
+					'addCategories',
+					'getCategories',
+					'setCategories',
+				],
+			},
 		},
+	},
+	{
+		displayName: 'Categories',
+		name: 'categoryNames',
+		type: 'string',
+		default: '',
+		description:
+			'Names or IDs separated by commas or newlines, or an array. Creates missing names. Add and Update keep the primary category. Set replaces all categories in order and an empty array clears them. Requires a paired credential.',
+		displayOptions: {
+			show: {
+				resource: ['case', 'faq'],
+				operation: ['create', 'update', 'addCategories', 'setCategories'],
+			},
+		},
+	},
+	{
+		displayName: 'Category Names or IDs',
+		name: 'filterCategoryIds',
+		type: 'multiOptions',
+		typeOptions: { loadOptionsMethod: 'getCategories' },
+		default: [],
+		description:
+			'Match any primary or secondary category. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+		displayOptions: { show: { resource: ['case', 'faq'], operation: ['getMany'] } },
 	},
 	{
 		displayName: 'Fields',
@@ -303,6 +344,27 @@ function mappedValue(field: WorkspaceField, value: IDataObject[string]): IDataOb
 	return value;
 }
 
+function isExplicitClear(input: unknown) {
+	return Array.isArray(input) && input.length === 0;
+}
+
+function namesFor(context: IExecuteFunctions, index: number) {
+	const input = context.getNodeParameter('categoryNames', index, '');
+	const entries = typeof input === 'string' ? input.split(/[,\r\n]/) : input;
+	if (!Array.isArray(entries) || entries.some((v) => typeof v !== 'string'))
+		throw new UserError('Provide category names as text or a string array');
+	return (entries as string[]).map((v) => v.trim()).filter(Boolean);
+}
+
+async function categories(context: IExecuteFunctions, body: IDataObject) {
+	return functionRequest(
+		context,
+		await discoverFunctionsBase(context),
+		'/omnichannel/v1/categories',
+		{ body, protected: true },
+	);
+}
+
 async function recordBody(
 	context: IExecuteFunctions,
 	index: number,
@@ -349,6 +411,30 @@ async function recordBody(
 		!['REPLY', 'SKIP', 'ESCALATE'].includes(String(body.replyDecision))
 	) {
 		throw new UserError('Choose a bot decision available for ordinary messages');
+	}
+	if (object.value === 'faq' || object.value === 'case') {
+		const names = namesFor(context, index);
+		if (names.length) {
+			if (Object.hasOwn(body, 'categoryId') || Object.hasOwn(body, 'additionalCategoryIds'))
+				throw new UserError('Use Categories or map the category fields separately');
+			const resolved = await categories(context, { action: 'resolve', categories: names });
+			if (typeof resolved.categoryId !== 'string' || !Array.isArray(resolved.additionalCategoryIds))
+				throw new UserError('Twenty did not confirm the requested categories');
+			const selectedIds = [resolved.categoryId, ...resolved.additionalCategoryIds];
+			if (operation === 'update') {
+				const id = String(context.getNodeParameter('recordId', index)).trim();
+				const current = await twentyRequest(context, 'GET', '/rest/' + object.plural + '/' + id, {
+					qs: { fields: 'id,category,additionalCategoryIds', depth: 0 },
+				});
+				const row = asObject((asObject(current.data) ?? current)[object.singular]);
+				if (row?.id !== id) throw new UserError('Could not read the current categories');
+				selectedIds.unshift(...categoryIds(row));
+			}
+			const ids = [...new Set(selectedIds)];
+			if (ids.length > 30) throw new UserError('Choose up to 30 categories');
+			body.categoryId = ids[0];
+			body.additionalCategoryIds = ids.slice(1);
+		}
 	}
 	if (operation !== 'create' && !Object.keys(body).length)
 		throw new UserError('Add at least one field to update');
@@ -398,6 +484,13 @@ async function recordFilter(
 	return conditions.length === 1 ? conditions[0] : 'and(' + conditions.join(',') + ')';
 }
 
+function categoryIds(row: IDataObject): string[] {
+	return [
+		row.categoryId ?? asObject(row.category)?.id,
+		...(Array.isArray(row.additionalCategoryIds) ? row.additionalCategoryIds : []),
+	].filter((v): v is string => typeof v === 'string' && !!v);
+}
+
 async function getMany(
 	context: IExecuteFunctions,
 	object: RecordObject,
@@ -409,11 +502,22 @@ async function getMany(
 		throw new UserError('Enter a positive record limit');
 	const options = readOptions(context, index);
 	const filter = await recordFilter(context, object, index, options.filter);
+	const selected =
+		object.value === 'faq' || object.value === 'case'
+			? context.getNodeParameter('filterCategoryIds', index, [])
+			: [];
+	if (!Array.isArray(selected) || selected.some((v) => typeof v !== 'string' || !uuid.test(v)))
+		throw new UserError('Choose category IDs from this workspace');
+	const requested = options.qs.fields;
+	if (selected.length && requested)
+		options.qs.fields = [
+			...new Set([...requested.split(','), 'category', 'additionalCategoryIds']),
+		].join(',');
 	const records: IDataObject[] = [];
 	const seen = new Set<string>();
 	let cursor: string | undefined;
 	for (;;) {
-		const pageSize = Math.min(60, limit - records.length);
+		const pageSize = selected.length ? 60 : Math.min(60, limit - records.length);
 		const qs: IDataObject = {
 			...options.qs,
 			limit: pageSize,
@@ -426,7 +530,20 @@ async function getMany(
 		const rows = data[object.plural];
 		if (!Array.isArray(rows) || rows.some((row) => !asObject(row)))
 			throw new UserError('Twenty returned an invalid record list');
-		records.push(...(rows.slice(0, limit - records.length) as IDataObject[]));
+		for (const row of rows as IDataObject[]) {
+			if (selected.length && !categoryIds(row).some((id) => selected.includes(id))) continue;
+			const result = { ...row };
+			if (selected.length && requested) {
+				const fields = requested.split(',').map((f) => f.trim());
+				if (!fields.includes('category')) {
+					delete result.category;
+					if (!fields.includes('categoryId')) delete result.categoryId;
+				}
+				if (!fields.includes('additionalCategoryIds')) delete result.additionalCategoryIds;
+			}
+			records.push(result);
+			if (records.length === limit) break;
+		}
 		const page = asObject(response.pageInfo ?? data.pageInfo);
 		if (
 			records.length === limit ||
@@ -459,6 +576,26 @@ export async function executeRecord(
 		operation === 'create' ? '' : String(context.getNodeParameter('recordId', index, '')).trim();
 	if (operation !== 'create' && !uuid.test(id))
 		throw new UserError('Enter a valid Twenty record ID');
+	if (['getCategories', 'addCategories', 'setCategories'].includes(operation)) {
+		const action =
+			operation === 'getCategories' ? 'get' : operation === 'addCategories' ? 'add' : 'set';
+		const names = action === 'get' ? [] : namesFor(context, index);
+		if (action === 'add' && !names.length) throw new UserError('Choose at least one category');
+		if (
+			action === 'set' &&
+			!names.length &&
+			!isExplicitClear(context.getNodeParameter('categoryNames', index, ''))
+		)
+			throw new UserError('Use an empty array to clear all categories');
+		return [
+			await categories(context, {
+				resource,
+				action,
+				recordId: id,
+				...(action !== 'get' && { categories: names }),
+			}),
+		];
+	}
 	const path = '/rest/' + object.plural;
 	const write = writeOps.includes(operation);
 	const body = write ? await recordBody(context, index, object, operation) : undefined;

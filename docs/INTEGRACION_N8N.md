@@ -6,7 +6,7 @@ La [referencia de API](API_REFERENCE.md) contiene los parámetros y códigos de 
 
 ## Empezar con el nodo comunitario
 
-Actualiza **Omnichannel Support** a **1.4.0** en Twenty. En n8n, abre **Settings → Community Nodes** y actualiza `n8n-nodes-omnichannel-support` a **0.2.0**. Añade un nodo **Omnichannel Support** nuevo y selecciona la misma credencial **Twenty API** que utilizas en **Twenty CRM**. Este tipo de credencial lo registra `@blackswampai/n8n-nodes-twentycrm`. El nodo descubre la URL de las funciones desde el workspace de la credencial. Los nodos v1 guardados siguen utilizando su configuración anterior. [Instalación y actualización de nodos](https://docs.n8n.io/integrations/community-nodes/installation-and-management/gui-installation/)
+Actualiza **Omnichannel Support** a **2.10.0** en Twenty. En n8n, abre **Settings → Community Nodes** y actualiza `n8n-nodes-omnichannel-support` a **0.3.0**. Añade un nodo **Omnichannel Support** nuevo y selecciona la misma credencial **Twenty API** que utilizas en **Twenty CRM**. Este tipo de credencial lo registra `@blackswampai/n8n-nodes-twentycrm`. El nodo descubre la URL de las funciones desde el workspace de la credencial. Los nodos v1 guardados siguen utilizando su configuración anterior. [Instalación y actualización de nodos](https://docs.n8n.io/integrations/community-nodes/installation-and-management/gui-installation/)
 
 ### Registrar un WhatsApp en su conversación
 
@@ -41,6 +41,13 @@ En **Contact Fields**, añade **First Name** y **Last Name** cuando el proveedor
 | Necesita una respuesta de la base de conocimiento | **FAQ → Search Published FAQs** con la pregunta en **Query**. **Search Options** permite elegir los alcances e idioma. La búsqueda devuelve un ítem con `results` y `count`; la coincidencia mejor puntuada está en `results[0]`. |
 | Necesita consultar o editar fichas | Elige el recurso, por ejemplo **FAQ** o **Case**, y la operación de lectura o escritura. **Get Many → Filter by Field** permite elegir estados y etiquetas del workspace y combinar filtros. Puedes limitar el resultado o recuperar todas las páginas. Para escribir, selecciona los campos del workspace y mapea sus valores. |
 | Necesita registrar una propuesta | **Message → Propose Reply** con el `messageId` que devolvió el registro inicial. Si ya tienes el borrador al registrar la entrada, activa **Include Proposed Reply**. |
+
+### Categorías por nombre en el nodo v2
+
+- En **Message → Conversation Fields → Categories**, **Case** o **FAQ**, pasa nombres separados por comas o saltos de línea, o una expresión como `{{ ["Pedidos", "Cambios"] }}`. Los nombres nuevos se crean al guardar. Evita combinar el campo con un ID o código de categoría en la misma operación.
+- **Create** toma la primera como principal. **Update** y **Add Categories** mantienen la principal y añaden las que falten. **Set Categories** reemplaza la lista en orden. Para vaciarla usa la expresión `{{ [] }}`.
+- **Get Categories** devuelve todas las categorías de una ficha. **Category → Get Many** lista el catálogo. Usa **Category Names or IDs** en **Get Many** o en **Search Published FAQs → Search Options** para filtrar por cualquiera de las categorías seleccionadas.
+- Para las operaciones de ficha por nombre y **Get Categories**, vincula antes la credencial de Twenty como se explica a continuación. La ingestión de mensajes sigue usando la autenticación habitual.
 
 ### Autorizar las operaciones de revisión
 

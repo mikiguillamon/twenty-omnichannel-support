@@ -1,3 +1,6 @@
+import { CategoryPicker } from './category-picker.tsx';
+import { faqErrorMessage } from './faq-error-message.ts';
+import { categoryIds, categoryFields, resolveCategories, restCategoryStore } from '../lib/categories.ts';
 import { t, useLocale } from 'twenty-sdk/front-component';
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
@@ -150,7 +153,7 @@ export const ConversationTable = memo(function ConversationTable({ rows, catalog
           const origin = originOf(row);
           const accountName = labels.channels.get(row.channelInstanceId ?? '');
           const activity = activityOf(row, formatter);
-          const classification = [labels.types.get(row.caseTypeId ?? ''), labels.categories.get(row.categoryId ?? '')].filter(Boolean).join(' · ');
+          const classification = [labels.types.get(row.caseTypeId ?? ''), ...categoryIds(row).map(id=>labels.categories.get(id))].filter(Boolean).join(' · ');
           return <tr key={row.id} role="row" data-open={row.id === selectedId}>
             <td role="cell" className="omni-inbox__primary-cell">
               <button className="omni-inbox__subject" type="button" title={subjectOf(row)} aria-haspopup="dialog"
@@ -185,14 +188,29 @@ function secureRecording(value?: string | null): string | null {
   }
 }
 
-export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
+export function ConversationPanel({ row, catalogs, onClose, onStatusChange, onCategories }: {
   row: ConversationRow;
   catalogs: InboxCatalogs;
   onClose: () => void;
+  onCategories: (patch:ReturnType<typeof categoryFields>, catalog:ConversationCatalogItem[])=>void;
   onStatusChange: (status: ConversationStatus) => void;
 }) {
   const [details, setDetails] = useState<ConversationDetails | null>();
   const contextError = details === null;
+  const [choices,setChoices]=useState<string[]|null>(null);
+  async function saveCategories(){
+    if(!choices||saving)return;
+    setSaving(true);setError('');setNotice('');
+    try {
+      const api=new RestApiClient();
+      const store=restCategoryStore(api);
+      const catalog=await store.listCategories();
+      const patch=categoryFields(await resolveCategories(store,catalog,choices,categoryIds(row)));
+      await api.patch('/rest/supportCases/'+encodeURIComponent(row.id),patch);
+      onCategories(patch,catalog);setChoices(null);setNotice(t('Categories saved.'));
+    } catch(reason){setError(faqErrorMessage(reason));}
+    finally{setSaving(false);}
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -224,7 +242,7 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
   const account = catalogName(catalogs.channels, row.channelInstanceId);
   const origin = originOf(row);
   const title = subjectOf(row);
-  const classification = [catalogName(catalogs.types, row.caseTypeId), catalogName(catalogs.categories, row.categoryId)].filter(Boolean).join(' · ');
+  const classification = [catalogName(catalogs.types, row.caseTypeId), ...categoryIds(row).map(id=>catalogName(catalogs.categories,id))].filter(Boolean).join(' · ');
 
   async function openRecord() {
     setError('');
@@ -257,7 +275,11 @@ export function ConversationPanel({ row, catalogs, onClose, onStatusChange }: {
             {[classification, row.assignedTo && `Responsable: ${row.assignedTo}`].filter(Boolean).join(' · ')}
           </p>}
           <ConversationTags row={row} />
+          {choices&&<CategoryPicker catalog={catalogs.categories} values={choices} onChange={setChoices} disabled={saving}/>}
           <div className="omni-inbox__controls">
+            {choices?<><button type="button" className="omni-inbox__control" disabled={saving} onClick={()=>void saveCategories()}>{t('Save categories')}</button>
+              <button type="button" className="omni-inbox__control" disabled={saving} onClick={()=>setChoices(null)}>{t('Cancel')}</button></>:
+              <button type="button" className="omni-inbox__control" disabled={saving} onClick={()=>setChoices(categoryIds(row))}>{t('Categories')}</button>}
             <InboxSelect label={t('Status')} value={row.status ?? ''} allLabel={row.status ? undefined : t('Select status')}
               options={Object.entries(conversationStatuses).map(([value, label]) => [value, t(label)])} onChange={value => void changeStatus(value)} disabled={saving} />
             <button type="button" className="omni-inbox__control" onClick={() => void openRecord()}><InboxIcon name="open" />{t('Open record')}</button>

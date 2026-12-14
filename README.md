@@ -32,9 +32,15 @@ Omnichannel Support does not include a messaging gateway or an AI service. If yo
 3. In **Políticas por canal**, choose how messages should be grouped into cases.
 4. Connect your provider to n8n and call the app's authenticated ingestion API. Test an incoming message, a retry and a reply before enabling the channel.
 
-## Upgrade to 2.9
+## Upgrade to 2.10
 
-In a Twenty 2.50.x workspace, open **Settings → Applications → Omnichannel Support** to upgrade. In Dashboard Studio, choose **Arrange widgets** to swap two widgets, move an entire row or preview automatic rows. When dragging or resizing, the canvas highlights the destination and protects neighbouring widgets from accidental moves. Existing dashboards keep their saved layouts. [Release notes](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/RELEASE_NOTES_2_9_0.md) · [Dashboard Studio guide](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/DASHBOARD_STUDIO.md).
+In a Twenty 2.50.x workspace, open **Settings → Applications → Omnichannel Support** to upgrade. Each FAQ and conversation keeps its original category as primary. Type a name to create or reuse a category, choose a new primary, or filter by any assigned category. Update the n8n community node to **0.3.0** after upgrading the app to use these operations in workflows.
+
+Use **Import FAQs** to map columns from an Excel (.xlsx), CSV or TSV file or paste spreadsheet cells. Review duplicates and invalid rows before saving. Questions without an answer go to the unanswered list. Answered questions start as drafts unless you choose to publish them immediately.
+
+In Dashboard Studio, drag the bottom edge to adjust a widget’s height, move near the edge to scroll while dragging, or choose a destination position with the keyboard. Existing dashboards keep their saved layouts.
+
+[Release notes](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/RELEASE_NOTES_2_10_0.md) · [FAQ guide](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/GESTOR_FAQS.md) · [Dashboard Studio guide](https://github.com/mikiguillamon/twenty-omnichannel-support/blob/main/docs/DASHBOARD_STUDIO.md).
 
 ## Historical migration from beta to 1.0.0
 

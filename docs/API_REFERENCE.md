@@ -38,6 +38,32 @@ El resultado tiene la misma estructura que ingestión, con `201 created` o `200 
 
 **Autenticación de integración.** Las rutas `proposals/create`, `messages/append` y la ingestión con `proposedReply` requieren el token Bearer del workspace y la cabecera `X-Omnichannel-Proposal-Key`. El nodo v2 envía una prueba derivada de la credencial **Twenty API**. Un administrador autoriza esa credencial guardando la salida de **Connection → Get Credential Fingerprint** en `OMNICHANNEL_N8N_CREDENTIAL_FINGERPRINT`. Los clientes existentes pueden seguir enviando el secreto `OMNICHANNEL_N8N_PROPOSAL_SECRET`. Las escrituras se hacen con el rol de la aplicación en el workspace.
 
+## Categorías de FAQ y conversaciones
+
+`POST /s/omnichannel/v1/categories` acepta JSON con autenticación de Twenty. Para integraciones con API key se necesita también la prueba de la credencial vinculada o el secreto de integración en `X-Omnichannel-Proposal-Key`. El nodo v2 gestiona la prueba. Las solicitudes con usuario delegado usan los permisos de ese usuario.
+
+```json
+{
+  "action": "add",
+  "resource": "faq",
+  "recordId": "d3f4ecaf-a899-4e04-9aa7-48c2a2997680",
+  "categories": ["Envíos", "Atención al cliente"]
+}
+```
+
+| Acción | Parámetros | Resultado |
+| --- | --- | --- |
+| `list` | Ninguno | Catálogo del workspace con nombre, código, ID y estado. |
+| `get` | `resource`, `recordId` | Todas las categorías de la ficha, principal primero. |
+| `add` | `resource`, `recordId`, `categories` | Añade sin duplicar y mantiene la principal. |
+| `set` | `resource`, `recordId`, `categories` | Sustituye la lista en ese orden. Un array vacío quita todos los vínculos. |
+| `resolve` | `categories` | Crea los nombres nuevos y devuelve `categoryId` y `additionalCategoryIds` para incluir en un alta REST de `supportFaqs` o `supportCases`. |
+| `filter` | `resource`, `categories`, `cursor` opcional | Devuelve `records` con ID y categorías al coincidir al menos una. Repite con `nextCursor` hasta que sea nulo, incluso si una página llega vacía. |
+
+Usa `resource: "faq"` o `"case"`. Se admite un nombre o una lista de hasta 30 nombres, códigos o UUID. Cada nombre admite 120 caracteres. La búsqueda por nombre ignora mayúsculas, acentos y espacios sobrantes. Los nombres ambiguos requieren un ID y las categorías desactivadas conservan sus vínculos anteriores. Leer, filtrar o indicar un UUID desconocido nunca crea registros. Las respuestas de ficha incluyen `categoryId`, `additionalCategoryIds` y `categories`. La relación existente sigue siendo la principal. Un vínculo a una categoría no disponible devuelve su ID con `unavailable: true`.
+
+En ingestión también puedes pasar `"conversation": {"categories":["Envíos","Facturas"]}`. Si la conversación ya tiene categorías, se añaden las nuevas al final. Usa solo uno de `category`, `categories`, `categoryCode` o `categoryId` por evento.
+
 ## Búsqueda inteligente de FAQs (beta.21)
 
 La API de búsqueda reutiliza **únicamente el token Bearer del workspace de Twenty**. El alcance es un filtro solicitado en cada petición, no un sistema de permisos separado ni un registro de bots.
@@ -56,6 +82,8 @@ Content-Type: application/json
 ```
 
 **Parámetros:** `query` (obligatoria, 1–320 caracteres); `scopeTags` (opcional, array de hasta 12 nombres, normalizado a códigos como `VERANO`); `language` (`auto`, `ES`, `CA`, `EN`, por defecto `auto`); `limit` (1–10, por defecto 5).
+
+El filtro opcional `categoryIds` admite hasta 30 UUID y selecciona FAQ con alguna de esas categorías, principal o secundaria. Una lista vacía omite este filtro.
 
 La búsqueda añade siempre el alcance `GENERAL`, aunque no aparezca en `scopeTags`. Si el campo está omitido o vacío, **solo** busca en `GENERAL`. Una FAQ sin alcance nunca se devuelve. Las FAQs con estado `DRAFT` o `ARCHIVED` se excluyen siempre. No se aceptan expresiones REST, filtros arbitrarios ni campos adicionales enviados por el cliente.
 
@@ -193,7 +221,8 @@ Los siguientes campos pueden enviarse tanto con el primer mensaje como con uno n
 | `status` | enum | `NEW`, `IN_PROGRESS`, `WAITING_CUSTOMER`, `HUMAN_REQUIRED`, `RESOLVED`, `CLOSED`, `AUTOMATED`, `INFORMATIONAL`, `WAITING_INTERNAL`. |
 | `followUp` | enum o null | `NONE`, `REQUIRED`, `SCHEDULED`, `WAITING_RESPONSE`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`. |
 | `followUpAt` | ISO 8601 o null | Fecha y hora del seguimiento; exige zona horaria `Z` u offset y se normaliza a UTC. |
-| `categoryId` | UUID o null | Categoría ya creada en el workspace. |
+| `category` o `categories` | string o lista de strings | Añade categorías por nombre y crea las que falten. |
+| `categoryId` | UUID o null | Categoría principal ya creada en el workspace. |
 | `categoryCode` | string o null | Código exacto de categoría. Si no existe, se crea automáticamente con `code` y `name` iguales. No envíes `categoryId` y `categoryCode` juntos. |
 | `summary` | string o null | Resumen libre, máximo 100.000 caracteres. |
 | `comments` | string o null | Comentarios operativos, máximo 100.000 caracteres. |
@@ -466,10 +495,10 @@ Los siguientes recursos se instalan en **cada workspace**. Son rutas REST de Twe
 | `supportChannels` | `code`, `channelType`, `provider`, `externalIdentifier`, `status`, `health`, `lastEventAt`, `lastHeartbeatAt`, `lastErrorAt`, `errorSummary`, `staleAfterMinutes`, `groupingMode`, `continuationHours`, `reopenHours`, `semanticClassification`, `minClassificationConfidence`, `ambiguousAction`, `autoCloseEnabled`, `autoCloseDays` | `supportCases`, `supportExternalIdentities` |
 | `supportExternalIdentities` | `externalKey`, `provider`, `externalUserId`, `externalAccountId`, `displayName`, `verified`, `lastSeenAt` | `personId`, `channelInstanceId`, casos y alias |
 | `supportIdentityAliases` | `externalKey`, `aliasValue`, `aliasType`, `evidence`, `lastSeenAt` | `externalIdentityId` |
-| `supportCases` | `subject`, `externalKey`, `channel`, `status`, `resolution`, `automation`, `technicalStatus`, `tags`, `customTags`, `assignedTo`, `originEmail`, `originPhone`, `firstMessageAt`, `lastMessageAt`, `resolvedAt`, `lastAutomationAt`, `escalatedAt`, `responseCount`, `summary`, `comments`, `language`, `followUp`, `followUpAt`, `transcription`, `recording`, `n8nExecutionId` | `personId`, `channelInstanceId`, `externalIdentityId`, `categoryId`, mensajes y evaluaciones |
+| `supportCases` | `additionalCategoryIds`, `subject`, `externalKey`, `channel`, `status`, `resolution`, `automation`, `technicalStatus`, `tags`, `customTags`, `assignedTo`, `originEmail`, `originPhone`, `firstMessageAt`, `lastMessageAt`, `resolvedAt`, `lastAutomationAt`, `escalatedAt`, `responseCount`, `summary`, `comments`, `language`, `followUp`, `followUpAt`, `transcription`, `recording`, `n8nExecutionId` | `personId`, `channelInstanceId`, `externalIdentityId`, `categoryId`, mensajes y evaluaciones |
 | `supportMessages` | `externalKey`, `direction`, `senderType`, `fromAddress`, `toAddress`, `subject`, `body`, `occurredAt`, `callTranscription`, `callRecording`, `deliveryStatus`, `provider`, `n8nExecutionId`, `replyDecision`, `draftBody`, `sentAt`, `deliveredAt`, `botConfidence`, `replyToExternalKey`, `providerChatId`, `providerChatIdAlt`, `providerAddressingMode`, `providerMessageId` | `supportCaseId`, evaluaciones |
 | `supportCategories` | `name` (base), `code`, `enabled`, `description` | casos y FAQs |
-| `supportFaqs` | `question`, `answer`, `variants`, `language`, `status`, `tags`, `customTags`, `sourceUrl`, `updatedByReference`, `revision`, `publishedAt`, `lastSyncedAt` | `categoryId` |
+| `supportFaqs` | `additionalCategoryIds`, `question`, `answer`, `variants`, `language`, `status`, `tags`, `customTags`, `sourceUrl`, `updatedByReference`, `revision`, `publishedAt`, `lastSyncedAt` | `categoryId` |
 | `supportEvaluations` | `externalKey`, `targetScope`, `verdict`, `score`, `comment`, `proposedCorrection`, `reviewer`, `reviewedAt`, `followupStatus`, `linkedTaskId` | `supportCaseId`, `supportMessageId`, `taskId` |
 | `supportSettings` | `key`, `valueType`, `valueText`, `valueNumber`, `valueBoolean`, `enabled`, `description` | Sin relación de dominio obligatoria |
 

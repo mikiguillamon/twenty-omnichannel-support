@@ -10,6 +10,7 @@ export default defineObject({
   description: 'Knowledge base that n8n bots can read.',
   icon: 'IconBook',
   fields: [
+    { universalIdentifier: IDS.FAQ_ADDITIONAL_CATEGORIES, name: 'additionalCategoryIds', label: 'Additional category IDs', type: FieldType.ARRAY, icon: 'IconCategory', description: 'Secondary categories managed in Omnichannel.' },
     { universalIdentifier: IDS.FAQ_QUESTION, name: "question", label: 'Question', type: FieldType.TEXT, icon: "IconHelp", description: 'Text of the main question' },
     { universalIdentifier: IDS.FAQ_ANSWER, name: "answer", label: 'Reply', type: FieldType.TEXT, icon: "IconMessage2", description: 'Approved reply available to n8n' },
     { universalIdentifier: IDS.FAQ_VARIANTS, name: "variants", label: 'Question variants', type: FieldType.TEXT, icon: "IconList", description: 'Variants or synonyms, one per line' },

@@ -4,9 +4,15 @@ Community node for the Omnichannel Support app in Twenty CRM. It records convers
 
 ## Connect your workspace
 
-Install Omnichannel Support **1.4.0** on Twenty 2.50. Install the community package `@blackswampai/n8n-nodes-twentycrm` in n8n to provide the **Twenty API** credential type. Select your existing credential in **Omnichannel Support**. The node uses its workspace URL for REST and discovers the function endpoint from Twenty. The credential needs read access to channels and metadata for the selectors and the relevant record permissions for each record operation.
+Install Omnichannel Support **2.10.0** on Twenty 2.50. Install the community package `@blackswampai/n8n-nodes-twentycrm` in n8n to provide the **Twenty API** credential type. Select your existing credential in **Omnichannel Support**. The node uses its workspace URL for REST and discovers the function endpoint from Twenty. The credential needs read access to channels and metadata for the selectors and the relevant record permissions for each record operation.
 
-Version 0.2.0 installs node v2 for new workflows and keeps v1 available in existing workflows. To switch an existing step, add a new Omnichannel Support step, select **Twenty API**, and map the inputs before replacing the old step.
+Version 0.3.0 installs node v2 for new workflows and keeps v1 available in existing workflows. To switch an existing step, add a new Omnichannel Support step, select **Twenty API**, and map the inputs before replacing the old step.
+
+## Assign categories by name
+
+Use an Omnichannel build with the `/omnichannel/v1/categories` route and pair the Twenty credential for category operations. In **FAQ** or **Case**, enter comma-separated names or a string array in **Categories**. **Create** uses the first category as primary. **Update** and **Add Categories** keep the current primary and append new names. **Set Categories** replaces the list in order. Pass an explicit empty array to clear it.
+
+**Get Categories** lists the categories of one record. **Category → Get Many** lists the workspace catalog. In **Get Many** and **Search Published FAQs**, filter using **Category Names or IDs** to match any primary or secondary category. **Message → Conversation Fields → Categories** also accepts new names when registering messages.
 
 ## Record a WhatsApp message
 

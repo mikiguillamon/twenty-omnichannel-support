@@ -1,3 +1,4 @@
+import { restCategoryStore } from '../categories.ts';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { type DeliveryStatus, isRecordId } from './contract.ts';
 import { type DbRecord, type DeliveryUpdate, type Filter, type IngestionStore } from './processor.ts';
@@ -52,6 +53,7 @@ export class TwentyRestIngestionStore implements IngestionStore {
     this.api = api;
   }
 
+  listCategories() { return restCategoryStore(this.api).listCategories(); }
   async list(resource: string, filter: Filter, limit = 2): Promise<DbRecord[]> {
     singular(resource); // Do not allow arbitrary REST resources.
     const result = await this.api.get<ApiResponse>('/rest/' + resource, {

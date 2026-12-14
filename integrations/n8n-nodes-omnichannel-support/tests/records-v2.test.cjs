@@ -413,3 +413,71 @@ test('Get Many loads metadata only for configured pickers and rejects stale or e
 		assert.ok(f.requests.every((r) => r.url.endsWith('/metadata')));
 	}
 });
+
+test('category actions send the record ID, preserve order and require intentional clearing', async () => {
+	for (const [operation, action] of [
+		['addCategories', 'add'],
+		['setCategories', 'set'],
+		['getCategories', 'get'],
+	]) {
+		const f = fixture(
+			{ recordId: id, categoryNames: 'Envíos, Atención' },
+			{ rest: [{}, { ok: true, categories: [] }] },
+		);
+		await api.executeRecord(f.context, 'faq', operation, 0);
+		const request = f.requests.at(-1);
+		assert.match(request.url, /\/omnichannel\/v1\/categories$/);
+		assert.deepEqual(request.body, {
+			action,
+			resource: 'faq',
+			recordId: id,
+			...(action === 'get' ? {} : { categories: ['Envíos', 'Atención'] }),
+		});
+	}
+	const blank = fixture({ recordId: id });
+	await assert.rejects(api.executeRecord(blank.context, 'case', 'setCategories', 0), /empty array/);
+	assert.equal(blank.requests.length, 0);
+});
+
+test('FAQ create maps new names to IDs and update retains the existing primary', async () => {
+	const extra = 'ee35bb25-6512-49e1-b47f-88b6d02ffbe0';
+	for (const operation of ['create', 'update']) {
+		const f = fixture(
+			{ recordId: id, recordFields: { value: { question: 'Where?' } }, categoryNames: 'Envíos' },
+			{
+				rest: [
+					{},
+					{ ok: true, categoryId: extra, additionalCategoryIds: [] },
+					...(operation === 'update' ? [{ data: { supportFaq: { id, categoryId: id } } }] : []),
+					{ data: { [operation + 'SupportFaq']: record } },
+				],
+			},
+		);
+		await api.executeRecord(f.context, 'faq', operation, 0);
+		assert.deepEqual(f.requests.at(-1).body, {
+			question: 'Where?',
+			categoryId: operation === 'create' ? extra : id,
+			additionalCategoryIds: operation === 'create' ? [] : [extra],
+		});
+	}
+});
+
+test('category filtering scans until the requested number of matches', async () => {
+	const f = fixture(
+		{ filterCategoryIds: [id], returnAll: false, limit: 1, recordOptions: { fields: 'id' } },
+		{
+			rest: [
+				{
+					data: { supportCases: [{ id: 'one' }] },
+					pageInfo: { hasNextPage: true, endCursor: 'next' },
+				},
+				{
+					data: { supportCases: [{ id: 'two', additionalCategoryIds: [id] }] },
+					pageInfo: { hasNextPage: false },
+				},
+			],
+		},
+	);
+	assert.deepEqual(await api.executeRecord(f.context, 'case', 'getMany', 0), [{ id: 'two' }]);
+	assert.equal(f.requests.at(-1).qs.starting_after, 'next');
+});
