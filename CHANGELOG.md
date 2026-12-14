@@ -1,3 +1,8 @@
+## 2.9.1 — Comparaciones más rápidas en los gráficos
+
+- El visor consulta en paralelo el periodo actual y el anterior. Los gráficos comparten un máximo de seis lecturas simultáneas por tanda.
+- Al cambiar de periodo, se descartan las consultas pendientes del filtro anterior. Los dashboards existentes conservan su configuración.
+
 ## 2.9.0 — Reorganización de dashboards
 
 - El lienzo muestra el destino al arrastrar. Si el espacio está ocupado, conserva el diseño. Puedes intercambiar dos widgets del mismo tamaño arrastrando uno sobre el otro.

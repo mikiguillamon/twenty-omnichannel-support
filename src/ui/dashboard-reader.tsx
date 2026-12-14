@@ -13,7 +13,7 @@ import { dashboardAccentText, DEFAULT_DASHBOARD_ACCENT } from '../lib/dashboard-
 import { canvasOrder, responsivePairs, GRID_ROW_HEIGHT, GRID_GAP } from '../lib/dashboard-canvas.ts';
 import { defaultAnalysisQuery, normalizeAppearance } from '../lib/dashboard-advanced-config.ts';
 import { validateAnalysis } from '../lib/dashboard-advanced-analytics.ts';
-import { pendingDashboardPlans } from '../lib/dashboard-batch.ts';
+import { limitDashboardReads, pendingDashboardPlans } from '../lib/dashboard-batch.ts';
 import { createNativePlan, classifyNativeFailure, type NativePlan, type NativeDashboardResult } from '../lib/dashboard-native-analytics.ts';
 import {
   PERIOD_LABELS, isDataWidget, periodFrom, layoutDashboard,
@@ -218,7 +218,7 @@ export function useDashboardReader({ embedded, request = {kind:'list'}, studio, 
     if(!catalogState||catalogState.fallback)return;
     const controller=new AbortController();
     const signal={cancelled:false,signal:controller.signal};
-    const api=new RestApiClient();
+    const api=limitDashboardReads(new RestApiClient());
     const cache=new Map<string,Promise<unknown>>();
     const pending=pendingDashboardPlans(nativePlans,nativeResults);
     async function worker(){
