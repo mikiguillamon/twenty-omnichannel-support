@@ -327,3 +327,37 @@ test('a bounded high-volume line uses two aggregate reads and refuses incomplete
   assert.equal(createNativePlan(source,{...widget,kind:'hour'},period),null);
   assert.equal(createNativePlan(source,{...widget,aggregation:'avg',valueField:'score'},period),null);
 });
+
+test('grouped charts request both periods in one round trip and keep their totals separate',async()=>{
+  for(const kind of ['donut','line']){
+    const today=new Date(2026,10,20);
+    const plan=createNativePlan(source,{...base(kind),dateField:'createdAt',groupBy:'branch',compare:true},{key:'today'},today);
+    const gate=Promise.withResolvers(),reads=[];
+    const result=plan.execute({async get(_path,{query}){
+      const current=query.filter.includes('[gte]:'+today.toISOString());
+      const grouped=JSON.parse(query.group_by).length>0;
+      reads.push([current,grouped]);
+      await gate.promise;
+      return grouped?[row(['NORTH'],5)]:[row([],current?5:3)];
+    }});
+    const started=reads.length;
+    gate.resolve();
+    if(kind==='line'){
+      // The previous partition is deliberately incomplete and must be rejected.
+      await assert.rejects(result,/INCOMPLETE_GROUPS/);
+      assert.equal(started,4);
+    }else{
+      const {summary}=await result;
+      assert.deepEqual([summary.value,summary.previous],[5,3]);
+      assert.equal(started,3);
+    }
+  }
+});
+
+test('a permission denial in the comparison overrides a failed current partition',async()=>{
+  const plan=createNativePlan(source,{...base('bar'),dateField:'createdAt',groupBy:'branch',compare:true},{key:'today'},new Date(2026,10,20));
+  await assert.rejects(plan.execute({async get(_path,{query}){
+    if(query.filter.includes('[gte]:'+new Date(2026,10,19).toISOString()))throw Object.assign(Error('forbidden'),{status:403});
+    return [];
+  }}),/forbidden/);
+});

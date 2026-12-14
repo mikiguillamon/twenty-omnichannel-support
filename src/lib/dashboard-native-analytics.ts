@@ -60,8 +60,7 @@ function countValue(value:unknown):number{
   return n;
 }
 type Group={tuple:(string|null)[];count:number;values:(number|null)[]};
-// Two reads per worker at most, including when a request fails. Settle both
-// before starting the next pair so a fast 400 cannot hide a slower 403.
+// Settle both branches so a fast 400 cannot hide a slower 403.
 async function pair<A,B>(left:Promise<A>,right:Promise<B>,optional?:(left:A)=>B|undefined):Promise<[A,B]>{
   const [a,b]=await Promise.allSettled([left,right]);
   if(a.status==='rejected'){
@@ -207,27 +206,25 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
     // Grouped analyses use the overall count only. This read is now shared
     // with count widgets regardless of the metrics in each partition.
     const totalRequest=overall(analysis&&dims.length?['totalCount']:keys,current);
-    let total:Group,prior:Group|undefined,partition:Group[]=[];
+    let total:Group,prior:Group|undefined,partition:Group[]=[],priorPartition:Group[]|undefined;
     if(dims.length){
-      [total,partition]=await pair(totalRequest,read(distribution?[dims[0]]:dims,keys,current),
+      const currentReads=pair(totalRequest,read(distribution?[dims[0]]:dims,keys,current),
         value=>value.count===0?[]:undefined);
+      const previousReads=previous
+        ? pair(overall(keys,previous),timeline&&!monthly?read(dims,keys,previous):Promise.resolve(undefined))
+        : Promise.resolve(undefined);
+      const [currentResult,previousResult]=await pair(currentReads,previousReads);
+      [total,partition]=currentResult;
+      if(previousResult)[prior,priorPartition]=previousResult;
       verifyPartition(partition,total.count);
+      if(prior&&priorPartition)verifyPartition(priorPartition,prior.count);
     }else{
       [total,prior]=await pair(totalRequest,previous?overall(keys,previous):Promise.resolve(undefined));
     }
     checkDashboardSignal(signal);
     if(timeline){
       const points=timelineCounts(partition,range,monthly);
-      let previousPoints:Point[]|undefined;
-      if(previous){
-        if(monthly)prior=await overall(keys,previous);
-        else{
-          const [control,groups]=await pair(overall(keys,previous),read(dims,keys,previous));
-          verifyPartition(groups,control.count);
-          prior=control;
-          previousPoints=timelineCounts(groups,previousDashboardRange(range),false);
-        }
-      }
+      const previousPoints=priorPartition?timelineCounts(priorPartition,previousDashboardRange(range),false):undefined;
       return {kind:'summary',summary:{value:total.count,points,previous:prior?.count??null,total:total.count,
         complete:true,overlappingGroups:false,...(previousPoints?.length===points.length?{previousPoints}:{})}};
     }
@@ -275,7 +272,6 @@ export function createNativePlan(source:DashboardSource,widget:DashboardWidget,p
       if(numerator.count>group.count)throw Error('DASHBOARD_NATIVE_INVALID_RATIO');
       return 100*numerator.count/group.count;
     }
-    if(previous&&!prior)prior=await overall(keys,previous);
     const [totalValue,previousValue]=await pair(value(total,current),
       previous&&prior?value(prior,previous):Promise.resolve(null));
     let points:Point[]=[];
