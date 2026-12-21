@@ -1,3 +1,9 @@
+## 2.10.1 — Carga de paneles y conversaciones
+
+- Los paneles publicados consultan primero los metadatos de conversaciones, mensajes y evaluaciones. Si utilizan otros objetos, el visor completa la búsqueda con el catálogo del espacio. Los gráficos comparten las lecturas disponibles sin esperar a que terminen los tres primeros.
+- La bandeja agrupa las consultas de canales, tipos, categorías y vistas guardadas. Si una lista necesita varias páginas, se carga por separado.
+- Con la sesión iniciada, los controles se muestran mientras se comprueban los colores del espacio.
+
 ## 2.10.0 — Categorías múltiples, importación de FAQ y edición de dashboards
 
 - Las FAQ y conversaciones admiten varias categorías. Se pueden crear por nombre, consultar y filtrar desde la interfaz, la API y el nodo de n8n 0.3.0. La categoría actual sigue siendo la principal.

@@ -342,3 +342,34 @@ test('leaving the dashboard aborts the SDK metadata request already in flight', 
   controller.abort();
   await assert.rejects(result, {name:'AbortError'});
 });
+
+test('published support dashboards request just the standard sources, with live field permissions', async () => {
+  const calls = [];
+  const catalog = await loadDashboardCatalog({ async query(input) {
+    calls.push(input);
+    return {
+      currentUser:{currentUserWorkspace:{objectPermissions:[permission('supportCases',{privateNote:{canRead:false}})]}},
+      objects:{edges:['supportCases','supportMessages','supportEvaluations'].map(key=>({
+        node:recordType(key,[field('id','UUID'),field('status','SELECT'),field('privateNote','TEXT')]),
+      })),pageInfo:{hasNextPage:false}},
+    };
+  }}, {sources:Promise.resolve(new Set(['supportCases','supportMessages']))});
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].objects.__args.filter.universalIdentifier.in.length,3);
+  assert.deepEqual([...catalog.keys()],['supportCases']);
+  assert.deepEqual([...catalog.get('supportCases').fields.keys()],['status']);
+});
+
+test('a custom dashboard widens only the unresolved metadata lookup and retains restrictions', async () => {
+  const calls = [];
+  const catalog = await loadDashboardCatalog({async query(input){
+    calls.push(input);
+    if(calls.length===1)return {...workspaceMetadata,objects:{edges:[],pageInfo:{hasNextPage:false}}};
+    return workspaceMetadata;
+  }},{sources:Promise.resolve(new Set(['deals','hiddenDeals']))});
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].objects.__args.filter.universalIdentifier,undefined);
+  assert.equal(calls[1].currentUser,undefined);
+  assert.deepEqual([...catalog.keys()],['deals']);
+  assert.ok(!catalog.get('deals').fields.has('privateNote'));
+});

@@ -27,7 +27,7 @@ function initialAppearance() {
 
 function LoadWorkspaceAppearance({ children, signedIn }: { children: ReactNode; signedIn: boolean }) {
   const [appearance, setAppearance] = useState<{ theme?: DashboardTheme } | null>(() =>
-    signedIn ? initialAppearance() : null);
+    signedIn ? initialAppearance() ?? {} : null);
   const load = useRef<AbortController | null>(null);
 
   useEffect(() => {

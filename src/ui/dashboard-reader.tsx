@@ -221,29 +221,26 @@ export function useDashboardReader({ embedded, request = {kind:'list'}, studio, 
     const api=limitDashboardReads(new RestApiClient());
     const cache=new Map<string,Promise<unknown>>();
     const pending=pendingDashboardPlans(nativePlans,nativeResults);
-    async function worker(){
-      while(!signal.cancelled&&pending.length){
-        const next=pending.shift();if(!next)return;
-        const {ids,plan}=next;
-        let outcome:NativeResult;
-        const {signature}=plan;
-        try{
-          const result=await plan.execute(api,signal,cache);
-          outcome={signature,result};
-        }catch(error){
-          if(signal.cancelled)return;
-          const failure=classifyNativeFailure(error);
-          outcome=failure==='fallback'?{signature,fallback:true}:{signature,error:failure==='denied'
-            ? t("You don't have permission to query this data.") : t('Try refreshing the data.')};
-        }
-        if(!signal.cancelled)setNativeResults(prev=>{
-          const updated={...prev};
-          for(const id of ids)updated[id]=outcome;
-          return updated;
-        });
+    // Queue actual requests, not charts. Several charts can wait for the
+    // same total while unrelated reads still have free network slots.
+    void Promise.all(pending.map(async ({ids,plan})=>{
+      let outcome:NativeResult;
+      const {signature}=plan;
+      try{
+        const result=await plan.execute(api,signal,cache);
+        outcome={signature,result};
+      }catch(error){
+        if(signal.cancelled)return;
+        const failure=classifyNativeFailure(error);
+        outcome=failure==='fallback'?{signature,fallback:true}:{signature,error:failure==='denied'
+          ? t("You don't have permission to query this data.") : t('Try refreshing the data.')};
       }
-    }
-    void Promise.all(Array.from({length:Math.min(3,pending.length)},()=>worker()));
+      if(!signal.cancelled)setNativeResults(prev=>{
+        const updated={...prev};
+        for(const id of ids)updated[id]=outcome;
+        return updated;
+      });
+    }));
     return()=>{signal.cancelled=true;controller.abort();};
   },[nativeSignature,catalogState]);
 

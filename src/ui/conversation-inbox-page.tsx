@@ -6,7 +6,7 @@ import { t, AppPath, copyToClipboard, navigate, useColorScheme, useLocale, useLo
 import {
   CONVERSATION_PAGE_SIZE, CONVERSATION_SEARCH_LIMIT, CONVERSATION_VIEW_NAME_LIMIT,
   conversationChannels, conversationFollowUps, conversationStatuses, conversationTagLabels, isRecordUuid,
-  loadConversationCatalog, loadConversationPage, loadConversationView, loadConversationViews, normalizeConversationFilters, saveConversationView, activeConversationFilterKeys,
+  loadInboxReferences, loadConversationPage, loadConversationView, normalizeConversationFilters, saveConversationView, activeConversationFilterKeys,
   type ConversationCatalogItem, type ConversationFilters, type ConversationPage, type ConversationRow, type ConversationView,
 } from '../lib/conversation-inbox.ts';
 import {
@@ -164,11 +164,9 @@ function ConversationInboxContent() {
     if (resolvingInitialView) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const client = new RestApiClient();
+    const references = loadInboxReferences(new RestApiClient(), signal);
     void Promise.allSettled([
-      loadConversationCatalog(client, 'supportChannels', signal),
-      loadConversationCatalog(client, 'supportTypes', signal),
-      loadConversationCatalog(client, 'supportCategories', signal),
+      references.channels, references.types, references.categories,
     ]).then(([channels, types, categories]) => {
       if (signal.aborted) return;
       setCatalogs({
@@ -178,7 +176,7 @@ function ConversationInboxContent() {
       });
       setCatalogProblem([channels, types, categories].some(item => item.status === 'rejected'));
     });
-    void loadConversationViews(client, signal).then(items => {
+    void references.views.then(items => {
       if (signal.aborted) return;
       setViews(items);
       setViewsError(false);

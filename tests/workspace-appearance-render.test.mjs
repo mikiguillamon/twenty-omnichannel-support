@@ -52,13 +52,18 @@ test('the first paint uses this workspace’s accent and palette before the REST
   assert.doesNotMatch(other, /#834D9A|#9e0018/);
 });
 
-test('missing or invalid startup colors mount data consumers behind one neutral loading state', () => {
-  for (const markup of [firstFrame(undefined), firstFrame(''), firstFrame('{"accent":"bogus"}'),
-    firstFrame('{"accent":"#834D9A"}', null)]) {
-    assert.equal(markup.match(/role="status"/g)?.length, 1);
-    assert.match(markup, /<div[^>]*display:none[^>]*><button/);
-    assert.doesNotMatch(markup, /#834D9A/);
+test('signed-in pages render immediately even without startup colors', () => {
+  for (const markup of [firstFrame(undefined), firstFrame(''), firstFrame('{"accent":"bogus"}')]) {
+    assert.doesNotMatch(markup, /hidden|display:none|role="status"/);
+    assert.match(markup, /background:#2E559C/);
   }
+});
+
+test('missing host identity retains a single neutral loading state', () => {
+  const markup = firstFrame('{"accent":"#834D9A"}', null);
+  assert.equal(markup.match(/role="status"/g)?.length, 1);
+  assert.match(markup, /<div[^>]*display:none[^>]*><button/);
+  assert.doesNotMatch(markup, /#834D9A/);
 });
 
 test('compact and wide administration navigation expose the same grouped sections and current page', () => {
