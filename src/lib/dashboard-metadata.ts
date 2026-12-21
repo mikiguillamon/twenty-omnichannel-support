@@ -1,5 +1,6 @@
 import { t } from 'twenty-sdk/front-component';
 import { MetadataApiClient } from 'twenty-client-sdk/metadata';
+import { IDS } from '../constants/ids.ts';
 import { conversationChannels, conversationFollowUps, conversationStatuses, conversationTagLabels } from './conversation-inbox.ts';
 import { SOURCES, isDashboardField, isSource, type Source } from './dashboard-model.ts';
 
@@ -157,14 +158,21 @@ export async function loadDashboardCatalog(
   const visitedCursors = new Set<string>();
   let after: string | undefined;
   let pending: Set<Source> | undefined;
+  // Start concurrently with the definition. The standard dashboard uses
+  // these three objects. Studio always needs the entire catalog.
+  let scoped = Boolean(sources);
+  let first = true;
   for (;;) {
     signal?.throwIfAborted();
     const response = await api.query({
-      ...(!after ? { currentUser: { currentUserWorkspace: { objectPermissions: {
+      ...(first ? { currentUser: { currentUserWorkspace: { objectPermissions: {
         objectMetadataId: true, canReadObjectRecords: true, restrictedFields: true,
       } } } } as const : {}),
       objects: {
-        __args: { filter: { isActive: { is: true }, isSystem: { is: false } }, paging: { first: 60, after } },
+        __args: { filter: {
+          isActive: { is: true }, isSystem: { is: false },
+          ...(scoped ? { universalIdentifier: { in: [IDS.CASE_OBJECT, IDS.MESSAGE_OBJECT, IDS.EVALUATION_OBJECT] } } : {}),
+        }, paging: { first: 60, after } },
         edges: { node: {
           id: true, isActive: true, isSystem: true, namePlural: true, nameSingular: true, labelPlural: true, labelIdentifierFieldMetadataId: true,
           fieldsList: { id: true, name: true, label: true, type: true, isActive: true, options: true, relation: { type: true } },
@@ -172,9 +180,10 @@ export async function loadDashboardCatalog(
         pageInfo: { hasNextPage: true, endCursor: true },
       },
     });
-    if (!after && sources) pending = new Set(await sources);
+    if (!pending && sources) pending = new Set(await sources);
     signal?.throwIfAborted();
-    if (!after) {
+    if (first) {
+      first = false;
       const rows = response.currentUser?.currentUserWorkspace?.objectPermissions;
       if (!Array.isArray(rows)) throw Error('DASHBOARD_PERMISSIONS_UNAVAILABLE');
       for (const row of rows) if (row.canReadObjectRecords === true) permissions.set(row.objectMetadataId, row.restrictedFields);
@@ -185,7 +194,16 @@ export async function loadDashboardCatalog(
       const source = readDashboardSource(node, permissions.get(node.id));
       if (source) catalog.set(source.key, source);
     }
-    if (pending?.size === 0 || !response.objects.pageInfo.hasNextPage) return catalog;
+    if (pending?.size === 0) return catalog;
+    if (!response.objects.pageInfo.hasNextPage) {
+      if (!scoped) return catalog;
+      // Custom sources use the regular paginated lookup. Already resolved
+      // objects (including denied ones) cannot be reintroduced.
+      scoped = false;
+      after = undefined;
+      visitedCursors.clear();
+      continue;
+    }
     const next = response.objects.pageInfo.endCursor;
     if (typeof next !== 'string' || !next || visitedCursors.has(next)) throw Error('DASHBOARD_METADATA_CURSOR');
     visitedCursors.add(next);

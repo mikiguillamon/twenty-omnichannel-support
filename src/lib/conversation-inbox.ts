@@ -291,10 +291,62 @@ export async function loadConversationView(client: Pick<RestApiClient, 'get'>, i
 export async function loadConversationViews(client: RestApiClient, signal?: AbortSignal): Promise<ConversationView[]> {
   const records = await fetchAllRestRecords<unknown>(client, 'supportConversationViews', viewFields, undefined, signal);
   signal?.throwIfAborted();
+  return parseConversationViews(records);
+}
+
+function parseConversationViews(records: unknown[]) {
   return records.flatMap(record => {
     const view = parseConversationView(record);
     return view ? [view] : [];
   }).sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+}
+
+const inboxQuery = `query InboxCatalogs {
+  supportChannels(first: 60, orderBy: [{ id: AscNullsLast }]) {
+    edges { node { id name code channelType } } pageInfo { hasNextPage }
+  }
+  supportTypes(first: 60, orderBy: [{ id: AscNullsLast }]) {
+    edges { node { id name code } } pageInfo { hasNextPage }
+  }
+  supportCategories(first: 60, orderBy: [{ id: AscNullsLast }]) {
+    edges { node { id name code enabled } } pageInfo { hasNextPage }
+  }
+  supportConversationViews(first: 60, orderBy: [{ id: AscNullsLast }]) {
+    edges { node { id viewName configJson } } pageInfo { hasNextPage }
+  }
+}`;
+
+// Keep the list independent of these selectors. A single delegated GraphQL
+// request handles small catalogs. Larger ones retain REST cursor validation.
+export function loadInboxReferences(client: RestApiClient, signal: AbortSignal) {
+  type Resource = 'supportChannels' | 'supportTypes' | 'supportCategories' | 'supportConversationViews';
+  type Page = { edges: { node: unknown }[]; pageInfo: { hasNextPage: boolean } };
+  type Response = { data?: Partial<Record<Resource, Page>>; errors?: unknown[] };
+  const shared = client.post<Response>('/graphql', { query: inboxQuery }, { signal }).catch(error => {
+    signal.throwIfAborted();
+    // A role may lack one of the four objects in its GraphQL schema.
+    if ([400, 403, 404, 422].includes(error?.status)) return undefined;
+    throw error;
+  });
+  async function rows(resource: Resource) {
+    const response = await shared;
+    signal.throwIfAborted();
+    const page = response?.data?.[resource];
+    if (response?.errors?.length || page?.pageInfo?.hasNextPage !== false ||
+        !Array.isArray(page.edges) || !page.edges.every(edge => isRecordUuid(asRecord(edge?.node)?.id))) return null;
+    return page.edges.map(edge => edge.node);
+  }
+  async function catalog(resource: Exclude<Resource, 'supportConversationViews'>) {
+    const records = await rows(resource);
+    return records ? records as ConversationCatalogItem[] : loadConversationCatalog(client, resource, signal);
+  }
+  return {
+    channels: catalog('supportChannels'),
+    types: catalog('supportTypes'),
+    categories: catalog('supportCategories'),
+    views: rows('supportConversationViews').then(records =>
+      records ? parseConversationViews(records) : loadConversationViews(client, signal)),
+  };
 }
 
 export async function saveConversationView(client: RestApiClient, inputName: string, inputFilters: ConversationFilters, id?: string): Promise<ConversationView> {

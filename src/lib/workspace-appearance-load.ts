@@ -6,21 +6,16 @@ type Options = {
   apply: (theme: DashboardTheme | undefined) => void;
 };
 
-// A missing snapshot might just mean the workspace uses the default colors.
-// Give a fast response a chance to set them before revealing the controls.
-// A slower response can still update the colors without remounting the page.
+// Signed-in pages already render with the worker snapshot or default colors.
+// Only a missing host identity still needs the original reveal deadline.
 export function startAppearanceLoad({read, reveal, apply}: Options): AbortController {
   const controller = new AbortController();
   const { signal } = controller;
-  const revealTimer = read ? setTimeout(() => {
-    if (!signal.aborted) reveal();
-  }, 300) : undefined;
   const timeout = setTimeout(() => {
     if (!read && !signal.aborted) reveal();
     controller.abort();
   }, 5500);
   const clear = () => {
-    clearTimeout(revealTimer);
     clearTimeout(timeout);
     signal.removeEventListener('abort', clear);
   };
@@ -30,8 +25,7 @@ export function startAppearanceLoad({read, reveal, apply}: Options): AbortContro
       if (signal.aborted) return;
       const theme = normalizeDashboardTheme(result.theme);
       if (theme || result.theme === null) apply(theme);
-      else reveal();
-    }).catch(() => { if (!signal.aborted) reveal(); }).finally(clear);
+    }).catch(() => { /* Keep the initial colors if revalidation fails. */ }).finally(clear);
   }
   return controller;
 }
